@@ -1,0 +1,79 @@
+"""Data-access layer for User. Pure DB operations, no business rules."""
+
+import uuid
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.user import User, UserRole
+
+
+async def get_by_uuid(db: AsyncSession, user_uuid: uuid.UUID) -> User | None:
+    return await db.scalar(select(User).where(User.uuid == user_uuid))
+
+
+async def get_by_email(db: AsyncSession, email: str) -> User | None:
+    return await db.scalar(select(User).where(User.email == email.lower()))
+
+
+async def get_by_username(db: AsyncSession, username: str) -> User | None:
+    return await db.scalar(select(User).where(User.username == username.lower()))
+
+
+async def get_by_login(db: AsyncSession, identifier: str) -> User | None:
+    """Look up by email OR username (login form accepts either)."""
+    ident = identifier.strip().lower()
+    return await db.scalar(select(User).where(or_(User.email == ident, User.username == ident)))
+
+
+async def create(
+    db: AsyncSession,
+    *,
+    email: str,
+    username: str,
+    hashed_password: str,
+    full_name: str | None = None,
+    role: UserRole = UserRole.USER,
+) -> User:
+    user = User(
+        email=email.lower(),
+        username=username.lower(),
+        hashed_password=hashed_password,
+        full_name=full_name,
+        role=role,
+    )
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+    return user
+
+
+async def list_users(
+    db: AsyncSession, *, skip: int = 0, limit: int = 50, search: str | None = None
+) -> tuple[list[User], int]:
+    stmt = select(User)
+    count_stmt = select(func.count()).select_from(User)
+    if search:
+        pattern = f"%{search.lower()}%"
+        cond = or_(User.email.ilike(pattern), User.username.ilike(pattern), User.full_name.ilike(pattern))
+        stmt = stmt.where(cond)
+        count_stmt = count_stmt.where(cond)
+    total = await db.scalar(count_stmt) or 0
+    rows = await db.scalars(stmt.order_by(User.id).offset(skip).limit(limit))
+    return list(rows), total
+
+
+async def count_active_admins(db: AsyncSession) -> int:
+    return (
+        await db.scalar(
+            select(func.count()).select_from(User).where(User.role == UserRole.ADMIN, User.is_active.is_(True))
+        )
+        or 0
+    )
+
+
+async def save(db: AsyncSession, user: User) -> User:
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+    return user
