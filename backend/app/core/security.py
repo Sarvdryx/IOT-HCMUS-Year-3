@@ -5,9 +5,12 @@ Token design
 * Access token  — short-lived (minutes), sent as `Authorization: Bearer <token>`.
 * Refresh token — long-lived (days), stored in an HttpOnly cookie, only accepted by /auth/refresh.
 Each token carries a `type` claim so a refresh token can never be used as an access token
-(and vice-versa), plus a unique `jti` for future revocation / blacklist support.
+(and vice-versa), a `ver` claim matched against users.token_version (bumped on password
+change/reset to revoke every existing session), plus a unique `jti`.
 """
 
+import hashlib
+import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -54,17 +57,33 @@ def _create_token(subject: str, token_type: TokenType, expires_delta: timedelta,
     return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
 
 
-def create_access_token(user_uuid: str, role: str) -> str:
+def create_access_token(user_uuid: str, role: str, version: int) -> str:
     return _create_token(
         user_uuid,
         TokenType.ACCESS,
         timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
-        extra={"role": role},
+        extra={"role": role, "ver": version},
     )
 
 
-def create_refresh_token(user_uuid: str) -> str:
-    return _create_token(user_uuid, TokenType.REFRESH, timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS))
+def create_refresh_token(user_uuid: str, version: int) -> str:
+    return _create_token(
+        user_uuid,
+        TokenType.REFRESH,
+        timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
+        extra={"ver": version},
+    )
+
+
+# ---------- One-time tokens (password reset) ----------
+def generate_one_time_token() -> tuple[str, str]:
+    """Return (raw_token_for_the_link, sha256_hash_to_store)."""
+    raw = secrets.token_urlsafe(32)
+    return raw, hash_one_time_token(raw)
+
+
+def hash_one_time_token(raw: str) -> str:
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def decode_token(token: str, expected_type: TokenType) -> dict[str, Any]:

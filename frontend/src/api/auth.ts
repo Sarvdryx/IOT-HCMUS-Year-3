@@ -27,4 +27,29 @@ export const authApi = {
     const { data } = await http.get<User>('/users/me')
     return data
   },
+
+  async updateMe(payload: { full_name: string | null }): Promise<User> {
+    const { data } = await http.patch<User>('/users/me', payload)
+    return data
+  },
+
+  async changePassword(current_password: string, new_password: string): Promise<AccessTokenResponse> {
+    const { data } = await http.post<AccessTokenResponse>('/users/me/password', { current_password, new_password })
+    return data
+  },
+
+  async forgotPassword(email: string): Promise<void> {
+    await http.post('/auth/forgot-password', { email })
+  },
+
+  async verifyResetToken(token: string): Promise<{ valid: boolean; email_hint: string | null }> {
+    const { data } = await http.get<{ valid: boolean; email_hint: string | null }>('/auth/reset-password/verify', {
+      params: { token },
+    })
+    return data
+  },
+
+  async resetPassword(token: string, new_password: string): Promise<void> {
+    await http.post('/auth/reset-password', { token, new_password })
+  },
 }

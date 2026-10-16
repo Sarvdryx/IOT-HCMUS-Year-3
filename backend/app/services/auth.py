@@ -71,8 +71,8 @@ async def authenticate(db: AsyncSession, identifier: str, password: str) -> User
 
 def issue_tokens(user: User) -> TokenPair:
     return TokenPair(
-        access_token=security.create_access_token(str(user.uuid), user.role.value),
-        refresh_token=security.create_refresh_token(str(user.uuid)),
+        access_token=security.create_access_token(str(user.uuid), user.role.value, user.token_version),
+        refresh_token=security.create_refresh_token(str(user.uuid), user.token_version),
         expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         user=user,
     )
@@ -91,6 +91,8 @@ async def refresh(db: AsyncSession, refresh_token: str | None) -> TokenPair:
     user = await user_crud.get_by_uuid(db, user_uuid)
     if user is None or not user.is_active:
         raise AuthError("Invalid refresh token", 401)
+    if payload.get("ver", 0) != user.token_version:  # password changed/reset since this token was issued
+        raise AuthError("Session expired, please sign in again", 401)
     return issue_tokens(user)
 
 

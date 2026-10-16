@@ -1,9 +1,10 @@
 """User ORM model — mirrors the `users` table / `user_role` enum from the agreed schema."""
 
 import enum
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Boolean, Enum, Index, String, text
+from sqlalchemy import Boolean, DateTime, Enum, Index, Integer, String, text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -41,6 +42,10 @@ class User(TimestampMixin, Base):
         server_default=UserRole.USER.value,
     )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    # Incremented on password change/reset: every JWT carries it as `ver`, so bumping it
+    # instantly invalidates all previously issued access & refresh tokens (= "log out everywhere").
+    token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         Index("idx_users_email", "email"),

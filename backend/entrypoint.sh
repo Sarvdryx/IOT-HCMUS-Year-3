@@ -1,6 +1,9 @@
 #!/bin/sh
 set -e
 
+echo "==> Waiting for database"
+python -m app.scripts.wait_for_db
+
 echo "==> Applying database migrations"
 alembic upgrade head
 

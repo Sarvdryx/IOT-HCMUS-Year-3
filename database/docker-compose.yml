@@ -1,0 +1,43 @@
+# Standalone PostgreSQL for the Smart Posture system.
+# Run it on a dedicated database VPS (or on your PC for local development):
+#
+#   cd database
+#   cp .env.example .env      # set a strong password
+#   docker compose up -d
+#
+# The application stack (../docker-compose.yml) connects to it over the network.
+name: smart-posture-db
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in database/.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in database/.env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in database/.env}
+      # Force SCRAM password auth for remote connections.
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    command:
+      - "postgres"
+      - "-c"
+      - "max_connections=${DB_MAX_CONNECTIONS:-100}"
+      - "-c"
+      - "password_encryption=scram-sha-256"
+    ports:
+      # 127.0.0.1 = only this machine (local dev, or app on the same VPS).
+      # On a dedicated DB VPS set DB_BIND_ADDRESS=0.0.0.0 AND restrict port 5432 with a firewall.
+      - "${DB_BIND_ADDRESS:-127.0.0.1}:${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
+    # Same volume name the old all-in-one stack used -> existing local data is kept.
+    name: smart-posture_pgdata

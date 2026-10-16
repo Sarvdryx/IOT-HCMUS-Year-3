@@ -1,0 +1,20 @@
+# Optional overlay: enable TLS on the self-hosted database (recommended when the app
+# reaches it over the public internet). See database/README.md, section "Bật SSL".
+#
+#   docker compose -f docker-compose.yml -f docker-compose.ssl.yml up -d
+services:
+  db:
+    command:
+      - "postgres"
+      - "-c"
+      - "max_connections=${DB_MAX_CONNECTIONS:-100}"
+      - "-c"
+      - "password_encryption=scram-sha-256"
+      - "-c"
+      - "ssl=on"
+      - "-c"
+      - "ssl_cert_file=/certs/server.crt"
+      - "-c"
+      - "ssl_key_file=/certs/server.key"
+    volumes:
+      - ./certs:/certs:ro

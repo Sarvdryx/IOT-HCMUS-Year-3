@@ -1,4 +1,4 @@
-import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 
 /**
  * Shared axios instance.
@@ -38,7 +38,8 @@ function refreshOnce(): Promise<string | null> {
   return refreshPromise
 }
 
-const AUTH_ENDPOINTS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout']
+// Calls whose 401 means "bad credentials", not "access token expired" -> never auto-refresh.
+const AUTH_ENDPOINTS = ['/auth/']
 
 http.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   const token = getToken()
@@ -67,19 +68,4 @@ http.interceptors.response.use(
   },
 )
 
-/** Turn any API error into a human-readable (Vietnamese-friendly) message. */
-export function getErrorMessage(err: unknown, fallback = 'Đã có lỗi xảy ra. Vui lòng thử lại.'): string {
-  if (axios.isAxiosError(err)) {
-    if (!err.response) return 'Không thể kết nối tới máy chủ.'
-    const detail = (err.response.data as { detail?: unknown } | undefined)?.detail
-    if (typeof detail === 'string') return detail
-    if (Array.isArray(detail) && detail.length > 0) {
-      // FastAPI / Pydantic 422 validation errors
-      const first = detail[0] as { msg?: string; loc?: unknown[] }
-      const field = Array.isArray(first.loc) ? String(first.loc[first.loc.length - 1]) : ''
-      const msg = (first.msg ?? '').replace(/^Value error, /, '')
-      return field && field !== 'body' ? `${field}: ${msg}` : msg || fallback
-    }
-  }
-  return fallback
-}
+export { getErrorMessage } from './errors'

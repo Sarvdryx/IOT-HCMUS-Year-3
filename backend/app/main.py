@@ -1,5 +1,6 @@
 """FastAPI application entrypoint."""
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -12,8 +13,13 @@ from app.core.config import settings
 from app.db.session import AsyncSessionLocal, engine
 
 
+logger = logging.getLogger("app")
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    if not settings.smtp_enabled:
+        logger.warning("SMTP is not configured: password-reset e-mails will only be written to this log.")
     yield
     await engine.dispose()
 
@@ -22,7 +28,7 @@ is_prod = settings.ENVIRONMENT == "production"
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
-    version="0.1.0",
+    version="0.2.0",
     lifespan=lifespan,
     openapi_url=f"{settings.API_V1_PREFIX}/openapi.json",
     docs_url=None if is_prod else f"{settings.API_V1_PREFIX}/docs",

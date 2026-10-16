@@ -13,6 +13,8 @@ export const useAuthStore = defineStore('auth', () => {
   const accessToken = ref<string | null>(null)
   const user = ref<User | null>(null)
   const initialized = ref(false)
+  /** True when the user clicked 'log out' (vs. the session expiring) — drives the login notice. */
+  const endedByUser = ref(false)
   let initPromise: Promise<void> | null = null
 
   const isAuthenticated = computed(() => !!accessToken.value && !!user.value)
@@ -20,6 +22,7 @@ export const useAuthStore = defineStore('auth', () => {
   const displayName = computed(() => user.value?.full_name || user.value?.username || '')
 
   function setSession(res: AccessTokenResponse): void {
+    endedByUser.value = false
     accessToken.value = res.access_token
     user.value = res.user
   }
@@ -63,7 +66,17 @@ export const useAuthStore = defineStore('auth', () => {
     return login({ identifier: payload.username, password: payload.password })
   }
 
+  /** Server revokes every other session and returns fresh tokens for this one. */
+  async function changePassword(current: string, next: string): Promise<void> {
+    setSession(await authApi.changePassword(current, next))
+  }
+
+  async function updateProfile(fullName: string | null): Promise<void> {
+    user.value = await authApi.updateMe({ full_name: fullName })
+  }
+
   async function logout(): Promise<void> {
+    endedByUser.value = true
     try {
       await authApi.logout()
     } finally {
@@ -71,5 +84,21 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  return { accessToken, user, initialized, isAuthenticated, isAdmin, displayName, init, login, register, logout, refresh, clear }
+  return {
+    accessToken,
+    user,
+    initialized,
+    endedByUser,
+    isAuthenticated,
+    isAdmin,
+    displayName,
+    init,
+    login,
+    register,
+    logout,
+    refresh,
+    clear,
+    changePassword,
+    updateProfile,
+  }
 })

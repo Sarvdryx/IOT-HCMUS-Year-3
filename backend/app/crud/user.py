@@ -12,6 +12,10 @@ async def get_by_uuid(db: AsyncSession, user_uuid: uuid.UUID) -> User | None:
     return await db.scalar(select(User).where(User.uuid == user_uuid))
 
 
+async def get_by_id(db: AsyncSession, user_id: int) -> User | None:
+    return await db.get(User, user_id)
+
+
 async def get_by_email(db: AsyncSession, email: str) -> User | None:
     return await db.scalar(select(User).where(User.email == email.lower()))
 

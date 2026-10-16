@@ -1,36 +1,23 @@
-# Smart Posture & Health Monitoring System — full stack
-#   cp .env.example .env   # then edit secrets
+# Smart Posture & Health Monitoring System — application stack (API + web).
+# The PostgreSQL database is hosted SEPARATELY — see database/README.md:
+#   * its own VPS          -> database/docker-compose.yml
+#   * a managed provider   -> Supabase / Neon / RDS ... (just set DATABASE_URL)
+#
+#   cp .env.example .env    # fill in secrets + database connection
 #   docker compose up --build -d
 name: smart-posture
 
 services:
-  db:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks: [internal]
-    # Not published to the host: the DB is reachable only from the backend.
-
   backend:
     build: ./backend
     restart: unless-stopped
     env_file: .env
     environment:
-      POSTGRES_HOST: db
-      POSTGRES_PORT: 5432
-    depends_on:
-      db:
-        condition: service_healthy
+      # Default lets the API reach a database running on the SAME machine
+      # (e.g. `docker compose -f database/docker-compose.yml up -d` for local development).
+      POSTGRES_HOST: ${POSTGRES_HOST:-host.docker.internal}
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # needed on Linux; Docker Desktop provides it already
     networks: [internal]
 
   frontend:
@@ -42,9 +29,6 @@ services:
       backend:
         condition: service_healthy
     networks: [internal]
-
-volumes:
-  pgdata:
 
 networks:
   internal:

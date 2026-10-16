@@ -15,7 +15,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -46,7 +46,8 @@ async def get_current_user(db: DbSession, token: Annotated[str, Depends(oauth2_s
     # Role is re-read from the DB on every request, so a demotion/ban takes effect
     # immediately instead of waiting for the access token to expire.
     user = await user_crud.get_by_uuid(db, user_uuid)
-    if user is None:
+    if user is None or payload.get("ver", 0) != user.token_version:
+        # unknown user, or token issued before the last password change/reset
         raise _credentials_exception
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled")
@@ -69,3 +70,8 @@ def require_roles(*roles: UserRole) -> Callable[[User], Awaitable[User]]:
 
 
 AdminUser = Annotated[User, Depends(require_roles(UserRole.ADMIN))]
+
+
+def client_ip(request: Request) -> str:
+    """Real client IP (uvicorn runs with --proxy-headers behind Nginx)."""
+    return request.client.host if request.client else "unknown"
