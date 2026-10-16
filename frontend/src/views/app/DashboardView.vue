@@ -114,7 +114,7 @@ const worstHour = computed(() => {
           :values="weekValues"
           unit="phút"
           highlight-last
-          aria-label="Biểu đồ cột phút ngồi đúng và sai trong 7 ngày"
+          summary="Biểu đồ cột phút ngồi đúng và sai trong 7 ngày"
         />
       </BentoCell>
 
@@ -125,7 +125,7 @@ const worstHour = computed(() => {
             :points="neckPoints"
             unit="°"
             :threshold="DEFAULT_THRESHOLDS.neck_angle_max_deg"
-            aria-label="Biểu đồ đường góc cổ trung bình theo giờ"
+            summary="Biểu đồ đường góc cổ trung bình theo giờ"
           />
           <p v-if="worstHour" class="mt-4 text-[13px] text-muted">
             Cúi nhiều nhất lúc <span class="num font-medium text-ink">{{ worstHour.hour }}h</span> ({{ worstHour.value }}°). Ngưỡng hiện tại {{ DEFAULT_THRESHOLDS.neck_angle_max_deg }}°.

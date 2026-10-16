@@ -90,7 +90,7 @@ function exportCsv(): void {
           unit="phút"
           :height="260"
           highlight-last
-          aria-label="Phút ngồi đúng và sai mỗi ngày"
+          summary="Phút ngồi đúng và sai mỗi ngày"
         />
         <div v-else class="-mx-8 max-h-96 overflow-auto border-t border-line">
           <table class="table">
@@ -115,7 +115,7 @@ function exportCsv(): void {
     <section class="bento grid-cols-1">
       <BentoCell eyebrow="Xu hướng" title="Điểm tư thế theo ngày">
         <SkeletonBlock v-if="loading || !rows" height="220px" />
-        <LineChart v-else :points="scorePoints" :threshold="80" threshold-label="Mục tiêu" aria-label="Điểm tư thế theo ngày" />
+        <LineChart v-else :points="scorePoints" :threshold="80" threshold-label="Mục tiêu" summary="Điểm tư thế theo ngày" />
       </BentoCell>
     </section>
   </div>

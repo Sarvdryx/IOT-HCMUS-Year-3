@@ -22,7 +22,8 @@ const props = withDefaults(
     unit?: string
     height?: number
     highlightLast?: boolean
-    ariaLabel: string
+    /** Accessible description of the chart (screen readers). */
+    summary: string
   }>(),
   { unit: '', height: 220, highlightLast: false },
 )
@@ -72,7 +73,7 @@ const tipLeft = computed(() => (tip.value ? Math.min(Math.max(tip.value.cx, 80),
       </span>
     </div>
     <div ref="root" class="relative w-full" :style="{ height: `${height}px` }">
-      <svg :width="width" :height="height" role="img" :aria-label="ariaLabel" class="block">
+      <svg :width="width" :height="height" role="img" :aria-label="summary" class="block">
         <!-- grid + y ticks -->
         <g>
           <template v-for="t in ticks" :key="t">

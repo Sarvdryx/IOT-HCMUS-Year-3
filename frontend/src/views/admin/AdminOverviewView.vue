@@ -39,7 +39,7 @@ const offline = computed(() => devices.data.value?.filter((d) => d.status === 'o
     <section class="bento grid-cols-1 xl:grid-cols-[2fr_1fr]">
       <BentoCell eyebrow="24 giờ qua" title="Số bản ghi tư thế mỗi giờ">
         <SkeletonBlock v-if="!o" height="220px" />
-        <ColumnChart v-else :labels="hourLabels" :series="[{ key: 'v', label: 'Bản ghi', color: 'var(--color-ink)' }]" :values="hourValues" aria-label="Số bản ghi mỗi giờ" />
+        <ColumnChart v-else :labels="hourLabels" :series="[{ key: 'v', label: 'Bản ghi', color: 'var(--color-ink)' }]" :values="hourValues" summary="Số bản ghi mỗi giờ" />
       </BentoCell>
 
       <BentoCell eyebrow="Cần chú ý" title="Thiết bị mất kết nối" flush>

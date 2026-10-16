@@ -14,7 +14,8 @@ const props = withDefaults(
     threshold?: number | null
     thresholdLabel?: string
     height?: number
-    ariaLabel: string
+    /** Accessible description of the chart (screen readers). */
+    summary: string
   }>(),
   { unit: '', threshold: null, thresholdLabel: 'Ngưỡng', height: 220 },
 )
@@ -64,7 +65,7 @@ const fmt = (v: number | null) => (v === null ? 'Không có dữ liệu' : `${v}
 
 <template>
   <div ref="root" class="relative w-full" :style="{ height: `${height}px` }">
-    <svg :width="width" :height="height" role="img" :aria-label="ariaLabel" class="block">
+    <svg :width="width" :height="height" role="img" :aria-label="summary" class="block">
       <template v-for="t in ticks" :key="t">
         <line :x1="PAD.left" :x2="width - PAD.right" :y1="y(t)" :y2="y(t)" stroke="var(--color-line)" stroke-width="1" />
         <text :x="PAD.left - 8" :y="y(t)" text-anchor="end" dominant-baseline="middle" class="num fill-muted text-[11px]">{{ t }}</text>

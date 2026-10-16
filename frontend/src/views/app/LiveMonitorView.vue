@@ -129,7 +129,7 @@ function applyServo(): void {
 
     <section class="bento grid-cols-1 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       <BentoCell eyebrow="60 giây gần nhất" title="Góc cổ theo thời gian">
-        <LineChart :points="neckSeries" unit="°" :threshold="T.neck_angle_max_deg" :height="200" aria-label="Góc cổ trong 60 giây gần nhất" />
+        <LineChart :points="neckSeries" unit="°" :threshold="T.neck_angle_max_deg" :height="200" summary="Góc cổ trong 60 giây gần nhất" />
       </BentoCell>
 
       <BentoCell eyebrow="Pan-Tilt · 2× SG90" title="Điều khiển camera">
