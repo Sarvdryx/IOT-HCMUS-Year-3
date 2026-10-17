@@ -1,0 +1,5 @@
+opencv-python>=4.9
+numpy>=1.26
+pyyaml>=6.0
+pillow>=10.0
+edge-tts>=6.1      # giọng nhắc tiếng Việt (cần Internet lần đầu, sau đó dùng cache)
