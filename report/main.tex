@@ -1,0 +1,152 @@
+\documentclass[oneside,a4paper,14pt]{extreport}
+
+% =====================================================================
+% Báo cáo đề xuất sản phẩm — Nhóm 06 — Vật lý cho Công nghệ thông tin (24C11)
+% Biên dịch: pdflatex → biber → pdflatex ×2  (Overleaf: để mặc định là được)
+% Các chỗ còn phải điền được đánh dấu bằng \todo{...} (hiện chữ đỏ trong PDF).
+% =====================================================================
+
+% Ngôn ngữ và font
+\usepackage[T5]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[vietnamese]{babel}
+\usepackage{mathpazo}             % Font Palatino
+
+% Trích dẫn
+\usepackage[autostyle=false]{csquotes}
+\usepackage[backend=biber,style=numeric,sorting=none]{biblatex}
+\addbibresource{ref.bib}
+
+% Hình ảnh
+\usepackage{graphicx}
+\graphicspath{{images/}}
+\usepackage{adjustbox}
+\usepackage{float}
+
+% Bảng
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{multicol}
+\usepackage{makecell}
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% Toán học, đơn vị
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,}, group-separator={.}, group-minimum-digits=4}
+
+% Danh sách
+\usepackage{enumitem}
+\setlist{nosep, leftmargin=*}
+
+% Header & footer
+\usepackage{fancyhdr}
+\setlength{\headheight}{17pt}
+\setlength{\headsep}{20pt}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\footnotesize\nouppercase\leftmark}
+\rhead{\footnotesize Nhóm 06 -- SmartPosture}
+\cfoot{\footnotesize\thepage}
+\makeatletter\let\ps@plain\ps@fancy\makeatother
+\fancyhfoffset{1cm}
+
+% Giãn dòng và căn lề
+\usepackage{setspace}
+\onehalfspacing
+\usepackage[
+  top=15mm, bottom=15mm, left=12mm, right=15mm,
+  footskip=10mm, includefoot, includehead
+]{geometry}
+
+% Tiêu đề
+\usepackage{titlesec}
+\renewcommand{\chaptername}{Phần}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+\renewcommand{\contentsname}{Mục lục}
+\renewcommand{\listfigurename}{Danh sách hình}
+\renewcommand{\listtablename}{Danh sách bảng}
+\renewcommand{\appendixname}{Phụ lục}
+\setcounter{secnumdepth}{3}
+\titleformat{\chapter}[display]{\bfseries\LARGE}{Phần~\thechapter}{0pt}{\raggedright}
+\titlespacing*{\chapter}{0pt}{-0.1cm}{1cm}
+\titleformat{\section}{\normalfont\bfseries\large}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalfont\bfseries\normalsize}{\thesubsection}{1em}{}
+
+\usepackage[table]{xcolor}
+
+% TikZ: viền bìa, sơ đồ khối, bản vẽ phác thảo
+\usepackage{tikz}
+\usetikzlibrary{calc,positioning,arrows.meta,shapes.geometric,fit,backgrounds,patterns}
+
+% Thụt đầu dòng
+\setlength{\parindent}{8pt}
+\usepackage{indentfirst}
+
+% Liên kết
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=black, citecolor=blue!50!black, urlcolor=blue}
+
+% Code
+\usepackage{listings}
+\lstset{
+    language=C, basicstyle=\ttfamily\small, numbers=left, numberstyle=\tiny,
+    numbersep=5pt, backgroundcolor=\color{gray!10}, showstringspaces=false,
+    frame=single, tabsize=4, captionpos=b, breaklines=true, breakatwhitespace=true
+}
+
+% Ghi chú việc còn phải điền (xóa hết trước khi nộp: tìm "\todo")
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+% Tên sản phẩm dùng xuyên suốt báo cáo
+\newcommand{\product}{\textsc{SmartPosture}}
+
+\begin{document}
+% ------------------------------- Trang bìa
+\input{cover}
+\clearpage
+
+% ------------------------------- Trang thông tin
+\input{info}
+\clearpage
+
+% ===== Đánh số La Mã =====
+\pagenumbering{roman}
+\setcounter{page}{1}
+\tableofcontents
+\clearpage
+
+\phantomsection
+\addcontentsline{toc}{chapter}{Danh sách hình vẽ}
+\listoffigures
+\clearpage
+
+\phantomsection
+\addcontentsline{toc}{chapter}{Danh sách bảng}
+\listoftables
+\clearpage
+
+% ===== Đánh số Ả Rập =====
+\pagenumbering{arabic}
+\setcounter{page}{1}
+\pagestyle{fancy}
+
+\include{Chapter1}   % Giới thiệu: nhóm, tên sản phẩm, lý do thực hiện
+\include{Chapter2}   % Chức năng: bảng tóm tắt + mô tả chi tiết thiết bị và web
+\include{Chapter3}   % Phần cứng: linh kiện, bảng giá, sơ đồ nối chân, bản vẽ phác thảo
+\include{Chapter4}   % Phân công công việc
+\include{Chapter5}   % Kế hoạch thực hiện
+
+% ------------------------------- Tài liệu tham khảo
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{Tài liệu tham khảo}
+\printbibliography
+
+\end{document}
