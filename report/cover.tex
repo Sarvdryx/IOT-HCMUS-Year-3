@@ -5,26 +5,27 @@
      \draw ([yshift=0.5cm,xshift=-0.5cm]A)-- ([yshift=0.5cm,xshift=0.5cm]B)--
      ([yshift=-0.5cm,xshift=0.5cm]B) --([yshift=-0.5cm,xshift=-0.5cm]B)--([yshift=0.5cm,xshift=-0.5cm]C)--([yshift=0.5cm,xshift=0.5cm]C)--([yshift=-0.5cm,xshift=0.5cm]C)-- ([yshift=-0.5cm,xshift=-0.5cm]D)--([yshift=0.5cm,xshift=-0.5cm]D)--([yshift=0.5cm,xshift=0.5cm]D)--([yshift=-0.5cm,xshift=0.5cm]A)--([yshift=-0.5cm,xshift=-0.5cm]A)--([yshift=0.5cm,xshift=-0.5cm]A);
 
+
      \draw ([yshift=-0.3cm,xshift=0.3cm]A)-- ([yshift=-0.3cm,xshift=-0.3cm]B)--
      ([yshift=0.3cm,xshift=-0.3cm]B) --([yshift=0.3cm,xshift=0.3cm]B)--([yshift=-0.3cm,xshift=0.3cm]C)--([yshift=-0.3cm,xshift=-0.3cm]C)--([yshift=0.3cm,xshift=-0.3cm]C)-- ([yshift=0.3cm,xshift=0.3cm]D)--([yshift=-0.3cm,xshift=0.3cm]D)--([yshift=-0.3cm,xshift=-0.3cm]D)--([yshift=0.3cm,xshift=-0.3cm]A)--([yshift=0.3cm,xshift=0.3cm]A)--([yshift=-0.3cm,xshift=0.3cm]A);
-\end{tikzpicture}
 
-% HEADER
+   \end{tikzpicture}
+
+
+  % HEADER
 \begin{center}
-    \normalfont\bfseries ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH \\[0.1cm]
-    TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN \\[0.1cm]
-    \textbf{KHOA CÔNG NGHỆ THÔNG TIN}\\[0.3cm]
-    \includegraphics[scale=0.45]{hcmus_logo.png}\\[0.5cm]
-    {\LARGE \textbf{VẬT LÝ CHO CÔNG NGHỆ THÔNG TIN}} \\[0.2cm]
-    {\large Lớp 24C11 \;--\; Nhóm 06} \\[0.5cm]
-    {\Large \textbf{BÁO CÁO ĐỀ XUẤT SẢN PHẨM}} \\[0.3cm]
-    {\large \textbf{\todo{TÊN SẢN PHẨM}}}
+    \normalfont\bfseries TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN \\[0.1cm]
+    \textbf{KHOA CÔNG NGHỆ THÔNG TIN}\\
+    \includegraphics[scale=0.5]{hcmus_logo.png}\\[0.5cm]
+    {\LARGE \textbf{VẬT LÝ CHO CÔNG NGHỆ THÔNG TIN}} \\[0.3cm]
+    {\Large \textbf{BÁO CÁO ĐỀ XUẤT SẢN PHẨM -- NHÓM 06}}
 \end{center}
 
-\vspace*{0.8cm}
-% GIẢNG VIÊN
+
+\vspace*{1.2cm}
+ % MENTOR LIST
 \hspace*{2cm}
-{\small
+{\small % hoặc \footnotesize / \scriptsize
 \begin{tabular}{@{}l l@{}}
 {\normalsize \textbf{Giảng viên hướng dẫn:}} & Lê Quốc Hòa \\
                       & Cao Xuân Nam \\
@@ -33,25 +34,27 @@
 }
 
 \vspace*{0.6cm}
-% SINH VIÊN
+  % AUTHOR LIST
 \hspace*{2cm} {\normalsize \textbf{Sinh viên thực hiện:}}
 \begin{center}
   \setlength{\tabcolsep}{1.8em}
   {\normalfont
-    \renewcommand{\arraystretch}{1.0}
-    \small
-    \begin{tabular}{@{}c c c@{}}
+    \renewcommand{\arraystretch}{0.9} % giảm khoảng cách dòng
+    \small % hoặc footnotesize / scriptsize
+    \begin{tabular}{@{}c c c@{}} % <-- 3 cột
       \textbf{Họ và tên} & \textbf{Mã số sinh viên} & \textbf{Lớp} \\
-      Lương Hưng Phát    & 24127298 & 24C11 \\
-      Nguyễn Nhựt Huy    & 24127398 & 24C11 \\
-      Vũ Duy Nhất        & 24127095 & 24C11
+            Lương Hưng Phát & 24127298 & 24C11 \\
+            Nguyễn Nhựt Huy & 24127398 & 24C11 \\
+            Vũ Duy Nhất     & 24127095 & 24C11
     \end{tabular}
   }
 \end{center}
 
-% NGÀY
+  % FOOTER DATE
 \vspace*{1.5cm}
-\begin{center}
-  TP. Hồ Chí Minh, tháng 10/2026
-\end{center}
+  \begin{center}
+    TP. Hồ Chí Minh, tháng 10/2026
+  \end{center}
 \end{titlepage}
+
+
