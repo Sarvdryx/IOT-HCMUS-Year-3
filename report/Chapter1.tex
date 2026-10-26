@@ -1,16 +1,65 @@
 \setcounter{secnumdepth}{3}
 \titlespacing*{\chapter}{0pt}{-0.1cm}{1cm}
 \titleformat{\chapter}[display]
-  {\bfseries\LARGE}  
+  {\bfseries\LARGE}
   {Phần~\thechapter}{0pt}{\raggedright}
 
 \chapter{Giới thiệu}
 \section{Thông tin nhóm}
 % Mã số nhóm, tên và MSSV các thành viên trong nhóm
 
+\begin{itemize}
+    \item \textbf{Mã số nhóm:} Nhóm 06
+    \item \textbf{Lớp:} 24C11 -- Học phần Vật lý cho Công nghệ thông tin (PHY00007)
+    \item \textbf{Giảng viên:} Lê Quốc Hòa, Cao Xuân Nam, Đặng Hoài Thương
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Danh sách thành viên nhóm 06}
+\label{tab:thanhvien}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|c|l|c|c|}
+\hline
+\textbf{STT} & \textbf{Họ và tên} & \textbf{MSSV} & \textbf{Vai trò} \\
+\hline
+1 & Lương Hưng Phát & 24127298 & \thieu \\
+\hline
+2 & Nguyễn Nhựt Huy & 24127398 & \thieu \\
+\hline
+3 & Vũ Duy Nhất & 24127095 & \thieu \\
+\hline
+\end{tabular}
+\end{table}
+
+\tbd{vai trò SV1/SV2/SV3 của từng người và nhóm trưởng (xem Phần 4)}
+
 \section{Tên sản phẩm}
+
+\begin{center}
+{\large\textbf{HỆ THỐNG GIÁM SÁT TƯ THẾ NGỒI VÀ SỨC KHỎE THÔNG MINH}}\\[0.3em]
+{\normalsize (Smart Posture \& Health Monitoring System -- dùng ESP32-CAM gắn trên khung xoay Pan-Tilt)}
+\end{center}
+
+Sản phẩm là một thiết bị nhỏ đặt trên bàn học/bàn làm việc. Camera ESP32-CAM gắn trên khung xoay 2 trục (Pan-Tilt) quay về phía người ngồi, kết hợp cảm biến siêu âm đo khoảng cách. Hình ảnh được gửi lên máy chủ để phân tích tư thế bằng AI; khi người dùng ngồi sai tư thế, ngồi quá gần màn hình hoặc ngồi quá lâu, thiết bị sẽ cảnh báo bằng đèn LED và còi. Toàn bộ dữ liệu được lưu lại và hiển thị trên website do nhóm tự xây dựng.
 
 \section{Lý do thực hiện sản phẩm}
 \subsection{Bối cảnh và vấn đề}
+
+Sinh viên và nhân viên văn phòng hiện nay dành rất nhiều thời gian mỗi ngày ngồi trước máy tính. Khi tập trung vào công việc, người ngồi thường không để ý mình đang cúi đầu về phía trước, gù lưng, hoặc ngồi quá gần màn hình. Những thói quen này nếu lặp lại lâu ngày có thể gây đau mỏi cổ, vai, lưng và mỏi mắt.
+
+Theo Tổ chức Y tế Thế giới (WHO), đau thắt lưng là nguyên nhân hàng đầu gây suy giảm khả năng lao động trên thế giới; năm 2020 có khoảng 619 triệu người bị đau thắt lưng và con số này được dự báo tăng lên khoảng 843 triệu người vào năm 2050 \cite{who_lbp}. Tư thế ngồi không đúng và ngồi liên tục trong thời gian dài là một trong những yếu tố có thể phòng tránh được.
+
+\tbd{(Không bắt buộc) số liệu/khảo sát về thời gian ngồi máy tính của sinh viên Việt Nam hoặc trong lớp, có trích dẫn nguồn}
+
+Vấn đề chính mà nhóm nhận thấy là: \textbf{người dùng không tự nhận ra mình đang ngồi sai}. Các lời khuyên về tư thế đúng thì ai cũng biết, nhưng thiếu một công cụ nhắc nhở \emph{đúng lúc} và \emph{tự động}.
+
 \subsection{Mục tiêu của sản phẩm}
-\subsection{Liên hệ với kiến thức Vật lý}
+
+\begin{itemize}
+    \item \textbf{Giám sát tự động:} theo dõi tư thế ngồi bằng camera mà không cần người dùng đeo thêm thiết bị lên người.
+    \item \textbf{Nhắc nhở tức thời:} cảnh báo ngay tại bàn bằng đèn LED (nhìn thấy) và còi (nghe thấy) khi phát hiện ngồi sai, ngồi quá gần hoặc ngồi quá lâu.
+    \item \textbf{Theo dõi lâu dài:} lưu lịch sử và thống kê trên website để người dùng biết thói quen của mình thay đổi ra sao theo ngày/tuần.
+    \item \textbf{An toàn:} phát hiện tình huống bất thường (người gục xuống bàn) và gửi thông báo nhanh tới người thân.
+    \item \textbf{Chi phí thấp:} sử dụng linh kiện phổ biến, giá rẻ (tổng chi phí dự kiến dưới 500.000đ).
+\end{itemize}

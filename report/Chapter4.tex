@@ -1,10 +1,98 @@
 \setcounter{secnumdepth}{3}
 \titlespacing*{\chapter}{0pt}{-0.1cm}{1cm}
 \titleformat{\chapter}[display]
-  {\bfseries\LARGE}  
+  {\bfseries\LARGE}
   {Phần~\thechapter}{0pt}{\raggedright}
 
 \chapter{Phân công công việc}
 % Bảng phân công công việc (dự kiến) cho từng thành viên và tỷ lệ %. Mỗi đầu mục chỉ 1 người phụ trách
+
+Nhóm chia công việc thành 3 vai trò, mỗi vai trò phụ trách trọn vẹn một luồng căn bản và các phần nâng cao liên quan. Mỗi đầu mục chỉ có \textbf{một} người chịu trách nhiệm chính. Cột ``Tỷ lệ'' là phần trăm khối lượng của đầu mục so với toàn bộ đồ án (tổng 100\%).
+
+\begin{itemize}
+    \item \textbf{SV1 -- Thiết bị lên Web, Nền tảng web và Bảo mật:} \tbd{họ tên}
+    \item \textbf{SV2 -- Điều khiển LED/Pan-Tilt, Dữ liệu và Thống kê:} \tbd{họ tên}
+    \item \textbf{SV3 -- Điều khiển còi, AI và Cảnh báo khẩn cấp:} \tbd{họ tên}
+\end{itemize}
+
 \section{Bảng phân công chi tiết}
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{|c|p{4.3cm}|p{6.6cm}|c|c|}
+\caption{Bảng phân công công việc dự kiến}
+\label{tab:phancong}\\
+\hline
+\textbf{STT} & \textbf{Đầu mục} & \textbf{Nội dung công việc} & \textbf{Phụ trách} & \textbf{Tỷ lệ} \\
+\hline
+\endfirsthead
+\hline
+\textbf{STT} & \textbf{Đầu mục} & \textbf{Nội dung công việc} & \textbf{Phụ trách} & \textbf{Tỷ lệ} \\
+\hline
+\endhead
+\multicolumn{5}{|l|}{\textbf{Yêu cầu căn bản}} \\
+\hline
+1 & Luồng Thiết bị $\rightarrow$ Web: hình ảnh & Lập trình ESP32-CAM kết nối Wi-Fi, chụp ảnh và gửi lên máy chủ & SV1 & 8\% \\
+\hline
+2 & Luồng Thiết bị $\rightarrow$ Web: khoảng cách & Đọc HC-SR04, lọc nhiễu, gửi dữ liệu lên máy chủ & SV1 & 4\% \\
+\hline
+3 & Luồng Web $\rightarrow$ Thiết bị: đèn LED & Nút điều khiển trên web, API gửi lệnh, firmware nhận lệnh đổi màu LED & SV2 & 5\% \\
+\hline
+4 & Luồng Web $\rightarrow$ Thiết bị: Pan-Tilt & Điều khiển 2 servo từ web, giới hạn góc, lưu góc mặc định & SV2 & 5\% \\
+\hline
+5 & Luồng Web $\rightarrow$ Thiết bị: còi & Nút điều khiển trên web, firmware nhận lệnh và phát âm báo & SV3 & 5\% \\
+\hline
+6 & Lắp ráp phần cứng & Mua linh kiện, đi dây, cấp nguồn, làm vỏ hộp & SV2 & 6\% \\
+\hline
+\multicolumn{5}{|l|}{\textbf{Yêu cầu nâng cao}} \\
+\hline
+7 & Backend máy chủ & FastAPI, kiến trúc API, nhận dữ liệu thiết bị, WebSocket thời gian thực & SV1 & 8\% \\
+\hline
+8 & Frontend website & Giao diện Vue.js: dashboard, giám sát trực tiếp, điều khiển, trang quản trị & SV1 & 8\% \\
+\hline
+9 & Bảo mật hệ thống & Đăng ký/đăng nhập, băm mật khẩu bcrypt, JWT, phân quyền user/admin, quên mật khẩu & SV1 & 5\% \\
+\hline
+10 & Lưu trữ dữ liệu & Thiết kế bảng dữ liệu (tư thế, cảnh báo, thiết bị, ngưỡng), lưu lịch sử & SV2 & 6\% \\
+\hline
+11 & Hiển thị thống kê & Biểu đồ, bảng lịch sử theo ngày/tuần trên web & SV2 & 7\% \\
+\hline
+12 & AI nhận diện tư thế & Chọn/huấn luyện mô hình, tính góc cổ/vai, phân loại tư thế, đánh giá độ chính xác & SV3 & 14\% \\
+\hline
+13 & Logic cảnh báo & Đếm thời gian ngồi, kết hợp AI + khoảng cách, ngưỡng do admin cấu hình, chế độ demo & SV3 & 6\% \\
+\hline
+14 & Thông báo khẩn cấp & Phát hiện gục xuống bàn, gửi Telegram/Email cho người thân & SV3 & 5\% \\
+\hline
+15 & Triển khai hệ thống & Docker Compose, đưa lên VPS, cấu hình tên miền/HTTPS & SV3 & 4\% \\
+\hline
+\multicolumn{5}{|l|}{\textbf{Tài liệu}} \\
+\hline
+16 & Báo cáo, slide, video demo & Tổng hợp báo cáo đề xuất và báo cáo cuối kỳ, slide trình bày, quay video demo & SV2 & 4\% \\
+\hline
+\multicolumn{4}{|r|}{\textbf{Tổng}} & \textbf{100\%} \\
+\hline
+\end{longtable}
+}
+
 \section{Tổng hợp tỷ lệ đóng góp}
+
+\begin{table}[H]
+\centering
+\caption{Tổng hợp tỷ lệ đóng góp dự kiến}
+\label{tab:tyle}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|c|l|l|c|c|}
+\hline
+\textbf{Vai trò} & \textbf{Họ và tên} & \textbf{Các đầu mục} & \textbf{Số đầu mục} & \textbf{Tỷ lệ} \\
+\hline
+SV1 & \thieu & 1, 2, 7, 8, 9 & 5 & 33\% \\
+\hline
+SV2 & \thieu & 3, 4, 6, 10, 11, 16 & 6 & 33\% \\
+\hline
+SV3 & \thieu & 5, 12, 13, 14, 15 & 5 & 34\% \\
+\hline
+\multicolumn{3}{|r|}{\textbf{Tổng}} & \textbf{16} & \textbf{100\%} \\
+\hline
+\end{tabular}
+\end{table}
+
+\textit{Ghi chú:} tỷ lệ trên là dự kiến, nhóm sẽ cập nhật theo thực tế khi hoàn thành đồ án. Mỗi thành viên tự viết báo cáo cá nhân và trả lời vấn đáp phần việc mình phụ trách.

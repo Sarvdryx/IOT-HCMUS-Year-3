@@ -1,4 +1,4 @@
-\documentclass[oneside,a4paper,14pt]{extreport}
+\documentclass[oneside,a4paper,12pt]{extreport}
 
 % Ngôn ngữ và font
 \usepackage[T5]{fontenc}          
@@ -61,7 +61,7 @@
 
 % TikZ để vẽ border
 \usepackage{tikz}
-\usetikzlibrary{calc}
+\usetikzlibrary{calc,positioning,shapes.geometric}
 
 % Thụt đầu dòng
 \setlength{\parindent}{8pt}
@@ -98,6 +98,10 @@
 
 \usepackage{graphicx}
 \usepackage{float}
+
+% Đánh dấu chỗ còn thiếu (chữ đỏ) - xóa khi đã điền xong
+\newcommand{\tbd}[1]{\textcolor{red}{\textbf{[Cần bổ sung: #1]}}}
+\newcommand{\thieu}{\textcolor{red}{\textbf{[?]}}} % dùng trong ô bảng hẹp
 
 \begin{document}
 % -------------------------------
