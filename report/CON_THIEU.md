@@ -11,7 +11,7 @@
 
 - [ ] **Phân vai SV1 / SV2 / SV3 và nhóm trưởng.** Điền xong thì 3 chỗ ở Phần 1 và 6 chỗ ở Phần 4 tự khớp.
 - [ ] **Input đo khoảng cách** – xem mục 2, cần chốt chính thức với team.
-- [ ] **LED RGB hay 3 LED đơn** – danh sách thiết bị đang ghi cả hai.
+- [x] **Lựa chọn LED:** dùng 3 LED đơn xanh/vàng/đỏ; đã bổ sung mô tả tại mục 2.3.4.
 - [ ] **Cách xử lý thiếu chân GPIO trên ESP32-CAM** – liên quan tới chốt input và LED.
 - [ ] **Hạn nộp sản phẩm cuối kỳ** – cần có để điền ngày cho kế hoạch.
 
@@ -72,8 +72,6 @@ Báo cáo hiện **đang viết theo cảm biến siêu âm HC-SR04**. Nếu tea
 | 176 | Thời gian ngồi liên tục tối đa | Ví dụ 45 phút |
 | 185 | Ngưỡng ngồi quá gần màn hình ⚠️ *(phụ thuộc input khoảng cách)* | Ví dụ 50 cm |
 | 208 | Số giây LED đỏ sáng trước khi còi kêu | Bảng 2.2 |
-| 217 | Chốt LED RGB hay 3 LED đơn | Trùng với Chapter3 dòng 62 |
-| 229 | *(Tùy chọn)* Có làm tự động xoay camera bám theo người không | Không làm thì xóa dòng |
 | 269 | *(Tùy chọn)* Ảnh chụp màn hình giao diện website | Không chèn thì xóa dòng |
 
 ---
@@ -100,9 +98,7 @@ Báo cáo hiện **đang viết theo cảm biến siêu âm HC-SR04**. Nếu tea
 
 | Dòng | Chỗ trống | Gợi ý |
 |---|---|---|
-| 62 | Chốt LED RGB hay 3 LED đơn | Trùng với Chapter2 dòng 217 |
 | 70 | **Bản vẽ hình dáng bên ngoài** (bắt buộc, tự vẽ) | Chú thích 9 bộ phận như gợi ý trong khung; dùng `\includegraphics` thay cho `\fbox` |
-| 77 | Mô tả hình dáng: chất liệu vỏ, kích thước, vị trí đặt | |
 | 84 | **Bản vẽ cấu trúc bên trong** (bắt buộc, tự vẽ) | Mặt cắt hộp, vị trí linh kiện, đường dây |
 | 145 | Buzzer có cần transistor đệm không | Phụ thuộc loại buzzer (chủ động/thụ động) |
 | 147 | Chân GPIO cho LED | Phụ thuộc phương án xử lý thiếu chân |

@@ -8,145 +8,258 @@
 \section{Danh sách thiết bị điện tử}
 % Danh sách các thiết bị điện tử cần sử dụng (kèm số lượng, bảng giá, có trích dẫn nguồn)
 
-Bảng \ref{tab:thietbi} liệt kê toàn bộ linh kiện cần dùng. Cột ``Đã có'' là số lượng nhóm đã sở hữu sẵn, cột ``Thành tiền'' chỉ tính phần cần mua thêm. Giá được lấy tại thời điểm tháng 10/2026 từ các cửa hàng ghi trong cột ``Ng.''.
+Bảng \ref{tab:thietbi} liệt kê toàn bộ linh kiện và thiết bị điện tử cần sử dụng cho hệ thống, bao gồm số lượng, đơn vị, mô tả mục đích sử dụng, đường dẫn tham khảo mua hàng và bảng giá ước tính (tại thời điểm tháng 10/2026).
 
 {\small
+\setlength{\tabcolsep}{3pt}
 \renewcommand{\arraystretch}{1.25}
-\begin{longtable}{|c|p{3cm}|c|>{\centering\arraybackslash}p{0.9cm}|p{3.6cm}|>{\raggedleft\arraybackslash}p{1.6cm}|>{\raggedleft\arraybackslash}p{1.7cm}|c|}
+\begin{longtable}{|c|>{\raggedright\arraybackslash}p{3.6cm}|c|c|>{\raggedright\arraybackslash}p{4.6cm}|>{\centering\arraybackslash}p{2.1cm}|>{\raggedleft\arraybackslash}p{1.7cm}|>{\raggedleft\arraybackslash}p{1.8cm}|}
 \caption{Danh sách thiết bị điện tử và bảng giá}
 \label{tab:thietbi}\\
 \hline
-\textbf{STT} & \textbf{Thiết bị} & \textbf{SL} & \textbf{Đã có} & \textbf{Công dụng} & \textbf{Đơn giá (đ)} & \textbf{Thành tiền (đ)} & \textbf{Ng.} \\
+\textbf{STT} & \textbf{Tên thiết bị} & \textbf{SL} & \textbf{ĐVT} & \textbf{Mô tả / Mục đích sử dụng} & \textbf{Link Mua} & \textbf{Đơn giá (đ)} & \textbf{Thành tiền (đ)} \\
 \hline
 \endfirsthead
 \hline
-\textbf{STT} & \textbf{Thiết bị} & \textbf{SL} & \textbf{Đã có} & \textbf{Công dụng} & \textbf{Đơn giá (đ)} & \textbf{Thành tiền (đ)} & \textbf{Ng.} \\
+\textbf{STT} & \textbf{Tên thiết bị} & \textbf{SL} & \textbf{ĐVT} & \textbf{Mô tả / Mục đích sử dụng} & \textbf{Link Mua} & \textbf{Đơn giá (đ)} & \textbf{Thành tiền (đ)} \\
 \hline
 \endhead
-1 & Module ESP32-CAM (AI-Thinker, camera OV2640) & 1 & 0 & Vi điều khiển chính, tích hợp camera và Wi-Fi & 180.000 & 180.000 & \cite{shop_esp32cam} \\
+1 & Mạch ESP32-CAM & 1 & cái & Bo mạch vi điều khiển tích hợp camera và kết nối Wi-Fi. & \href{https://hshop.vn/kit-rf-thu-phat-wifi-ble-esp32-cam}{ESP32CAM} & 180.000 & 180.000 \\
 \hline
-2 & Khung xoay Pan-Tilt (cho servo SG90) & 1 & 0 & Gắn camera và cố định 2 servo & 33.264 & 33.264 & \cite{shop_pantilt} \\
+2 & Bộ khung xoay Pan-Tilt & 1 & cái & Khung cơ khí dùng để gắn camera và cố định các động cơ servo. & \href{https://shopee.vn/MONOSTYLE-1-B\%E1\%BB\%99-PTZ-hai-tr\%E1\%BB\%A5c-SG90-MG90s-9g-PTZ-v\%E1\%BB\%9Bi-2-b\%C3\%A1nh-l\%C3\%A1i-Servo-Pan-Tilt-M\%C3\%B4-h\%C3\%ACnh-tr\%C3\%AAn-kh\%C3\%B4ng-si\%C3\%AAu-\%C3\%A2m-Rc-B\%E1\%BB\%99-ph\%E1\%BA\%ADn-m\%C3\%A1y-bay-g\%E1\%BA\%AFn-camera-FPV-Ph\%E1\%BB\%A5-ki\%E1\%BB\%87n-h\%E1\%BB\%97-tr\%E1\%BB\%A3-m\%C3\%A1y-\%E1\%BA\%A3nh-i.1664296257.50958950790?extraParams=\%7B\%22display_model_id\%22\%3A415793415522\%2C\%22model_selection_logic\%22\%3A3\%7D}{Pan Tilt} & 33.264 & 33.264 \\
 \hline
-3 & Động cơ Servo SG90 & 2 & 1 & Xoay camera ngang (Pan) và dọc (Tilt) & 42.000 & 42.000 & \cite{shop_sg90} \\
+3 & Động cơ Servo SG90 & 2 & cái & Dùng để điều khiển chuyển động xoay ngang (Pan) và xoay dọc (Tilt). & \href{https://hshop.vn/dong-co-rc-servo-9g}{Servo SG90} & 42.000 & 84.000 \\
 \hline
-4 & Adapter nguồn AC/DC 5V -- 2A & 1 & 0 & Cấp nguồn 5V cho ESP32-CAM và servo & 25.000 & 25.000 & \cite{shop_adapter} \\
+4 & Nguồn điện 5V AC/DC Adapter & 1 & cái & Cung cấp nguồn điện DC 5V ổn định cho ESP32-CAM và các động cơ servo. & \href{https://hshop.vn/nguon-power-adaptor-ac-dc-5v-2a}{Nguồn} & 25.000 & 25.000 \\
 \hline
-5 & Dây jack DC cái 5,5 $\times$ 2,1\,mm & 1 & 0 & Nối nguồn từ adapter vào mạch & 15.000 & 15.000 & \cite{shop_dc} \\
+5 & Breadboard 400 lỗ & 1 & cái & Đi dây các linh kiện và nguồn & \href{https://hshop.vn/bang-thu-mach-solderless-breadboard-400-point}{Breadboard} & 20.000 & 20.000 \\
 \hline
-6 & Breadboard 400 lỗ & 1 & 0 & Đi dây linh kiện và nguồn & 20.000 & 20.000 & \cite{shop_breadboard} \\
+6 & Đầu nối DC Cái 5,5 $\times$ 2,1\,mm & 1 & cái & Nối nguồn từ adapter cho mạch & \href{https://hshop.vn/day-dc-cai-5-5-x-2-1mm-female-dc-power-jack-cable-loai-tot}{DC cái} & 15.000 & 15.000 \\
 \hline
-7 & Cảm biến siêu âm HC-SR04 & 1 & 1 & Đo khoảng cách người ngồi & \thieu & 0 & \thieu \\
+7 & Transistor NPN S8050 0,5A--40V & 1 & cái & Công tắc điện tử bật/tắt còi. & \href{https://fuvitech.vn/shop/transistor-npn-s8050-0-5a-40v/}{Transistor} & 5.000 & 5.000 \\
 \hline
-8 & Đèn LED đơn 5\,mm (xanh, vàng, đỏ) & 3 & 3 & Hiển thị trạng thái cảnh báo & \thieu & 0 & \thieu \\
+8 & Tụ Hóa -- 1000\,$\mu$F -- 16V & 1 & cái & Tích trữ điện và hỗ trợ cấp dòng trong thời gian ngắn & \href{https://fuvitech.vn/shop/tu-hoa-1000uf-16v/}{Tụ hóa} & 1.000 & 1.000 \\
 \hline
-9 & Còi chíp (Buzzer) & 1 & 1 & Phát âm thanh nhắc nhở & \thieu & 0 & \thieu \\
+9 & Tụ gốm 0{,}1\,$\mu$F & 1 & cái & Giảm nhiễu và dao động nguồn nhanh khi IC chuyển trạng thái & \href{https://www.thegioiic.com/tu-gom-tron-100nf-0-1uf-50v}{Tụ gốm} & 144 & 144 \\
 \hline
-10 & Arduino UNO & 1 & 1 & Dùng làm mạch nạp chương trình cho ESP32-CAM & \thieu & 0 & \thieu \\
+10 & Điện trở 1\,k$\Omega$ & 4 & cái & Giới hạn dòng, bảo vệ LED, transistor và IC & \href{https://www.thegioiic.com/dien-tro-1-kohm-1-4w-1-5-vong-mau}{1k$\Omega$} & 64 & 256 \\
 \hline
-11 & Breadboard (loại nhỏ) & 1 & 1 & Phân phối nguồn/tín hiệu & \thieu & 0 & \thieu \\
+11 & Điện trở 10\,k$\Omega$ & 6 & cái & Giúp ổn định mức tín hiệu và điều chỉnh điện áp & \href{https://www.thegioiic.com/dien-tro-10-kohm-1-4w-5-4-vong-mau}{10k$\Omega$} & 55 & 330 \\
 \hline
-12 & Dây cắm (jumper) đực--cái, đực--đực & 1 bộ & 1 bộ & Đấu nối chân tín hiệu và nguồn & \thieu & 0 & \thieu \\
+12 & IC 74HC595 & 1 & cái & Mở rộng ngõ ra cho ESP32-CAM & \href{https://fuvitech.vn/shop/ic-74hc595/}{IC} & 5.500 & 5.500 \\
 \hline
-13 & Điện trở (150\,$\Omega$ cho LED; 1\,k$\Omega$ và 2\,k$\Omega$ cho cầu phân áp Echo) & \thieu & \thieu & Hạn dòng LED, hạ áp chân Echo 5V $\rightarrow$ 3,3V & \thieu & \thieu & \thieu \\
+13 & Mạch Arduino UNO & 1 & cái & Mạch nạp cho module ESP32-CAM & \href{https://hshop.vn/mach-uno-smd-ch340}{Arduino} & 115.000 & 115.000 \\
 \hline
-\multicolumn{6}{|r|}{\textbf{Tổng chi phí cần mua thêm}} & \textbf{315.264} & \\
+14 & Cáp nạp Type A -- Type B & 1 & cái & Nạp code cho Arduino và ESP32-CAM & \href{https://hshop.vn/cap-micro-usb-to-usb-a-2-0-cable-30cm}{Cáp} & 27.000 & 27.000 \\
 \hline
-\multicolumn{6}{|r|}{\textbf{Tổng giá trị toàn bộ linh kiện (kể cả linh kiện đã có)}} & \thieu & \\
+15 & Jumper wires Đực -- Đực & 1 & bộ & Dùng để đấu nối các chân tín hiệu và nguồn điện. & \href{https://hshop.vn/day-cam-breadboard-duc-duc-20cm-cap-det-40-soi-m-m-jumper-wire}{Đực -- Đực} & 30.000 & 30.000 \\
+\hline
+16 & Jumper wires Đực -- Cái & 1 & bộ & Dùng để đấu nối các chân tín hiệu và nguồn điện. & \href{https://hshop.vn/day-cam-breadboard-duc-cai-20cm-cap-det-40-soi-m-f-jumper-wire}{Đực -- Cái} & 30.000 & 30.000 \\
+\hline
+17 & Jumper wires Cái -- Cái & 1 & bộ & Dùng để đấu nối các chân tín hiệu và nguồn điện. & \href{https://hshop.vn/day-cam-breadboard-cai-cai-20cm-cap-det-40-soi-f-f-jumper-wire}{Cái -- Cái} & 30.000 & 30.000 \\
+\hline
+18 & Cảm biến siêu âm & 1 & cái & Input bổ sung để tăng cường dự đoán. & \href{https://hshop.vn/cam-bien-sieu-am-srf04}{Ultrasonic} & 27.000 & 27.000 \\
+\hline
+19 & Đèn LED riêng lẻ (thay cho số 8) & 3 & cái & Hiển thị cảnh báo (Xanh: đúng, Đỏ: ngồi lâu/sai, Vàng: môi trường kém). & \href{https://www.thegioiic.com/led-do-5mm-chan-dai}{LED} & 285 & 855 \\
+\hline
+20 & Buzzer (Còi chíp) & 1 & cái & Phát âm thanh bíp bíp nhắc nhở. & \href{https://hshop.vn/coi-buzzer-5vdc}{Buzzer} & 5.000 & 5.000 \\
+\hline
+\multicolumn{7}{|r|}{\textbf{Tổng cộng}} & \textbf{634.349} \\
 \hline
 \end{longtable}
 }
 
-\noindent\textcolor{red}{\textbf{[?]}} = \tbd{giá, link mua và số lượng của các linh kiện nhóm đã có sẵn}
-
-
-\textit{Ghi chú:} Module LED RGB (1 đèn đổi được 3 màu) là phương án thay thế cho 3 LED đơn. \tbd{Chốt chọn LED RGB hay 3 LED đơn}
+\textit{Ghi chú:} Hệ thống sử dụng các đèn LED riêng lẻ (xanh, đỏ, vàng) để hiển thị các trạng thái cảnh báo tương ứng.
 
 \section{Bản vẽ phác thảo hình dáng bên ngoài}
 % Chú thích rõ từng bộ phận, không dùng ảnh có sẵn
 
 \begin{figure}[H]
-\centering
-\fbox{\parbox[c][9cm][c]{0.85\textwidth}{\centering
-\tbd{Chèn bản vẽ phác thảo hình dáng bên ngoài do nhóm tự vẽ}\\[1em]
-\small Gợi ý các bộ phận cần chú thích: (1) hộp đế chứa mạch, (2) khung Pan-Tilt, (3) ESP32-CAM và ống kính camera, (4) servo Pan, (5) servo Tilt, (6) cảm biến siêu âm HC-SR04 ở mặt trước, (7) 3 đèn LED báo trạng thái, (8) lỗ thoát âm của còi, (9) cổng cắm nguồn DC 5V. Ghi kích thước dự kiến (dài $\times$ rộng $\times$ cao).
-}}
-\caption{Bản vẽ phác thảo hình dáng bên ngoài của thiết bị}
-\label{fig:benngoai}
+    \centering
+    \includegraphics[
+        width=0.85\textwidth,
+        height=9cm,
+        keepaspectratio
+    ]{images/front.png}
+    \caption{Góc nhìn trực diện của thiết bị}
+    \label{fig:front}
 \end{figure}
 
-\tbd{Mô tả ngắn hình dáng: chất liệu vỏ hộp (mica, bìa cứng, in 3D\ldots), kích thước, vị trí đặt trên bàn}
+\begin{figure}[H]
+    \centering
+    \includegraphics[
+        width=0.85\textwidth,
+        height=9cm,
+        keepaspectratio
+    ]{images/right.png}
+    \caption{Góc nhìn bên phải của thiết bị}
+    \label{fig:right}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[
+        width=0.85\textwidth,
+        height=9cm,
+        keepaspectratio
+    ]{images/left.png}
+    \caption{Góc nhìn bên trái của thiết bị}
+    \label{fig:left}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[
+        width=0.85\textwidth,
+        height=9cm,
+        keepaspectratio
+    ]{images/back.png}
+    \caption{Góc nhìn phía sau của thiết bị}
+    \label{fig:back}
+\end{figure}
+Thiết bị có phần đế dạng hộp chữ nhật, phía trên bố trí cụm camera ESP32-CAM gắn trên khung Pan-Tilt. Phần đế dự kiến được làm từ \textbf{bìa carton} gấp và gia cố thành hộp, hoặc tận dụng \textbf{hộp nhựa có sẵn đã bỏ nắp}.
+Phần đế sẽ được đục lỗ để đi dây của các linh kiện như servo và mạch ESP32-CAM cho thuận tiện và đảm bảo sự gọn gàng, thẩm mỹ. Thiết bị được đặt trên mặt bàn, cạnh màn hình và hướng camera về phía người ngồi, sao cho quan sát được phần đầu và vai hoặc thân. Vị trí đặt cần bằng phẳng, không vướng đồ dùng và chừa đủ khoảng trống cho camera xoay ngang, dọc.
 
 \section{Bản vẽ phác thảo cấu trúc bên trong}
 
 \begin{figure}[H]
-\centering
-\fbox{\parbox[c][9cm][c]{0.85\textwidth}{\centering
-\tbd{Chèn bản vẽ phác thảo cấu trúc bên trong do nhóm tự vẽ}\\[1em]
-\small Gợi ý: mặt cắt hộp đế thể hiện vị trí breadboard, ESP32-CAM, đường dây nguồn, cách cố định servo và cảm biến; chú thích từng bộ phận.
-}}
-\caption{Bản vẽ phác thảo cấu trúc bên trong của thiết bị}
-\label{fig:bentrong}
+    \centering
+    \includegraphics[
+        width=0.85\textwidth,
+        height=9cm,
+        keepaspectratio
+    ]{images/in.png}
+    \caption{Bên trong đế là breadboard để đấu nối các linh kiện}
+    \label{fig:in}
 \end{figure}
 
-Hình \ref{fig:sodokhoi} là sơ đồ khối kết nối điện giữa các linh kiện (nhóm tự vẽ), dùng bổ sung cho bản vẽ cấu trúc bên trong.
+\textit{Ghi chú:} Hình \ref{fig:in} mô tả cấu trúc bên trong đế của thiết bị, nơi đặt breadboard để đấu nối các linh kiện điện tử, đồng thời còn là không gian đi dây
+để đảm bảo tính thẩm mỹ cho thiết bị.
 
 \begin{figure}[H]
-\centering
-\begin{tikzpicture}[
-  box/.style={draw, thick, rounded corners, align=center, font=\small, minimum height=1.1cm, minimum width=2.8cm},
-  pwr/.style={->, thick, red!70!black, >=stealth},
-  sig/.style={->, thick, blue!70!black, >=stealth}
-]
-\node[box, fill=gray!10] (ad) at (0,0) {Adapter\\5V -- 2A};
-\node[box, fill=gray!10] (jack) at (0,-2.2) {Jack DC\\5,5$\times$2,1};
-\node[box, fill=yellow!10, minimum height=6.3cm, minimum width=1.6cm] (rail) at (3.4,-3.5) {Thanh\\nguồn\\5V / GND\\(bread-\\board)};
-\node[box, fill=blue!8, minimum height=3.6cm, minimum width=3.4cm] (esp) at (8.2,-3.5) {\textbf{ESP32-CAM}\\(camera OV2640,\\Wi-Fi)};
-\node[box, fill=green!8] (pan) at (13.3,0) {Servo Pan};
-\node[box, fill=green!8] (tilt) at (13.3,-1.6) {Servo Tilt};
-\node[box, fill=orange!10] (us) at (13.3,-3.5) {HC-SR04};
-\node[box, fill=red!8] (led) at (13.3,-5.2) {3 LED\\+ điện trở};
-\node[box, fill=purple!8] (bz) at (13.3,-6.8) {Buzzer};
-
-\draw[pwr] (ad) -- (jack);
-\draw[pwr] (jack.south) |- ([yshift=1.5cm]rail.west);
-\draw[pwr] (rail.east |- esp.west) -- node[above, font=\scriptsize]{5V, GND} (esp.west);
-\draw[pwr] (rail.north) |- node[above, pos=0.75, font=\scriptsize]{5V} (pan.west);
-\draw[pwr] ([xshift=3mm]rail.north) |- (tilt.west);
-
-\draw[sig] ([yshift=1.2cm]esp.east) -- ++(1.2,0) |- node[above, pos=0.75, font=\scriptsize]{PWM} (pan.south west);
-\draw[sig] ([yshift=0.6cm]esp.east) -- ++(1.6,0) |- node[above, pos=0.75, font=\scriptsize]{PWM} (tilt.south west);
-\draw[sig, <->] (esp.east) -- node[above, font=\scriptsize]{Trig/Echo} (us.west);
-\draw[sig] ([yshift=-0.6cm]esp.east) -- ++(1.6,0) |- (led.west);
-\draw[sig] ([yshift=-1.2cm]esp.east) -- ++(1.2,0) |- (bz.west);
-\end{tikzpicture}
-\caption{Sơ đồ khối kết nối điện (đỏ: đường nguồn, xanh: đường tín hiệu)}
-\label{fig:sodokhoi}
+    \centering
+    \includegraphics[
+        width=\textwidth,
+        height=9cm,
+        keepaspectratio
+    ]{images/sodomach.png}
+    \caption{Sơ đồ mạch (dự kiến) kết nối các linh kiện}
+    \label{fig:sodomach}
 \end{figure}
 
-\begin{table}[H]
-\centering
-\caption{Bảng kết nối chân dự kiến}
-\label{tab:noichan}
-\renewcommand{\arraystretch}{1.25}
-\begin{tabular}{|p{3.6cm}|p{3cm}|p{8cm}|}
-\hline
-\textbf{Linh kiện} & \textbf{Chân ESP32-CAM} & \textbf{Ghi chú} \\
-\hline
-Nguồn 5V / GND & 5V, GND & Từ adapter qua thanh nguồn breadboard; tất cả linh kiện chung GND \\
-\hline
-Servo Pan (dây tín hiệu) & GPIO 14 & PWM 50\,Hz; nguồn servo lấy trực tiếp từ 5V adapter \\
-\hline
-Servo Tilt (dây tín hiệu) & GPIO 15 & PWM 50\,Hz \\
-\hline
-HC-SR04 Trig & GPIO 13 & Xung kích 10\,$\mu$s \\
-\hline
-HC-SR04 Echo & GPIO 12 & Qua cầu phân áp 1\,k$\Omega$ -- 2\,k$\Omega$ (5V $\rightarrow$ 3,3V) \\
-\hline
-Buzzer & GPIO 2 & \thieu{} (có cần transistor đệm hay không) \\
-\hline
-LED xanh / vàng / đỏ & \thieu & Mỗi LED nối tiếp điện trở 150\,$\Omega$ \\
-\hline
-\end{tabular}
-\end{table}
+{
+\small
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
 
-\textit{Lưu ý kỹ thuật:} module ESP32-CAM dùng phần lớn chân cho camera và thẻ nhớ, khi không dùng thẻ nhớ chỉ còn khoảng 6 chân GPIO trống (GPIO 2, 4, 12, 13, 14, 15; trong đó GPIO 4 nối sẵn với đèn flash) \cite{esp32cam_pinout}. Trong khi đó hệ thống cần khoảng 8 chân tín hiệu (2 servo, 2 chân siêu âm, 3 LED, 1 còi). \tbd{Phương án xử lý thiếu chân: dùng LED RGB địa chỉ WS2812 (chỉ 1 chân), dùng Arduino UNO làm mạch mở rộng giao tiếp UART, hoặc bớt số LED}
+\begin{longtable}{|
+    >{\raggedright\arraybackslash}p{0.22\textwidth}|
+    >{\raggedright\arraybackslash}p{0.18\textwidth}|
+    >{\raggedright\arraybackslash}p{\dimexpr0.60\textwidth-6\tabcolsep-4\arrayrulewidth\relax}|}
+
+\caption{Bảng kết nối chân dự kiến của ESP32-CAM}
+\label{tab:noichan}\\
+\hline
+\textbf{Linh kiện} &
+\textbf{Chân ESP32-CAM} &
+\textbf{Ghi chú} \\
+\hline
+\endfirsthead
+
+\hline
+\textbf{Linh kiện} &
+\textbf{Chân ESP32-CAM} &
+\textbf{Ghi chú} \\
+\hline
+\endhead
+
+\multicolumn{3}{r}{\small\itshape Tiếp ở trang sau}\\
+\endfoot
+
+\endlastfoot
+
+Nguồn 5V / GND
+& 5V, GND
+& Adapter 5V--2A cấp nguồn; tất cả linh kiện chung GND.
+Nguồn servo chia nhánh trực tiếp từ adapter, không đi qua
+board ESP32-CAM. \\
+\hline
+
+Nguồn IC 74HC595
+& 3V3
+& VCC (chân 16) và SRCLR (chân 10) nối 3,3V.
+GND (chân 8) và OE (chân 13) nối GND.
+Tụ gốm 100\,nF mắc giữa VCC và GND, sát IC. \\
+\hline
+
+74HC595 -- SER
+& GPIO 12
+& Nối SER (chân 14 của IC) để truyền dữ liệu nối tiếp.
+Thêm điện trở kéo xuống 10\,k$\Omega$ từ GPIO 12 tới GND. \\
+\hline
+
+74HC595 -- SRCLK
+& GPIO 14
+& Nối SRCLK (chân 11 của IC), cung cấp xung dịch dữ liệu. \\
+\hline
+
+74HC595 -- RCLK
+& GPIO 15
+& Nối RCLK (chân 12 của IC), chốt dữ liệu ra QA--QH. \\
+\hline
+
+Servo Pan (tín hiệu)
+& GPIO 13
+& PWM 50\,Hz; dây đỏ nối 5V adapter,
+dây nâu/đen nối GND. \\
+\hline
+
+Servo Tilt (tín hiệu)
+& GPIO 2
+& PWM 50\,Hz; nguồn lấy từ 5V adapter.
+Thêm điện trở kéo xuống 10\,k$\Omega$ từ GPIO 2 tới GND. \\
+\hline
+
+HC-SR04 Trig
+& GPIO 1 (U0T)
+& Xung kích HIGH dài ít nhất 10\,$\mu$s.
+HC-SR04 được cấp nguồn 5V và nối GND chung. \\
+\hline
+
+HC-SR04 Echo
+& GPIO 3 (U0R)
+& ECHO nối qua 10\,k$\Omega$ tới điểm đọc GPIO 3.
+Điểm đọc nối xuống GND qua hai điện trở 10\,k$\Omega$
+mắc nối tiếp, hạ 5V xuống khoảng 3,33V. \\
+\hline
+
+LED xanh lá / xanh biển / đỏ
+& Qua IC 74HC595
+& Lần lượt nối QA (chân 15), QB (chân 1), QC (chân 2)
+qua điện trở 1\,k$\Omega$ riêng tới anode từng LED;
+các cathode nối GND. \\
+\hline
+
+Buzzer active 5V
+& Qua IC 74HC595
+& QD (chân 3) nối qua điện trở 1\,k$\Omega$ tới B
+của transistor NPN S8050; E nối GND, C nối cực âm còi,
+cực dương còi nối 5V.
+Điện trở 10\,k$\Omega$ mắc giữa B và E. \\
+\hline
+
+Tụ hóa nguồn servo
+& Không nối GPIO
+& Tụ 1000\,$\mu$F--16V mắc song song nguồn gần hai servo:
+cực dương nối 5V, cực âm nối GND. \\
+\hline
+
+\end{longtable}
+}
+
+
+
+
+\noindent\textit{Lưu ý:} ESP32-CAM AI-Thinker sử dụng phần lớn chân GPIO cho camera và bộ nhớ. Khi không sử dụng thẻ microSD, có thể tận dụng các chân GPIO 2, 4, 12, 13, 14 và 15, tuy nhiên, GPIO 4 đã nối với đèn flash, còn một số chân có ảnh hưởng đến quá trình khởi động \cite{esp32cam_pinout}. Trong khi đó, hệ thống cần 8 đường tín hiệu để điều khiển hai servo, giao tiếp với cảm biến siêu âm HC-SR04, điều khiển ba LED và một còi báo. Vì vậy, số chân thuận tiện sử dụng không đủ để kết nối trực tiếp toàn bộ các linh kiện.
+
+Để giải quyết tình trạng thiếu chân, nhóm sử dụng IC thanh ghi dịch 74HC595, cho phép điều khiển 8 ngõ ra thông qua 3 chân GPIO của ESP32-CAM. Trong thiết kế này, GPIO 12, 14 và 15 lần lượt nối với SER, SRCLK và RCLK; các ngõ ra QA, QB và QC điều khiển ba LED, còn QD điều khiển còi thông qua transistor NPN. Hai servo sử dụng GPIO 13 và GPIO 2; cảm biến HC-SR04 sử dụng GPIO 1 (U0T) cho TRIG và GPIO 3 (U0R) cho ECHO qua mạch chia áp. Phương án này sử dụng tổng cộng 7 GPIO, tận dụng thêm hai chân UART và không sử dụng thẻ microSD, do đó, cần tháo kết nối cảm biến khỏi U0T/U0R khi nạp chương trình và không dùng UART0 để xuất thông tin gỡ lỗi trong lúc hệ thống hoạt động.

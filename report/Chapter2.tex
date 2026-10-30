@@ -66,7 +66,7 @@ Hệ thống gồm 3 khối chính kết nối với nhau qua Internet:
 \hline
 4 & Cảnh báo bằng còi & Kêu bíp khi người dùng phớt lờ cảnh báo đèn quá thời gian cho phép & Chính \\
 \hline
-5 & Xoay camera (Pan-Tilt) & Điều chỉnh góc ngang/dọc của camera để bắt đúng khung hình người ngồi & Phụ \\
+5 & Xoay camera (Pan-Tilt) & Điều chỉnh góc ngang/dọc thủ công hoặc tự động bám theo người ngồi (autotracking) để giữ đầu và vai trong khung hình & Phụ \\
 \hline
 6 & Gửi trạng thái thiết bị & Định kỳ báo thiết bị còn hoạt động (heartbeat), cường độ Wi-Fi & Phụ \\
 \hline
@@ -214,7 +214,7 @@ Còi kêu liên tục & Nghi ngờ gục xuống bàn & Đồng thời gửi th�
 
 Lệnh điều khiển LED và còi được máy chủ gửi xuống thiết bị qua Internet (luồng \emph{Website $\rightarrow$ Thiết bị}). Người dùng cũng có thể điều khiển thủ công trên website và tắt còi khi cần yên tĩnh (ví dụ trong lớp học).
 
-\tbd{Chốt dùng module LED RGB hay 3 LED đơn (danh sách thiết bị đang ghi cả hai)}
+Hệ thống lựa chọn \textbf{3 LED đơn riêng biệt}, gồm một LED xanh, một LED vàng và một LED đỏ. Mỗi LED có điện trở hạn dòng riêng và được điều khiển bật/tắt độc lập qua khối mở rộng ngõ ra 74HC595. Ba đèn được bố trí cạnh nhau ở mặt trước thiết bị, để người dùng dễ quan sát.
 
 \subsection{Điều khiển camera (pan-tilt)}
 
@@ -226,7 +226,8 @@ Camera gắn trên khung Pan-Tilt gồm 2 servo SG90:
 
 Người dùng chỉnh góc camera trên website bằng các nút mũi tên hoặc thanh trượt để camera bắt trọn phần đầu và vai. Góc được lưu lại cho lần khởi động sau. Góc quay được giới hạn trong khoảng an toàn để tránh kẹt dây và quá tải servo.
 
-\tbd{(Tùy chọn) Có làm chức năng tự động xoay camera bám theo người ngồi hay không}
+Hệ thống triển khai \textbf{chức năng tự động xoay camera bám theo người ngồi (autotracking)}, nhằm giữ phần đầu và vai trong vùng quan sát khi người dùng dịch chuyển. Việc xác định vị trí người ngồi được thực hiện trên máy chủ từ ảnh do ESP32-CAM gửi lên; thiết bị nhận góc mục tiêu và điều khiển hai servo.
+
 
 \section{Mô tả chi tiết chức năng của web}
 \subsection{Tài khoản và bảo mật}
