@@ -50,7 +50,7 @@ Bảng \ref{tab:thietbi} liệt kê toàn bộ linh kiện và thiết bị đi�
 \hline
 13 & Mạch Arduino UNO & 1 & cái & Mạch nạp cho module ESP32-CAM & \href{https://hshop.vn/mach-uno-smd-ch340}{Arduino} & 115.000 & 115.000 \\
 \hline
-14 & Cáp nạp Type A -- Type B & 1 & cái & Nạp code cho Arduino và ESP32-CAM & \href{https://hshop.vn/cap-micro-usb-to-usb-a-2-0-cable-30cm}{Cáp} & 27.000 & 27.000 \\
+14 & Cáp nạp Type A -- Type B & 1 & cái & Nạp code cho Arduino và ESP32-CAM \tbd{xem lại: link đang là cáp Micro-USB, không phải Type B} & \href{https://hshop.vn/cap-micro-usb-to-usb-a-2-0-cable-30cm}{Cáp} & 27.000 & 27.000 \\
 \hline
 15 & Jumper wires Đực -- Đực & 1 & bộ & Dùng để đấu nối các chân tín hiệu và nguồn điện. & \href{https://hshop.vn/day-cam-breadboard-duc-duc-20cm-cap-det-40-soi-m-m-jumper-wire}{Đực -- Đực} & 30.000 & 30.000 \\
 \hline
@@ -58,9 +58,9 @@ Bảng \ref{tab:thietbi} liệt kê toàn bộ linh kiện và thiết bị đi�
 \hline
 17 & Jumper wires Cái -- Cái & 1 & bộ & Dùng để đấu nối các chân tín hiệu và nguồn điện. & \href{https://hshop.vn/day-cam-breadboard-cai-cai-20cm-cap-det-40-soi-f-f-jumper-wire}{Cái -- Cái} & 30.000 & 30.000 \\
 \hline
-18 & Cảm biến siêu âm & 1 & cái & Input bổ sung để tăng cường dự đoán. & \href{https://hshop.vn/cam-bien-sieu-am-srf04}{Ultrasonic} & 27.000 & 27.000 \\
+18 & Cảm biến siêu âm HC-SR04 & 1 & cái & Đo khoảng cách từ người ngồi đến thiết bị; input bổ sung để tăng độ tin cậy dự đoán. & \href{https://hshop.vn/cam-bien-sieu-am-srf04}{Ultrasonic} & 27.000 & 27.000 \\
 \hline
-19 & Đèn LED riêng lẻ (thay cho số 8) & 3 & cái & Hiển thị cảnh báo (Xanh: đúng, Đỏ: ngồi lâu/sai, Vàng: môi trường kém). & \href{https://www.thegioiic.com/led-do-5mm-chan-dai}{LED} & 285 & 855 \\
+19 & Đèn LED 5\,mm (xanh, vàng, đỏ) & 3 & cái & Hiển thị cảnh báo (Xanh: ngồi đúng; Vàng: môi trường kém; Đỏ: ngồi sai/quá gần/quá lâu). & \href{https://www.thegioiic.com/led-do-5mm-chan-dai}{LED} & 285 & 855 \\
 \hline
 20 & Buzzer (Còi chíp) & 1 & cái & Phát âm thanh bíp bíp nhắc nhở. & \href{https://hshop.vn/coi-buzzer-5vdc}{Buzzer} & 5.000 & 5.000 \\
 \hline
@@ -116,6 +116,17 @@ Bảng \ref{tab:thietbi} liệt kê toàn bộ linh kiện và thiết bị đi�
     ]{images/back.png}
     \caption{Góc nhìn phía sau của thiết bị}
     \label{fig:back}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[
+        width=0.85\textwidth,
+        height=9cm,
+        keepaspectratio
+    ]{images/top.png}
+    \caption{Góc nhìn từ trên xuống của thiết bị}
+    \label{fig:top}
 \end{figure}
 Thiết bị có phần đế dạng hộp chữ nhật, phía trên bố trí cụm camera ESP32-CAM gắn trên khung Pan-Tilt. Phần đế dự kiến được làm từ \textbf{bìa carton} gấp và gia cố thành hộp, hoặc tận dụng \textbf{hộp nhựa có sẵn đã bỏ nắp}.
 Phần đế sẽ được đục lỗ để đi dây của các linh kiện như servo và mạch ESP32-CAM cho thuận tiện và đảm bảo sự gọn gàng, thẩm mỹ. Thiết bị được đặt trên mặt bàn, cạnh màn hình và hướng camera về phía người ngồi, sao cho quan sát được phần đầu và vai hoặc thân. Vị trí đặt cần bằng phẳng, không vướng đồ dùng và chừa đủ khoảng trống cho camera xoay ngang, dọc.
@@ -233,7 +244,7 @@ HC-SR04 Echo
 mắc nối tiếp, hạ 5V xuống khoảng 3,33V. \\
 \hline
 
-LED xanh lá / xanh biển / đỏ
+LED xanh lá / vàng / đỏ
 & Qua IC 74HC595
 & Lần lượt nối QA (chân 15), QB (chân 1), QC (chân 2)
 qua điện trở 1\,k$\Omega$ riêng tới anode từng LED;

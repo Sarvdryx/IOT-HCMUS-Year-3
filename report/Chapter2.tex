@@ -7,11 +7,11 @@
 \chapter{Chức năng của sản phẩm}
 \section{Tổng quan hệ thống}
 
-Hệ thống gồm 3 khối chính kết nối với nhau qua Internet:
+Hệ thống gồm 3 khối chính kết nối với nhau qua mạng:
 
 \begin{enumerate}
-    \item \textbf{Thiết bị (phần cứng):} ESP32-CAM gắn trên khung Pan-Tilt (2 servo SG90), cảm biến siêu âm HC-SR04, đèn LED (xanh/vàng/đỏ) và còi buzzer. Thiết bị chịu trách nhiệm thu hình ảnh, đo khoảng cách và thực hiện các lệnh cảnh báo.
-    \item \textbf{Máy chủ (backend):} viết bằng FastAPI (Python), chạy trên VPS Linux bằng Docker. Máy chủ nhận dữ liệu từ thiết bị, chạy mô hình AI nhận diện tư thế, quyết định có cảnh báo hay không, lưu dữ liệu vào cơ sở dữ liệu PostgreSQL và gửi lệnh ngược lại xuống thiết bị.
+    \item \textbf{Thiết bị (phần cứng):} ESP32-CAM gắn trên khung Pan-Tilt (2 servo SG90), cảm biến siêu âm HC-SR04, 3 đèn LED (xanh/vàng/đỏ) và còi buzzer được điều khiển qua IC mở rộng ngõ ra 74HC595. Thiết bị chịu trách nhiệm thu hình ảnh, đo khoảng cách và thực hiện các lệnh cảnh báo.
+    \item \textbf{Máy chủ (backend):} viết bằng FastAPI (Python), đóng gói bằng Docker; mục tiêu triển khai là VPS Linux. Máy chủ nhận dữ liệu từ thiết bị, chạy mô hình AI nhận diện tư thế, quyết định có cảnh báo hay không, lưu dữ liệu vào cơ sở dữ liệu PostgreSQL và gửi lệnh ngược lại xuống thiết bị.
     \item \textbf{Website (frontend):} viết bằng Vue.js 3, cho phép người dùng đăng nhập, xem camera trực tiếp, xem thống kê, điều khiển thiết bị; quản trị viên quản lý người dùng, thiết bị và ngưỡng cảnh báo.
 \end{enumerate}
 
@@ -23,7 +23,7 @@ Hệ thống gồm 3 khối chính kết nối với nhau qua Internet:
   lb/.style={font=\scriptsize, align=center}
 ]
 \node[box, fill=blue!8] (dev) at (0,0) {\textbf{Thiết bị}\\ESP32-CAM, Pan-Tilt, HC-SR04, LED, Buzzer};
-\node[box, fill=orange!10] (be) at (7,0) {\textbf{Máy chủ}\\FastAPI + AI tư thế (VPS, Docker)};
+\node[box, fill=orange!10] (be) at (7,0) {\textbf{Máy chủ}\\FastAPI + AI tư thế (Docker; VPS, demo: LAN)};
 \node[box, fill=purple!8] (web) at (14,0) {\textbf{Website}\\Vue.js 3\\(Người dùng / Admin)};
 \node[box, fill=green!10] (db) at (7,-3.2) {\textbf{Cơ sở dữ liệu}\\PostgreSQL};
 \node[box, fill=red!8] (noti) at (14,-3.2) {\textbf{Thông báo nhanh}\\Telegram / Email};
@@ -39,6 +39,8 @@ Hệ thống gồm 3 khối chính kết nối với nhau qua Internet:
 \end{figure}
 
 \textit{Ghi chú:} ESP32-CAM có bộ nhớ và tốc độ xử lý hạn chế nên không chạy được mô hình nhận diện tư thế. Vì vậy, việc phân tích ảnh bằng AI được thực hiện trên máy chủ, thiết bị chỉ thu ảnh và thực thi lệnh.
+
+\textit{Môi trường chạy:} mục tiêu của nhóm là triển khai máy chủ và website lên VPS để thiết bị và người dùng truy cập được qua Internet. Khi demo và vấn đáp, hệ thống chạy ở chế độ mạng LAN: máy chủ và website chạy trên laptop, ESP32-CAM và laptop cùng kết nối vào điểm phát Wi-Fi của nhóm, nhờ đó buổi demo không phụ thuộc vào mạng Internet tại nơi vấn đáp.
 
 \tbd{Chốt giao thức truyền dữ liệu giữa thiết bị và máy chủ: HTTP, WebSocket hay MQTT}
 
@@ -62,11 +64,11 @@ Hệ thống gồm 3 khối chính kết nối với nhau qua Internet:
 \hline
 2 & Đo khoảng cách & HC-SR04 đo khoảng cách từ người ngồi đến thiết bị/màn hình & Chính \\
 \hline
-3 & Cảnh báo bằng đèn LED & Xanh: ngồi đúng; Vàng: cảnh báo nhẹ (ngồi gần, sắp quá giờ); Đỏ: ngồi sai/ngồi quá lâu & Chính \\
+3 & Cảnh báo bằng đèn LED & Xanh: ngồi đúng; Vàng: môi trường kém (thiếu sáng); Đỏ: ngồi sai, ngồi quá gần hoặc ngồi quá lâu & Chính \\
 \hline
 4 & Cảnh báo bằng còi & Kêu bíp khi người dùng phớt lờ cảnh báo đèn quá thời gian cho phép & Chính \\
 \hline
-5 & Xoay camera (Pan-Tilt) & Điều chỉnh góc ngang/dọc thủ công hoặc tự động bám theo người ngồi (autotracking) để giữ đầu và vai trong khung hình & Phụ \\
+5 & Xoay camera (Pan-Tilt) & Điều chỉnh góc ngang/dọc từ website để giữ đầu và vai trong khung hình & Phụ \\
 \hline
 6 & Gửi trạng thái thiết bị & Định kỳ báo thiết bị còn hoạt động (heartbeat), cường độ Wi-Fi & Phụ \\
 \hline
@@ -100,7 +102,7 @@ Hệ thống gồm 3 khối chính kết nối với nhau qua Internet:
 \hline
 18 & Lịch sử và biểu đồ & Biểu đồ theo ngày/tuần: thời gian ngồi, số lần ngồi sai, khoảng cách trung bình & Nâng cao \\
 \hline
-19 & Danh sách cảnh báo & Xem lại các cảnh báo đã xảy ra (ngồi sai, ngồi lâu, ngồi gần, mất kết nối) & Phụ \\
+19 & Danh sách cảnh báo & Xem lại các cảnh báo đã xảy ra (ngồi sai, ngồi lâu, ngồi gần, môi trường kém, mất kết nối) & Phụ \\
 \hline
 20 & Quản lý thiết bị & Thêm/đặt tên thiết bị, xem trạng thái trực tuyến & Phụ \\
 \hline
@@ -147,7 +149,7 @@ Một chu trình hoạt động của hệ thống diễn ra như sau:
 \node[st] (b) at (0,-1.7) {Máy chủ: AI nhận diện tư thế};
 \node[dec] (c) at (0,-4.0) {Tư thế sai / quá gần\\/ ngồi quá lâu?};
 \node[st, text width=3.4cm, fill=green!10] (d) at (-5.4,-6.0) {LED xanh};
-\node[st, text width=4.2cm, fill=red!10] (e) at (5.4,-6.0) {LED vàng/đỏ; quá thời gian cho phép $\Rightarrow$ bật còi};
+\node[st, text width=4.2cm, fill=red!10] (e) at (5.4,-6.0) {LED đỏ; quá thời gian cho phép $\Rightarrow$ bật còi};
 \node[st] (f) at (0,-7.9) {Lưu dữ liệu, cập nhật website};
 \draw[arr] (a) -- (b);
 \draw[arr] (b) -- (c);
@@ -172,6 +174,7 @@ Một chu trình hoạt động của hệ thống diễn ra như sau:
         \item Vị trí đầu so với vai: đầu thấp hơn vai bất thường $\rightarrow$ nghi gục xuống bàn.
     \end{itemize}
     \item \textbf{Phân loại:} 3 trạng thái chính là \emph{Ngồi đúng}, \emph{Gù lưng/cúi đầu}, \emph{Gục xuống bàn}. Ngoài ra có trạng thái \emph{Không có người} khi không phát hiện ai trong khung hình (dùng để dừng đếm thời gian ngồi).
+    \item \textbf{Điều kiện ánh sáng:} máy chủ đánh giá độ sáng trung bình của ảnh và độ tin cậy của mô hình; nếu ảnh quá tối hoặc độ tin cậy thấp kéo dài, hệ thống kết luận \emph{môi trường kém} (thiếu sáng) và bật LED vàng để nhắc người dùng bổ sung ánh sáng.
     \item \textbf{Chống báo động giả:} chỉ kết luận ngồi sai khi tư thế sai kéo dài liên tục trong \tbd{số giây, ví dụ 10 giây}, tránh cảnh báo khi người dùng chỉ cúi xuống nhặt đồ.
     \item \textbf{Ngưỡng mặc định:} góc nghiêng cổ tối đa \tbd{giá trị độ}; thời gian ngồi liên tục tối đa \tbd{số phút, ví dụ 45 phút}.
 \end{itemize}
@@ -201,9 +204,9 @@ Thiết bị lấy trung bình nhiều lần đo (ví dụ 5 lần) để giảm
 \hline
 LED xanh & Ngồi đúng tư thế & Không làm gì \\
 \hline
-LED vàng & Cảnh báo nhẹ: ngồi quá gần màn hình, hoặc sắp tới giới hạn thời gian ngồi & Nhắc người dùng điều chỉnh \\
+LED vàng & Môi trường kém: ảnh quá tối/thiếu sáng, AI khó nhận diện chính xác & Nhắc người dùng bật đèn, bổ sung ánh sáng \\
 \hline
-LED đỏ & Ngồi sai tư thế hoặc đã ngồi quá lâu & Yêu cầu sửa tư thế / đứng dậy vận động \\
+LED đỏ & Ngồi sai tư thế, ngồi quá gần màn hình hoặc đã ngồi quá lâu & Yêu cầu sửa tư thế, lùi ra xa / đứng dậy vận động \\
 \hline
 Còi kêu bíp ngắt quãng & LED đỏ đã sáng quá \tbd{số giây} mà người dùng chưa sửa & Tự tắt khi người dùng ngồi đúng lại hoặc tắt trên web \\
 \hline
@@ -212,7 +215,7 @@ Còi kêu liên tục & Nghi ngờ gục xuống bàn & Đồng thời gửi th�
 \end{tabular}
 \end{table}
 
-Lệnh điều khiển LED và còi được máy chủ gửi xuống thiết bị qua Internet (luồng \emph{Website $\rightarrow$ Thiết bị}). Người dùng cũng có thể điều khiển thủ công trên website và tắt còi khi cần yên tĩnh (ví dụ trong lớp học).
+Lệnh điều khiển LED và còi được máy chủ gửi xuống thiết bị qua mạng (luồng \emph{Website $\rightarrow$ Thiết bị}). Người dùng cũng có thể điều khiển thủ công trên website và tắt còi khi cần yên tĩnh (ví dụ trong lớp học).
 
 Hệ thống lựa chọn \textbf{3 LED đơn riêng biệt}, gồm một LED xanh, một LED vàng và một LED đỏ. Mỗi LED có điện trở hạn dòng riêng và được điều khiển bật/tắt độc lập qua khối mở rộng ngõ ra 74HC595. Ba đèn được bố trí cạnh nhau ở mặt trước thiết bị, để người dùng dễ quan sát.
 
@@ -225,8 +228,6 @@ Camera gắn trên khung Pan-Tilt gồm 2 servo SG90:
 \end{itemize}
 
 Người dùng chỉnh góc camera trên website bằng các nút mũi tên hoặc thanh trượt để camera bắt trọn phần đầu và vai. Góc được lưu lại cho lần khởi động sau. Góc quay được giới hạn trong khoảng an toàn để tránh kẹt dây và quá tải servo.
-
-Hệ thống triển khai \textbf{chức năng tự động xoay camera bám theo người ngồi (autotracking)}, nhằm giữ phần đầu và vai trong vùng quan sát khi người dùng dịch chuyển. Việc xác định vị trí người ngồi được thực hiện trên máy chủ từ ảnh do ESP32-CAM gửi lên; thiết bị nhận góc mục tiêu và điều khiển hai servo.
 
 
 \section{Mô tả chi tiết chức năng của web}
@@ -251,7 +252,7 @@ Website do nhóm tự xây dựng (không dùng nền tảng IoT có sẵn như 
     \item \textbf{Giám sát trực tiếp:} hiển thị hình ảnh camera theo thời gian thực, vẽ khung xương tư thế lên ảnh, trạng thái hiện tại, góc cổ, khoảng cách và trạng thái LED.
     \item \textbf{Bảng điều khiển:} các nút đổi màu/tắt LED, bật/tắt còi, xoay camera (Pan-Tilt) gửi lệnh trực tiếp xuống thiết bị.
     \item \textbf{Lịch sử:} biểu đồ cột và biểu đồ đường theo ngày/tuần: thời gian ngồi, số lần ngồi sai, xu hướng cải thiện; dải thời gian thể hiện các khoảng ngồi đúng/sai trong ngày.
-    \item \textbf{Cảnh báo:} danh sách các cảnh báo đã xảy ra, phân loại theo: ngồi sai tư thế, ngồi quá lâu, ngồi quá gần, thiết bị mất kết nối.
+    \item \textbf{Cảnh báo:} danh sách các cảnh báo đã xảy ra, phân loại theo: ngồi sai tư thế, ngồi quá lâu, ngồi quá gần, môi trường kém (thiếu sáng), thiết bị mất kết nối.
     \item \textbf{Thiết bị:} danh sách thiết bị của người dùng, trạng thái trực tuyến, lần kết nối gần nhất.
     \item \textbf{Cài đặt:} đổi họ tên, mật khẩu; bật/tắt còi; khai báo người nhận thông báo khẩn cấp (Telegram/Email).
     \item \textbf{Chế độ demo:} nút ẩn tua nhanh thời gian để trình bày đồ án không phải chờ lâu.
