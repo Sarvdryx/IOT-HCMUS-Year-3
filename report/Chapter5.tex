@@ -121,7 +121,7 @@ Số thứ tự đầu mục ứng với Bảng \ref{tab:phancong}.
 \hline
 ESP32-CAM thiếu chân GPIO & Đã xử lý trong thiết kế: IC 74HC595 mở rộng ngõ ra (3 GPIO điều khiển 3 LED và còi); HC-SR04 dùng chân UART0 (GPIO 1, 3), tháo dây khi nạp chương trình \\
 \hline
-ESP32-CAM khởi động lại do sụt áp khi servo quay & Dùng adapter 5V -- 2A, thêm tụ lọc nguồn, không cấp nguồn servo từ chân 3,3V \\
+ESP32-CAM khởi động lại do sụt áp khi servo quay & Dùng adapter 5V -- 2A (trường hợp xấu nhất khoảng 1,7\,A khi 2 servo kẹt), thêm tụ lọc nguồn, không cấp nguồn servo từ chân 3,3V; nguồn servo đi dây ngắn trực tiếp từ adapter; giới hạn góc bằng phần mềm để không kẹt cơ khí và không cho 2 servo quay cùng lúc \\
 \hline
 Ảnh truyền chậm, AI xử lý trễ & Giảm độ phân giải và tốc độ khung hình, chỉ gửi ảnh JPEG nén \\
 \hline

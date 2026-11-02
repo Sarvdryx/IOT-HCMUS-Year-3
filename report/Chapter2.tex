@@ -108,7 +108,7 @@ Hệ thống gồm 3 khối chính kết nối với nhau qua mạng:
 \hline
 21 & Cài đặt cá nhân & Đổi thông tin, bật/tắt còi, đặt người nhận thông báo khẩn cấp & Phụ \\
 \hline
-22 & Tùy chỉnh ngưỡng cảnh báo & Chỉnh góc cổ tối đa, khoảng cách tối thiểu, thời gian ngồi tối đa, thời gian chờ trước khi bật còi\ldots{} cho thiết bị của mình; khôi phục giá trị mặc định & Phụ \\
+22 & Hiệu chỉnh và tùy chỉnh ngưỡng & Hiệu chỉnh tư thế chuẩn (ngồi thẳng 5 giây để lưu góc cổ chuẩn); chỉnh góc cổ tối đa, khoảng cách tối thiểu, thời gian ngồi tối đa, thời gian chờ trước khi bật còi\ldots{} cho thiết bị của mình; khôi phục giá trị mặc định & Phụ \\
 \hline
 23 & Chế độ demo (tua nhanh) & Nút ẩn để rút ngắn thời gian chờ (ví dụ ngồi lâu 45 phút $\rightarrow$ 30 giây) khi trình bày & Phụ \\
 \hline
@@ -172,16 +172,17 @@ Một chu trình hoạt động của hệ thống diễn ra như sau:
     \item \textbf{Phân loại:} 3 trạng thái chính là \emph{Ngồi đúng}, \emph{Gù lưng/cúi đầu}, \emph{Gục xuống bàn}. Ngoài ra có trạng thái \emph{Không có người} khi không phát hiện ai trong khung hình (dùng để dừng đếm thời gian ngồi).
     \item \textbf{Điều kiện ánh sáng:} máy chủ đánh giá độ sáng trung bình của ảnh và độ tin cậy của mô hình; nếu ảnh quá tối (độ sáng trung bình dưới 40 trên thang 0--255) hoặc độ tin cậy thấp (dưới 0,5) kéo dài quá 10 giây, hệ thống kết luận \emph{môi trường kém} (thiếu sáng) và bật LED vàng để nhắc người dùng bổ sung ánh sáng.
     \item \textbf{Chống báo động giả:} chỉ kết luận ngồi sai khi tư thế sai kéo dài liên tục trong 10 giây, tránh cảnh báo khi người dùng chỉ cúi xuống nhặt đồ.
-    \item \textbf{Ngưỡng mặc định:} góc nghiêng cổ tối đa 30$^\circ$; thời gian ngồi liên tục tối đa 45 phút. Toàn bộ ngưỡng mặc định được tổng hợp ở Bảng~\ref{tab:nguong}.
+    \item \textbf{Hiệu chỉnh tư thế chuẩn:} góc cổ đo trên ảnh phụ thuộc góc đặt camera và dáng ngồi của từng người, nên lần đầu sử dụng, người dùng ngồi thẳng khoảng 5 giây và bấm nút hiệu chỉnh trên website; máy chủ lưu góc cổ lúc đó làm \emph{góc chuẩn}.
+    \item \textbf{Ngưỡng mặc định:} cảnh báo khi góc cổ vượt góc chuẩn quá 15$^\circ$ (chưa hiệu chỉnh thì dùng ngưỡng tuyệt đối 30$^\circ$); thời gian ngồi liên tục tối đa 45 phút. Toàn bộ ngưỡng mặc định được tổng hợp ở Bảng~\ref{tab:nguong}.
 \end{itemize}
 
 \subsection{Đo khoảng cách}
 
-Cảm biến siêu âm HC-SR04 được đặt cùng hướng với camera, đo khoảng cách từ người ngồi đến thiết bị (đặt cạnh màn hình). Nguyên lý: chân \texttt{Trig} nhận xung 10\,$\mu$s, cảm biến phát 8 xung siêu âm 40\,kHz; chân \texttt{Echo} lên mức cao trong khoảng thời gian $t$ sóng đi và về. Khoảng cách $d = v\,t/2$ \cite{hcsr04}.
+Cảm biến siêu âm HC-SR04 được đặt cùng hướng với camera, đo khoảng cách từ người ngồi đến thiết bị (đặt chéo khoảng 45$^\circ$ so với người ngồi). Nguyên lý: chân \texttt{Trig} nhận xung 10\,$\mu$s, cảm biến phát 8 xung siêu âm 40\,kHz; chân \texttt{Echo} lên mức cao trong khoảng thời gian $t$ sóng đi và về. Khoảng cách $d = v\,t/2$ \cite{hcsr04}.
 
 Công dụng trong hệ thống:
 \begin{itemize}
-    \item \textbf{Cảnh báo ngồi quá gần màn hình} khi $d$ nhỏ hơn 50\,cm, giúp bảo vệ mắt.
+    \item \textbf{Cảnh báo ngồi quá gần} khi $d$ nhỏ hơn ngưỡng (mặc định 50\,cm), giúp bảo vệ mắt. Vì thiết bị đặt chéo nên $d$ không bằng khoảng cách tới màn hình; người dùng chỉnh ngưỡng này theo vị trí đặt thiết bị trong trang Cài đặt.
     \item \textbf{Phát hiện có người ngồi hay không}, hỗ trợ AI khi ảnh thiếu sáng.
     \item \textbf{Tăng độ tin cậy dự đoán:} khi người ngồi chồm về phía trước, khoảng cách giảm rõ rệt, kết hợp với góc cổ để kết luận chính xác hơn.
 \end{itemize}
@@ -251,7 +252,7 @@ Website do nhóm tự xây dựng (không dùng nền tảng IoT có sẵn như 
     \item \textbf{Lịch sử:} biểu đồ theo ngày/tuần để theo dõi thói quen ngồi.
     \item \textbf{Cảnh báo:} danh sách các cảnh báo đã xảy ra (ngồi sai, ngồi lâu, ngồi gần, môi trường kém, mất kết nối).
     \item \textbf{Thiết bị:} thêm thiết bị, xem trạng thái trực tuyến.
-    \item \textbf{Cài đặt:} đổi thông tin cá nhân, bật/tắt còi, đặt người nhận thông báo khẩn cấp, tùy chỉnh ngưỡng cảnh báo.
+    \item \textbf{Cài đặt:} đổi thông tin cá nhân, bật/tắt còi, đặt người nhận thông báo khẩn cấp, hiệu chỉnh tư thế chuẩn, tùy chỉnh ngưỡng cảnh báo.
     \item \textbf{Chế độ demo:} tua nhanh thời gian để trình bày đồ án không phải chờ lâu.
 \end{itemize}
 
@@ -327,7 +328,7 @@ Thiết bị giữ một kết nối WebSocket lâu dài tới máy chủ. Mỗi
 
 Máy chủ chạy MediaPipe Pose Landmarker bản \emph{lite} ở chế độ video (dùng kết quả của khung trước để theo dõi khung sau, nhanh và ổn định hơn xử lý từng ảnh rời). Từ 33 điểm khớp, hệ thống chỉ dùng mũi, hai tai và hai vai:
 \begin{itemize}
-    \item \textbf{Góc nghiêng cổ} $\theta = \arctan\left(\dfrac{|x_{tai} - x_{vai}|}{y_{vai} - y_{tai}}\right)$, tính bằng tọa độ điểm ảnh, lấy bên tai và vai mà camera nhìn rõ hơn.
+    \item \textbf{Góc nghiêng cổ} $\theta = \arctan\left(\dfrac{|x_{tai} - x_{vai}|}{y_{vai} - y_{tai}}\right)$, tính bằng tọa độ điểm ảnh, lấy bên tai và vai mà camera nhìn rõ hơn. Do camera đặt chéo, góc này nhỏ hơn góc thật nên hệ thống so sánh $\theta$ với góc chuẩn đã hiệu chỉnh của người dùng thay vì một giá trị cố định.
     \item \textbf{Độ lệch vai:} góc của đoạn nối hai vai so với phương ngang.
     \item \textbf{Gục xuống bàn:} mũi thấp hơn trung điểm hai vai (trục $y$ của ảnh hướng xuống).
     \item \textbf{Độ tin cậy:} trung bình độ hiện rõ của các điểm trên; nếu thấp hơn 0,5 thì không kết luận tư thế.
@@ -346,11 +347,11 @@ Với mỗi điều kiện (ngồi sai, ngồi quá gần, môi trường kém, 
 \hline
 \textbf{Ngưỡng} & \textbf{Giá trị} & \textbf{Ảnh hưởng} \\
 \hline
-Góc nghiêng cổ tối đa & 30$^\circ$ & Ngồi sai (LED đỏ) \\
+Góc cổ vượt góc chuẩn (chưa hiệu chỉnh: góc cổ tối đa) & 15$^\circ$ (30$^\circ$) & Ngồi sai (LED đỏ) \\
 \hline
 Thời gian tư thế sai/ngồi quá gần liên tục trước khi cảnh báo & 10 giây & Chống báo động giả \\
 \hline
-Khoảng cách tối thiểu tới màn hình & 50\,cm & Ngồi quá gần (LED đỏ) \\
+Khoảng cách tối thiểu tới thiết bị & 50\,cm & Ngồi quá gần (LED đỏ) \\
 \hline
 Thời gian ngồi liên tục tối đa & 45 phút & Ngồi quá lâu (LED đỏ) \\
 \hline

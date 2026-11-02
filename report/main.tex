@@ -10,6 +10,8 @@
 \usepackage[autostyle=false]{csquotes}
 \usepackage{biblatex}
 \addbibresource{ref.bib}
+% biblatex không có bản dịch tiếng Việt, tự định nghĩa để tránh in thô "urlseen"
+\DeclareFieldFormat{urldate}{\mkbibparens{truy cập ngày\space#1}}
 
 % Hình ảnh
 \usepackage{graphicx} 

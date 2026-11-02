@@ -1,7 +1,9 @@
 # Các chỗ còn trống trong báo cáo đề xuất – Nhóm 06
 
 > Trong file `.tex`, chỗ trống được đánh dấu bằng `\tbd{...}` (chữ đỏ `[Cần bổ sung: ...]`) hoặc `\thieu` (chữ đỏ `[?]` trong ô bảng).
-> Điền xong chỗ nào thì xóa macro ở chỗ đó. Trước khi nộp, tìm `\tbd` và `\thieu` để chắc chắn không còn sót (hiện còn **1** chỗ: cáp nạp ở Ch3).
+> Điền xong chỗ nào thì xóa macro ở chỗ đó. Trước khi nộp, tìm `\tbd` và `\thieu` để chắc chắn không còn sót (hiện còn **0** chỗ).
+>
+> **Nộp 05/11 gồm cả PDF và slide `.pptx`** (Bảng 5.1, GĐ0).
 >
 > Hạn nộp: **22:00, 05/11/2026**. Tên file: `24127298_24127398_24127095.pdf`
 >
@@ -27,15 +29,22 @@
 - [x] **Thêm đầu mục 17 "Tích hợp và kiểm thử"** (SV2, 5%) ở Ch4 và Ch5. Để giữ SV2 = 33%: lắp ráp 6→5%, lưu trữ 6→5%, thống kê 7→5%, báo cáo 4→3%.
 - [x] **Bỏ tính năng quản trị viên (admin)** (02/11): không còn vai trò `admin`, trang quản trị, quản lý người dùng, nhật ký AI. Mỗi tài khoản chỉ truy cập dữ liệu và thiết bị của mình. Ngưỡng cảnh báo chuyển sang cho **người dùng tự chỉnh** trong trang Cài đặt (Bảng 2.1 chức năng 22). Đã sửa Ch2, Ch4 (đầu mục 8, 9, 13), Ch5 (đầu mục 8, 9) và chú thích trong `code/`. Backend MVP vẫn còn RBAC `user/admin` và các trang `/admin` – nếu muốn đồng bộ code thì gỡ sau.
 - [x] **Đã xóa:** số liệu thời gian ngồi máy tính của SV Việt Nam (Ch1), dòng ảnh chụp màn hình website (Ch2).
+- [x] **Đặt thiết bị chéo ~45°** (02/11): lý do chọn thiết bị riêng thay vì webcam laptop viết ở cuối mục 1.3.1. Ch2 (đo khoảng cách, bảng ngưỡng) và Ch3 (vị trí đặt) đã sửa theo; ngưỡng khoảng cách là tới thiết bị, không phải tới màn hình.
+- [x] **Hiệu chỉnh tư thế chuẩn** (02/11): ngồi thẳng 5 giây, bấm nút trên web → lưu góc cổ chuẩn; cảnh báo khi vượt chuẩn 15° (chưa hiệu chỉnh: 30° tuyệt đối). Đã sửa Ch2 (2.3.2, 2.5, Bảng 2.1 chức năng 22, bảng ngưỡng, trang Cài đặt), Ch4 đầu mục 13. **Code `report/code/alert_engine.py` chưa có** – thêm khi lập trình.
+- [x] **LED dùng điện trở 220 Ω** (02/11): ~4 mA/LED ở 3,3V (1 kΩ chỉ ~0,9 mA, rất mờ). Bảng 3.1 tách dòng 1 kΩ (còn 1 cái cho chân B transistor) + dòng 220 Ω × 3; tổng tiền không đổi. Bảng nối chân đã sửa.
+- [x] **Nguồn servo** (02/11): worst case ~1,7 A < 2 A; đã mở rộng dòng rủi ro "sụt áp khi servo quay" ở Ch5 (dây nguồn servo ngắn, giới hạn góc, không quay 2 servo cùng lúc).
+- [x] **Phân vai và tỷ lệ 33/33/34%** giữ nguyên (02/11). **Lịch** giữ nguyên.
+- [x] **Mục 2.5** đã đối chiếu với `report/code/`: các con số khớp. Firmware vẫn chưa nạp thử.
+- [x] **Ch3:** cáp nạp đổi link sang cáp USB-B (UNO SMD CH340 dùng cổng Type-B, không kèm cáp; giá 27.000đ như cũ); link HC-SR04 đã kiểm tra đúng; LED có đủ link xanh/vàng/đỏ (cùng 285đ, Vf 2,2V). `ref.bib`: đã xóa các mục `shop_*` không dùng.
 
 ### Ngưỡng mặc định (ước lượng, Bảng 2.x `tab:nguong`)
 
 | Ngưỡng | Giá trị |
 |---|---|
 | Tốc độ gửi ảnh | 2 khung/giây, JPEG 640×480 (ghế trống: 1 ảnh/5 giây) |
-| Góc nghiêng cổ tối đa | 30° |
+| Góc cổ vượt góc chuẩn (chưa hiệu chỉnh: góc cổ tối đa) | 15° (30°) |
 | Tư thế sai / ngồi quá gần liên tục trước khi cảnh báo | 10 giây |
-| Khoảng cách tối thiểu tới màn hình | 50 cm |
+| Khoảng cách tối thiểu tới thiết bị | 50 cm |
 | Thời gian ngồi liên tục tối đa | 45 phút (demo: 30 giây, hệ số tua 90) |
 | Rời ghế bao lâu thì tính lại thời gian ngồi | 2 phút |
 | LED đỏ sáng bao lâu thì bật còi bíp | 15 giây |
@@ -46,13 +55,18 @@
 
 ## 2. Việc cần nhóm làm
 
-- [ ] **SV3 (Phát) review mục 2.5 Kiến trúc Edge AI** (nội dung mô tả) và bản nháp mã trong `report/code/` (không nằm trong báo cáo, dùng khi lập trình):
-  - `device_firmware.ino`, `edge_inference.py`, `alert_engine.py` (đã chạy thử logic), `device_ws.py`, `device_pairing.py`
-  - Lưu ý: góc cổ tính từ tai–vai chính xác nhất khi camera nhìn nghiêng; tên module `app.*` và các bảng `posture_readings`, `alerts`, `alert_thresholds` là dự kiến; firmware chưa nạp thử.
-- [ ] **Hiệu chỉnh các ngưỡng mặc định** ở bảng trên sau khi thử thực tế (Ch2 mục 2.3.2–2.3.4, Bảng `tab:canhbao`, `tab:nguong`, `tab:dotre`).
-- [ ] **Xem lại phân vai** SV1 = Huy, SV3 = Phát (gán theo việc Huy đang làm web). Đổi thì sửa Ch1 Bảng 1.1, Ch4 dòng 13–15 và bảng tổng hợp.
-- [ ] **Tỷ lệ 33/33/34%** (17 đầu mục) là mức đề xuất, nhóm xem lại.
-- [ ] **Lịch tuần** (Ch5 Bảng 5.1): GĐ0 T6 (02/11–08/11), GĐ1 T7 (09/11–15/11), GĐ2 T8 (16/11–22/11), GĐ3 T9–T10 (23/11–06/12), GĐ4 T11 (07/12–13/12), GĐ5 T12 (14/12–19/12). Lịch khá sát, cả nhóm xem lại.
+### Trước 22:00 ngày 05/11
+- [ ] **Chú thích bản vẽ** (yêu cầu đề: chú thích rõ từng bộ phận) – dùng cùng công cụ đã làm `front.png`/`back.png`:
+  - `right.png`, `left.png`: ESP32-CAM, HC-SR04, servo Pan, servo Tilt, khung Pan-Tilt, đế, buzzer, LED (bộ phận nào thấy được)
+  - `top.png`: HC-SR04, ESP32-CAM, khung Pan-Tilt, servo, 3 LED, buzzer, đế
+  - `in.png`: đã có Breadboard; thêm 3 LED, buzzer, lỗ luồn dây
+- [ ] **Sơ đồ mạch `sodomach.png`** (Cirkit Designer): đổi 3 điện trở LED từ 1 kΩ thành 220 Ω cho khớp Bảng 3.1 và bảng nối chân.
+- [ ] **Slide `.pptx`** – nộp cùng PDF.
+- [ ] Đổi tên file PDF: `24127298_24127398_24127095.pdf`.
+
+### Sau khi có phần cứng
+- [ ] **Hiệu chỉnh các ngưỡng mặc định** ở bảng trên sau khi thử thực tế (Ch2 mục 2.3.2–2.3.4, Bảng `tab:canhbao`, `tab:nguong`, `tab:dotre`). Báo cáo đề xuất đã ghi rõ là "ước lượng ban đầu".
+- [ ] Thêm hiệu chỉnh tư thế chuẩn vào `report/code/alert_engine.py` / `edge_inference.py`; nạp thử firmware.
 
 ---
 
@@ -61,29 +75,23 @@
 Đã sửa: Hình 2.2 (lưu đồ) thêm nhánh LED vàng và SOS; bỏ chữ "(nhóm tự vẽ)" ở Hình 2.2 và 2.3.
 
 - [x] Đã sửa theo hướng an toàn (ghi ít cam kết chi tiết): đoạn giao thức ở 2.1 rút gọn, chỉ ghi "dự kiến dùng WebSocket"; GĐ2 ghi "các luồng căn bản" thay cho "3 luồng"; bỏ chế độ dự phòng mất mạng khỏi mục 2.5 (Hình 2.3, Bảng 2.4); Bảng 2.1 dòng 4 (còi), dòng 7 (phân loại "ví dụ"), dòng 13 (bỏ "đăng xuất các phiên khác"); Ch1 mục tiêu thêm "môi trường thiếu sáng"; Ch5 đầu mục 17 dời về tuần 11 cho khớp GĐ4 (tuần 12 vẫn là tuần dự phòng).
-- [ ] **Độ sáng LED (kỹ thuật):** 74HC595 cấp 3,3V, LED qua 1 kΩ → dòng chỉ khoảng 1–1,5 mA, LED sẽ khá mờ. Cân nhắc 220–330 Ω (Bảng 3.1 dòng 10 và Bảng 3.2) và sửa số lượng/giá.
-- [ ] **Nguồn (kỹ thuật):** 2 servo SG90 khi kẹt có thể kéo ~0,6 A mỗi con, cộng ESP32-CAM khi phát Wi-Fi ~0,3–0,5 A → gần 2 A của adapter. Đã có tụ 1000 µF; nên ghi thêm "giới hạn góc, không cho 2 servo quay cùng lúc" vào bảng rủi ro.
-- [ ] Ch3 (đã biết): cáp nạp, link HC-SR04, link LED – xem mục 3.
+- [x] **Độ sáng LED** và **Nguồn servo**: đã xử lý (xem mục 1).
+- [x] Ch3: cáp nạp, link HC-SR04, link LED – đã xử lý (xem mục 1).
 
 ---
 
-## 3. Phần 3 – Phần cứng và bản vẽ (`Chapter3.tex`) – chưa làm
+## 3. Phần 3 – Phần cứng và bản vẽ (`Chapter3.tex`)
 
-| Dòng | Vấn đề | Cần làm |
-|---|---|---|
-| 53 | **Cáp nạp** (đã có `\tbd`): tên ghi "Type A – Type B", nhưng link là cáp **Micro-USB** | Kiểm tra Arduino UNO SMD CH340 dùng cổng nào, rồi sửa tên hoặc link; xong thì xóa `\tbd` |
-| 61 | Link HC-SR04 trỏ tới trang **"cam-bien-sieu-am-srf04"** | Kiểm tra sản phẩm trên trang đó có đúng HC-SR04 không; nếu không thì đổi link |
-| 63 | Link LED trỏ tới **LED đỏ 5 mm**, nhưng cần đủ xanh, vàng, đỏ | Thêm link LED xanh và LED vàng, hoặc dùng link bộ LED nhiều màu; cập nhật giá nếu thay đổi |
-| ~120 | Hình "Góc nhìn từ trên xuống" (`images/top.png`) | Kiểm tra lại ảnh có đúng góc nhìn không |
-| 74–148 | Bản vẽ ngoài và bản vẽ trong | Kiểm tra ảnh có **chú thích rõ từng bộ phận** (yêu cầu đề: tự vẽ, không dùng ảnh có sẵn) |
-
-> `ref.bib` vẫn còn các mục `shop_*`, nhưng Bảng 3.1 dùng `\href` nên các mục này không được trích ở đâu. Nên xóa đi, hoặc chuyển cột Link sang `\cite`.
+- [x] Cáp nạp, link HC-SR04, link LED, `ref.bib` – đã xử lý (xem mục 1).
+- [x] `images/top.png` đúng góc nhìn từ trên xuống.
+- [ ] Chú thích bản vẽ và sơ đồ mạch – xem mục 2 "Trước 22:00 ngày 05/11".
 
 ---
 
 ## 4. Ngoài file `.tex` (yêu cầu chung của checklist)
 
 - [ ] Trang bìa, mục lục, tài liệu tham khảo – đã có sẵn trong template.
-- [ ] Build PDF trên máy, kiểm tra font tiếng Việt và danh mục tài liệu tham khảo (biber). Lần sửa 02/11 đã build thử bằng bản rút gọn (không có gói tiếng Việt/biblatex): phần mới không lỗi, báo cáo khoảng 35 trang. Cần build lại trên máy có đủ gói.
-- [ ] Slide `.pptx` – làm sau.
+- [x] Build PDF trên máy (MiKTeX + biber, `latexmk -pdf main.tex`): font tiếng Việt và tài liệu tham khảo hiển thị đúng.
+- [x] Tài liệu tham khảo in thô chữ **urlseen** (biblatex không hỗ trợ tiếng Việt) – đã sửa trong `main.tex`, giờ hiện "(truy cập ngày …)".
+- [ ] Slide `.pptx` – nộp cùng PDF ngày 05/11.
 - [ ] Cả nhóm có mặt đúng giờ vấn đáp.

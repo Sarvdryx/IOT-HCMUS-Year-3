@@ -1,16 +1,50 @@
-# LaTeX build artifacts
+# ---------- LaTeX build artifacts ----------
+# Only sources (.tex, .bib, images) belong in the repo.
 *.aux
 *.bbl
+*.bbl-SAVE-ERROR
 *.bcf
+*.bcf-SAVE-ERROR
 *.blg
 *.fdb_latexmk
 *.fls
 *.lof
 *.lot
+*.lol
 *.log
 *.out
 *.run.xml
-*.synctex.gz
 *.toc
-report/main.pdf
+*.xdv
+*.dvi
+*.ps
+*.synctex
+*.synctex.gz
+*.synctex(busy)
+*.synctex.gz(busy)
+*.auxlock
+*.idx
+*.ilg
+*.ind
+*.glo
+*.gls
+*.glg
+*.nav
+*.snm
+*.vrb
+*.-SAVE-ERROR
 *-SAVE-ERROR
+_minted*/
+build/
+out/
+
+# Compiled PDFs (report output, renamed submission file)
+*.pdf
+
+# ---------- Python build artifacts ----------
+__pycache__/
+*.py[cod]
+
+# ---------- Local-only folders ----------
+edge/
+slides/
