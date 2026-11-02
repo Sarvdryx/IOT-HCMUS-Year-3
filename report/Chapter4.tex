@@ -10,9 +10,9 @@
 Nhóm chia công việc thành 3 vai trò, mỗi vai trò phụ trách trọn vẹn một luồng căn bản và các phần nâng cao liên quan. Mỗi đầu mục chỉ có \textbf{một} người chịu trách nhiệm chính. Cột ``Tỷ lệ'' là phần trăm khối lượng của đầu mục so với toàn bộ đồ án (tổng 100\%).
 
 \begin{itemize}
-    \item \textbf{SV1 -- Thiết bị lên Web, Nền tảng web và Bảo mật:} \tbd{họ tên}
-    \item \textbf{SV2 -- Lắp ráp và vận hành phần cứng, Dữ liệu và Thống kê:} Vũ Duy Nhất
-    \item \textbf{SV3 -- AI nhận diện, Logic cảnh báo và Triển khai:} \tbd{họ tên}
+    \item \textbf{SV1 -- Thiết bị lên Web, Nền tảng web và Bảo mật:} Nguyễn Nhựt Huy
+    \item \textbf{SV2 -- Lắp ráp và vận hành phần cứng, Dữ liệu và Thống kê:} Vũ Duy Nhất (nhóm trưởng)
+    \item \textbf{SV3 -- AI nhận diện, Logic cảnh báo và Triển khai:} Lương Hưng Phát
 \end{itemize}
 
 \section{Bảng phân công chi tiết}
@@ -42,31 +42,33 @@ Nhóm chia công việc thành 3 vai trò, mỗi vai trò phụ trách trọn v�
 \hline
 5 & Luồng Web $\rightarrow$ Thiết bị: còi & Nút điều khiển trên web, firmware nhận lệnh và phát âm báo & SV3 & 5\% \\
 \hline
-6 & Lắp ráp phần cứng & Mua linh kiện, đi dây, cấp nguồn, làm vỏ hộp & SV2 & 6\% \\
+6 & Lắp ráp phần cứng & Mua linh kiện, đi dây, cấp nguồn, làm vỏ hộp & SV2 & 5\% \\
 \hline
 \multicolumn{5}{|l|}{\textbf{Yêu cầu nâng cao}} \\
 \hline
 7 & Backend máy chủ & FastAPI, kiến trúc API, nhận dữ liệu thiết bị, WebSocket thời gian thực & SV1 & 8\% \\
 \hline
-8 & Frontend website & Giao diện Vue.js: dashboard, giám sát trực tiếp, điều khiển, trang quản trị & SV1 & 8\% \\
+8 & Frontend website & Giao diện Vue.js: dashboard, giám sát trực tiếp, điều khiển, lịch sử, cài đặt & SV1 & 8\% \\
 \hline
-9 & Bảo mật hệ thống & Đăng ký/đăng nhập, băm mật khẩu bcrypt, JWT, phân quyền user/admin, quên mật khẩu & SV1 & 5\% \\
+9 & Bảo mật hệ thống & Đăng ký/đăng nhập, mã hóa mật khẩu, quên/đổi mật khẩu, mỗi tài khoản chỉ truy cập dữ liệu của mình & SV1 & 5\% \\
 \hline
-10 & Lưu trữ dữ liệu & Thiết kế bảng dữ liệu (tư thế, cảnh báo, thiết bị, ngưỡng), lưu lịch sử & SV2 & 6\% \\
+10 & Lưu trữ dữ liệu & Thiết kế bảng dữ liệu (tư thế, cảnh báo, thiết bị, ngưỡng), lưu lịch sử & SV2 & 5\% \\
 \hline
-11 & Hiển thị thống kê & Biểu đồ, bảng lịch sử theo ngày/tuần trên web & SV2 & 7\% \\
+11 & Hiển thị thống kê & Biểu đồ, bảng lịch sử theo ngày/tuần trên web & SV2 & 5\% \\
 \hline
 12 & AI nhận diện tư thế & Chọn/huấn luyện mô hình, tính góc cổ/vai, phân loại tư thế, đánh giá độ chính xác & SV3 & 14\% \\
 \hline
-13 & Logic cảnh báo & Đếm thời gian ngồi, kết hợp AI + khoảng cách, ngưỡng do admin cấu hình, chế độ demo & SV3 & 6\% \\
+13 & Logic cảnh báo & Đếm thời gian ngồi, kết hợp AI + khoảng cách, ngưỡng do người dùng tùy chỉnh, chế độ demo & SV3 & 6\% \\
 \hline
 14 & Thông báo khẩn cấp & Phát hiện gục xuống bàn, gửi Telegram/Email cho người thân & SV3 & 5\% \\
 \hline
 15 & Triển khai hệ thống & Docker Compose, đưa lên VPS, cấu hình tên miền/HTTPS; chuẩn bị chế độ chạy LAN trên laptop cho buổi demo & SV3 & 4\% \\
 \hline
-\multicolumn{5}{|l|}{\textbf{Tài liệu}} \\
+\multicolumn{5}{|l|}{\textbf{Tích hợp và tài liệu}} \\
 \hline
-16 & Báo cáo, slide, video demo & Tổng hợp báo cáo đề xuất và báo cáo cuối kỳ, slide trình bày, quay video demo & SV2 & 4\% \\
+16 & Báo cáo, slide, video demo & Tổng hợp báo cáo đề xuất và báo cáo cuối kỳ, slide trình bày, quay video demo & SV2 & 3\% \\
+\hline
+17 & Tích hợp và kiểm thử & Ghép phần cứng với máy chủ và website; lập danh sách tình huống kiểm thử (ngồi đúng, gù, gục, ngồi gần, thiếu sáng, mất Wi-Fi); chạy thử toàn hệ thống, đo độ trễ, ghi nhận và phân công sửa lỗi & SV2 & 5\% \\
 \hline
 \multicolumn{4}{|r|}{\textbf{Tổng}} & \textbf{100\%} \\
 \hline
@@ -84,13 +86,13 @@ Nhóm chia công việc thành 3 vai trò, mỗi vai trò phụ trách trọn v�
 \hline
 \textbf{Vai trò} & \textbf{Họ và tên} & \textbf{Các đầu mục} & \textbf{Số đầu mục} & \textbf{Tỷ lệ} \\
 \hline
-SV1 & \thieu & 1, 2, 7, 8, 9 & 5 & 33\% \\
+SV1 & Nguyễn Nhựt Huy & 1, 2, 7, 8, 9 & 5 & 33\% \\
 \hline
-SV2 & \thieu & 3, 4, 6, 10, 11, 16 & 6 & 33\% \\
+SV2 & Vũ Duy Nhất (nhóm trưởng) & 3, 4, 6, 10, 11, 16, 17 & 7 & 33\% \\
 \hline
-SV3 & \thieu & 5, 12, 13, 14, 15 & 5 & 34\% \\
+SV3 & Lương Hưng Phát & 5, 12, 13, 14, 15 & 5 & 34\% \\
 \hline
-\multicolumn{3}{|r|}{\textbf{Tổng}} & \textbf{16} & \textbf{100\%} \\
+\multicolumn{3}{|r|}{\textbf{Tổng}} & \textbf{17} & \textbf{100\%} \\
 \hline
 \end{tabular}
 \end{table}

@@ -12,7 +12,7 @@ Hệ thống gồm 3 khối chính kết nối với nhau qua mạng:
 \begin{enumerate}
     \item \textbf{Thiết bị (phần cứng):} ESP32-CAM gắn trên khung Pan-Tilt (2 servo SG90), cảm biến siêu âm HC-SR04, 3 đèn LED (xanh/vàng/đỏ) và còi buzzer được điều khiển qua IC mở rộng ngõ ra 74HC595. Thiết bị chịu trách nhiệm thu hình ảnh, đo khoảng cách và thực hiện các lệnh cảnh báo.
     \item \textbf{Máy chủ (backend):} viết bằng FastAPI (Python), đóng gói bằng Docker; mục tiêu triển khai là VPS Linux. Máy chủ nhận dữ liệu từ thiết bị, chạy mô hình AI nhận diện tư thế, quyết định có cảnh báo hay không, lưu dữ liệu vào cơ sở dữ liệu PostgreSQL và gửi lệnh ngược lại xuống thiết bị.
-    \item \textbf{Website (frontend):} viết bằng Vue.js 3, cho phép người dùng đăng nhập, xem camera trực tiếp, xem thống kê, điều khiển thiết bị; quản trị viên quản lý người dùng, thiết bị và ngưỡng cảnh báo.
+    \item \textbf{Website (frontend):} viết bằng Vue.js 3, cho phép người dùng đăng nhập, xem camera trực tiếp, xem thống kê, điều khiển thiết bị và tự chỉnh ngưỡng cảnh báo của mình.
 \end{enumerate}
 
 \begin{figure}[H]
@@ -24,7 +24,7 @@ Hệ thống gồm 3 khối chính kết nối với nhau qua mạng:
 ]
 \node[box, fill=blue!8] (dev) at (0,0) {\textbf{Thiết bị}\\ESP32-CAM, Pan-Tilt, HC-SR04, LED, Buzzer};
 \node[box, fill=orange!10] (be) at (7,0) {\textbf{Máy chủ}\\FastAPI + AI tư thế (Docker; VPS, demo: LAN)};
-\node[box, fill=purple!8] (web) at (14,0) {\textbf{Website}\\Vue.js 3\\(Người dùng / Admin)};
+\node[box, fill=purple!8] (web) at (14,0) {\textbf{Website}\\Vue.js 3\\(giao diện người dùng)};
 \node[box, fill=green!10] (db) at (7,-3.2) {\textbf{Cơ sở dữ liệu}\\PostgreSQL};
 \node[box, fill=red!8] (noti) at (14,-3.2) {\textbf{Thông báo nhanh}\\Telegram / Email};
 
@@ -38,11 +38,11 @@ Hệ thống gồm 3 khối chính kết nối với nhau qua mạng:
 \label{fig:tongquan}
 \end{figure}
 
-\textit{Ghi chú:} ESP32-CAM có bộ nhớ và tốc độ xử lý hạn chế nên không chạy được mô hình nhận diện tư thế. Vì vậy, việc phân tích ảnh bằng AI được thực hiện trên máy chủ, thiết bị chỉ thu ảnh và thực thi lệnh.
+\textit{Ghi chú:} ESP32-CAM có bộ nhớ và tốc độ xử lý hạn chế nên không chạy được mô hình nhận diện tư thế. Vì vậy, việc phân tích ảnh bằng AI được thực hiện trên máy chủ; thiết bị chỉ thu ảnh, tiền xử lý nhẹ và thực thi lệnh (xem mục~\ref{sec:edgeai}).
 
 \textit{Môi trường chạy:} mục tiêu của nhóm là triển khai máy chủ và website lên VPS để thiết bị và người dùng truy cập được qua Internet. Khi demo và vấn đáp, hệ thống chạy ở chế độ mạng LAN: máy chủ và website chạy trên laptop, ESP32-CAM và laptop cùng kết nối vào điểm phát Wi-Fi của nhóm, nhờ đó buổi demo không phụ thuộc vào mạng Internet tại nơi vấn đáp.
 
-\tbd{Chốt giao thức truyền dữ liệu giữa thiết bị và máy chủ: HTTP, WebSocket hay MQTT}
+\textit{Giao thức truyền dữ liệu:} thiết bị và máy chủ trao đổi dữ liệu qua Wi-Fi, nhóm dự kiến dùng \textbf{WebSocket} để máy chủ có thể gửi lệnh xuống thiết bị ngay khi cần. Website cũng nhận dữ liệu thời gian thực từ máy chủ.
 
 \section{Bảng tóm tắt các chức năng}
 % Bảng tóm tắt các chức năng của sản phẩm (cả chức năng nhỏ/phụ, trên web)
@@ -66,7 +66,7 @@ Hệ thống gồm 3 khối chính kết nối với nhau qua mạng:
 \hline
 3 & Cảnh báo bằng đèn LED & Xanh: ngồi đúng; Vàng: môi trường kém (thiếu sáng); Đỏ: ngồi sai, ngồi quá gần hoặc ngồi quá lâu & Chính \\
 \hline
-4 & Cảnh báo bằng còi & Kêu bíp khi người dùng phớt lờ cảnh báo đèn quá thời gian cho phép & Chính \\
+4 & Cảnh báo bằng còi & Kêu khi người dùng phớt lờ cảnh báo đèn quá lâu hoặc khi nghi ngờ gục xuống bàn & Chính \\
 \hline
 5 & Xoay camera (Pan-Tilt) & Điều chỉnh góc ngang/dọc từ website để giữ đầu và vai trong khung hình & Phụ \\
 \hline
@@ -74,7 +74,7 @@ Hệ thống gồm 3 khối chính kết nối với nhau qua mạng:
 \hline
 \multicolumn{4}{|l|}{\textbf{B. Chức năng xử lý trên máy chủ}} \\
 \hline
-7 & Nhận diện tư thế bằng AI & Xác định các điểm khớp (mũi, vai, tai\ldots), tính góc cổ/vai và phân loại: \emph{Ngồi đúng}, \emph{Gù lưng/cúi đầu}, \emph{Gục xuống bàn} & Chính \\
+7 & Nhận diện tư thế bằng AI & Xác định các điểm khớp (mũi, vai, tai\ldots), tính góc cổ/vai và phân loại tư thế (ví dụ: \emph{Ngồi đúng}, \emph{Gù lưng/cúi đầu}, \emph{Gục xuống bàn}) & Chính \\
 \hline
 8 & Đếm thời gian ngồi & Tính thời gian ngồi liên tục, nhắc đứng dậy khi vượt ngưỡng & Chính \\
 \hline
@@ -88,9 +88,9 @@ Hệ thống gồm 3 khối chính kết nối với nhau qua mạng:
 \hline
 12 & Đăng ký / Đăng nhập & Tạo tài khoản, đăng nhập bằng tên đăng nhập hoặc email & Nâng cao \\
 \hline
-13 & Quên / đổi mật khẩu & Gửi link đặt lại mật khẩu qua email; đổi mật khẩu và đăng xuất các phiên khác & Phụ \\
+13 & Quên / đổi mật khẩu & Gửi link đặt lại mật khẩu qua email; đổi mật khẩu & Phụ \\
 \hline
-14 & Bảo mật & Mật khẩu mã hóa bcrypt, JWT (access + refresh token), phân quyền \texttt{user}/\texttt{admin}, giới hạn số lần đăng nhập sai & Nâng cao \\
+14 & Bảo mật & Mã hóa mật khẩu, phiên đăng nhập an toàn, mỗi tài khoản chỉ truy cập dữ liệu của mình & Nâng cao \\
 \hline
 \multicolumn{4}{|l|}{\textbf{D. Chức năng trên website -- Người dùng}} \\
 \hline
@@ -108,19 +108,9 @@ Hệ thống gồm 3 khối chính kết nối với nhau qua mạng:
 \hline
 21 & Cài đặt cá nhân & Đổi thông tin, bật/tắt còi, đặt người nhận thông báo khẩn cấp & Phụ \\
 \hline
-22 & Chế độ demo (tua nhanh) & Nút ẩn để rút ngắn thời gian chờ (ví dụ ngồi lâu 45 phút $\rightarrow$ 30 giây) khi trình bày & Phụ \\
+22 & Tùy chỉnh ngưỡng cảnh báo & Chỉnh góc cổ tối đa, khoảng cách tối thiểu, thời gian ngồi tối đa, thời gian chờ trước khi bật còi\ldots{} cho thiết bị của mình; khôi phục giá trị mặc định & Phụ \\
 \hline
-\multicolumn{4}{|l|}{\textbf{E. Chức năng trên website -- Quản trị viên}} \\
-\hline
-23 & Tổng quan hệ thống & Số người dùng, số thiết bị đang hoạt động, số cảnh báo & Phụ \\
-\hline
-24 & Quản lý người dùng & Xem danh sách, khóa/mở khóa, đổi quyền tài khoản & Phụ \\
-\hline
-25 & Quản lý thiết bị & Xem toàn bộ thiết bị trong hệ thống & Phụ \\
-\hline
-26 & Cấu hình ngưỡng cảnh báo & Chỉnh góc cổ tối đa, khoảng cách tối thiểu, thời gian ngồi tối đa\ldots & Phụ \\
-\hline
-27 & Nhật ký AI & Xem kết quả nhận diện, độ tin cậy và thời gian xử lý của mô hình & Phụ \\
+23 & Chế độ demo (tua nhanh) & Nút ẩn để rút ngắn thời gian chờ (ví dụ ngồi lâu 45 phút $\rightarrow$ 30 giây) khi trình bày & Phụ \\
 \hline
 \end{longtable}
 
@@ -131,9 +121,9 @@ Một chu trình hoạt động của hệ thống diễn ra như sau:
 
 \begin{enumerate}
     \item Khi cắm nguồn, ESP32-CAM kết nối Wi-Fi, gửi tín hiệu ``đang hoạt động'' lên máy chủ và đưa camera về góc mặc định. Đèn LED nháy xanh báo kết nối thành công.
-    \item Thiết bị chụp ảnh với chu kỳ \tbd{số khung hình/giây, ví dụ 2--5 fps} và đo khoảng cách bằng HC-SR04, gửi cả hai lên máy chủ.
+    \item Thiết bị chụp ảnh với tốc độ 2 khung hình/giây (ảnh JPEG 640$\times$480) và đo khoảng cách bằng HC-SR04, gửi cả hai lên máy chủ.
     \item Máy chủ chạy mô hình AI trên ảnh để xác định tư thế, kết hợp với khoảng cách và thời gian ngồi liên tục.
-    \item Máy chủ so sánh với các ngưỡng cảnh báo (do quản trị viên cấu hình) và gửi lệnh xuống thiết bị: đổi màu LED, bật/tắt còi.
+    \item Máy chủ so sánh với các ngưỡng cảnh báo (giá trị mặc định hoặc do người dùng tự chỉnh) và gửi lệnh xuống thiết bị: đổi màu LED, bật/tắt còi.
     \item Kết quả được lưu vào cơ sở dữ liệu và đẩy lên website theo thời gian thực.
     \item Nếu phát hiện tình huống nguy hiểm (gục xuống bàn), máy chủ gửi thông báo khẩn cấp.
 \end{enumerate}
@@ -142,31 +132,37 @@ Một chu trình hoạt động của hệ thống diễn ra như sau:
 \centering
 \begin{tikzpicture}[
   st/.style={draw, rounded corners, thick, align=center, text width=6.5cm, font=\small, fill=blue!5, minimum height=0.9cm},
-  dec/.style={draw, diamond, aspect=2.4, thick, align=center, font=\small, fill=yellow!15, inner sep=1pt},
-  arr/.style={->, thick, >=stealth}
+  dec/.style={draw, diamond, aspect=2.4, thick, align=center, font=\small, fill=gray!10, inner sep=1pt},
+  arr/.style={->, thick, >=stealth},
+  lb/.style={font=\scriptsize}
 ]
 \node[st] (a) at (0,0) {Thiết bị: thu ảnh + đo khoảng cách};
-\node[st] (b) at (0,-1.7) {Máy chủ: AI nhận diện tư thế};
-\node[dec] (c) at (0,-4.0) {Tư thế sai / quá gần\\/ ngồi quá lâu?};
-\node[st, text width=3.4cm, fill=green!10] (d) at (-5.4,-6.0) {LED xanh};
-\node[st, text width=4.2cm, fill=red!10] (e) at (5.4,-6.0) {LED đỏ; quá thời gian cho phép $\Rightarrow$ bật còi};
-\node[st] (f) at (0,-7.9) {Lưu dữ liệu, cập nhật website};
+\node[st] (b) at (0,-1.5) {Máy chủ: AI nhận diện tư thế};
+\node[dec] (c) at (0,-3.6) {Tư thế sai / quá gần\\/ ngồi quá lâu?};
+\node[st, text width=4.4cm, fill=red!10] (e) at (6.2,-3.6) {LED đỏ; quá 15 giây $\Rightarrow$ còi bíp; gục quá 30 giây $\Rightarrow$ còi liên tục + SOS};
+\node[dec] (g) at (0,-6.5) {Ảnh quá tối /\\AI kém tin cậy?};
+\node[st, text width=3.0cm, fill=yellow!25] (y) at (-5.6,-6.5) {LED vàng};
+\node[st, text width=3.0cm, fill=green!10] (d) at (0,-8.7) {LED xanh};
+\node[st] (f) at (0,-10.2) {Lưu dữ liệu, cập nhật website};
 \draw[arr] (a) -- (b);
 \draw[arr] (b) -- (c);
-\draw[arr] (c.west) -| node[above, pos=0.25, font=\scriptsize]{Không} (d.north);
-\draw[arr] (c.east) -| node[above, pos=0.25, font=\scriptsize]{Có} (e.north);
-\draw[arr] (d.south) |- (f.west);
+\draw[arr] (c.east) -- node[lb, above]{Có} (e.west);
+\draw[arr] (c.south) -- node[lb, right]{Không} (g.north);
+\draw[arr] (g.west) -- node[lb, above]{Có} (y.east);
+\draw[arr] (g.south) -- node[lb, right]{Không} (d.north);
+\draw[arr] (d) -- (f);
+\draw[arr] (y.south) |- (f.west);
 \draw[arr] (e.south) |- (f.east);
-\draw[arr] (f.south) -- ++(0,-0.6) -- ++(-8.2,0) |- (a.west);
+\draw[arr] (f.south) -- ++(0,-0.6) -- ++(-8.0,0) |- (a.west);
 \end{tikzpicture}
-\caption{Lưu đồ chu trình hoạt động (nhóm tự vẽ)}
+\caption{Lưu đồ chu trình hoạt động}
 \label{fig:chutrinh}
 \end{figure}
 
 \subsection{Nhận diện và đánh giá tư thế}
 
 \begin{itemize}
-    \item \textbf{Mô hình:} sử dụng mô hình ước lượng tư thế (pose estimation) để xác định tọa độ các điểm khớp trên cơ thể như mũi, mắt, tai, vai. Nhóm dự kiến dùng \tbd{tên mô hình: YOLOv8-pose / MediaPipe Pose / MobileNet, và có tự huấn luyện thêm hay không} \cite{yolov8, mediapipe}.
+    \item \textbf{Mô hình:} sử dụng mô hình ước lượng tư thế (pose estimation) để xác định tọa độ các điểm khớp trên cơ thể như mũi, mắt, tai, vai. Nhóm dự kiến dùng \textbf{MediaPipe Pose Landmarker} bản \emph{lite} (33 điểm khớp) do Google huấn luyện sẵn \cite{mediapipe}; mô hình đủ nhẹ để chạy thời gian thực trên CPU của laptop. Nhóm không huấn luyện lại mô hình ước lượng tư thế, chỉ thu thập ảnh mẫu của các thành viên (ngồi đúng, gù lưng, gục) để chọn ngưỡng phân loại. Nếu MediaPipe nhận diện kém ở góc đặt camera thực tế, nhóm chuyển sang YOLOv8-pose \cite{yolov8}.
     \item \textbf{Đặc trưng:} từ các điểm khớp, máy chủ tính:
     \begin{itemize}
         \item Góc nghiêng cổ: góc giữa đoạn nối tai -- vai và phương thẳng đứng. Góc càng lớn thì đầu càng đưa về trước (cúi đầu, gù lưng).
@@ -174,9 +170,9 @@ Một chu trình hoạt động của hệ thống diễn ra như sau:
         \item Vị trí đầu so với vai: đầu thấp hơn vai bất thường $\rightarrow$ nghi gục xuống bàn.
     \end{itemize}
     \item \textbf{Phân loại:} 3 trạng thái chính là \emph{Ngồi đúng}, \emph{Gù lưng/cúi đầu}, \emph{Gục xuống bàn}. Ngoài ra có trạng thái \emph{Không có người} khi không phát hiện ai trong khung hình (dùng để dừng đếm thời gian ngồi).
-    \item \textbf{Điều kiện ánh sáng:} máy chủ đánh giá độ sáng trung bình của ảnh và độ tin cậy của mô hình; nếu ảnh quá tối hoặc độ tin cậy thấp kéo dài, hệ thống kết luận \emph{môi trường kém} (thiếu sáng) và bật LED vàng để nhắc người dùng bổ sung ánh sáng.
-    \item \textbf{Chống báo động giả:} chỉ kết luận ngồi sai khi tư thế sai kéo dài liên tục trong \tbd{số giây, ví dụ 10 giây}, tránh cảnh báo khi người dùng chỉ cúi xuống nhặt đồ.
-    \item \textbf{Ngưỡng mặc định:} góc nghiêng cổ tối đa \tbd{giá trị độ}; thời gian ngồi liên tục tối đa \tbd{số phút, ví dụ 45 phút}.
+    \item \textbf{Điều kiện ánh sáng:} máy chủ đánh giá độ sáng trung bình của ảnh và độ tin cậy của mô hình; nếu ảnh quá tối (độ sáng trung bình dưới 40 trên thang 0--255) hoặc độ tin cậy thấp (dưới 0,5) kéo dài quá 10 giây, hệ thống kết luận \emph{môi trường kém} (thiếu sáng) và bật LED vàng để nhắc người dùng bổ sung ánh sáng.
+    \item \textbf{Chống báo động giả:} chỉ kết luận ngồi sai khi tư thế sai kéo dài liên tục trong 10 giây, tránh cảnh báo khi người dùng chỉ cúi xuống nhặt đồ.
+    \item \textbf{Ngưỡng mặc định:} góc nghiêng cổ tối đa 30$^\circ$; thời gian ngồi liên tục tối đa 45 phút. Toàn bộ ngưỡng mặc định được tổng hợp ở Bảng~\ref{tab:nguong}.
 \end{itemize}
 
 \subsection{Đo khoảng cách}
@@ -185,7 +181,7 @@ Cảm biến siêu âm HC-SR04 được đặt cùng hướng với camera, đo 
 
 Công dụng trong hệ thống:
 \begin{itemize}
-    \item \textbf{Cảnh báo ngồi quá gần màn hình} khi $d$ nhỏ hơn \tbd{ngưỡng, ví dụ 50\,cm}, giúp bảo vệ mắt.
+    \item \textbf{Cảnh báo ngồi quá gần màn hình} khi $d$ nhỏ hơn 50\,cm, giúp bảo vệ mắt.
     \item \textbf{Phát hiện có người ngồi hay không}, hỗ trợ AI khi ảnh thiếu sáng.
     \item \textbf{Tăng độ tin cậy dự đoán:} khi người ngồi chồm về phía trước, khoảng cách giảm rõ rệt, kết hợp với góc cổ để kết luận chính xác hơn.
 \end{itemize}
@@ -208,9 +204,9 @@ LED vàng & Môi trường kém: ảnh quá tối/thiếu sáng, AI khó nhận 
 \hline
 LED đỏ & Ngồi sai tư thế, ngồi quá gần màn hình hoặc đã ngồi quá lâu & Yêu cầu sửa tư thế, lùi ra xa / đứng dậy vận động \\
 \hline
-Còi kêu bíp ngắt quãng & LED đỏ đã sáng quá \tbd{số giây} mà người dùng chưa sửa & Tự tắt khi người dùng ngồi đúng lại hoặc tắt trên web \\
+Còi kêu bíp ngắt quãng & LED đỏ đã sáng quá 15 giây mà người dùng chưa sửa & Tự tắt khi người dùng ngồi đúng lại hoặc tắt trên web \\
 \hline
-Còi kêu liên tục & Nghi ngờ gục xuống bàn & Đồng thời gửi thông báo khẩn cấp \\
+Còi kêu liên tục & Nghi ngờ gục xuống bàn quá 30 giây & Đồng thời gửi thông báo khẩn cấp \\
 \hline
 \end{tabular}
 \end{table}
@@ -233,39 +229,172 @@ Người dùng chỉnh góc camera trên website bằng các nút mũi tên ho�
 \section{Mô tả chi tiết chức năng của web}
 \subsection{Tài khoản và bảo mật}
 
-Website do nhóm tự xây dựng (không dùng nền tảng IoT có sẵn như Blynk, ThingSpeak), gồm backend FastAPI và frontend Vue.js 3, dữ liệu lưu trong PostgreSQL.
+Website do nhóm tự xây dựng (không dùng nền tảng IoT có sẵn như Blynk, ThingSpeak), gồm backend FastAPI, frontend Vue.js 3 và cơ sở dữ liệu PostgreSQL.
 
 \begin{itemize}
-    \item \textbf{Đăng ký:} người dùng nhập email, tên đăng nhập, mật khẩu. Tài khoản mới luôn có quyền \texttt{user}.
-    \item \textbf{Đăng nhập:} bằng tên đăng nhập hoặc email. Giới hạn 10 lần thử trong 5 phút để chống dò mật khẩu.
-    \item \textbf{Lưu mật khẩu an toàn:} mật khẩu không lưu dạng gốc mà được băm bằng thuật toán bcrypt trước khi lưu vào cơ sở dữ liệu.
-    \item \textbf{Phiên đăng nhập:} dùng JWT gồm \emph{access token} (thời hạn ngắn) và \emph{refresh token} lưu trong cookie HttpOnly, tự động làm mới.
-    \item \textbf{Quên mật khẩu:} gửi link đặt lại qua email; link dùng một lần, hết hạn sau 30 phút. Phản hồi luôn giống nhau dù email có tồn tại hay không để tránh bị dò tài khoản.
-    \item \textbf{Đổi mật khẩu:} phải nhập đúng mật khẩu cũ; sau khi đổi, các phiên đăng nhập trên thiết bị khác bị đăng xuất.
-    \item \textbf{Phân quyền:} hai vai trò \texttt{user} và \texttt{admin}. Người dùng chỉ xem được dữ liệu của chính mình; các trang quản trị chỉ admin truy cập được.
+    \item \textbf{Đăng ký, đăng nhập:} tạo tài khoản bằng email; đăng nhập bằng tên đăng nhập hoặc email.
+    \item \textbf{Quên và đổi mật khẩu:} đặt lại mật khẩu qua link gửi về email; đổi mật khẩu trong trang cài đặt.
+    \item \textbf{Bảo mật:} mật khẩu được mã hóa trước khi lưu; mỗi tài khoản chỉ xem và điều khiển được dữ liệu, thiết bị của chính mình.
 \end{itemize}
+
+\subsection{Ghép nối thiết bị}
+\label{sec:xacthucthietbi}
+
+Để thêm thiết bị, người dùng tạo một mã ghép nối ngắn trên website và nhập mã đó vào trang cài đặt của thiết bị. Sau khi ghép nối, thiết bị được gắn với tài khoản và dùng một khóa bí mật riêng mỗi lần kết nối, nhờ đó máy chủ biết dữ liệu đến từ thiết bị nào và từ chối các thiết bị lạ.
 
 \subsection{Chức năng cho người dùng}
 
 \begin{itemize}
-    \item \textbf{Tổng quan (Dashboard):} các ô thống kê nhanh trong ngày (thời gian ngồi, tỉ lệ ngồi đúng, số lần cảnh báo, khoảng cách trung bình) và biểu đồ tóm tắt.
-    \item \textbf{Giám sát trực tiếp:} hiển thị hình ảnh camera theo thời gian thực, vẽ khung xương tư thế lên ảnh, trạng thái hiện tại, góc cổ, khoảng cách và trạng thái LED.
-    \item \textbf{Bảng điều khiển:} các nút đổi màu/tắt LED, bật/tắt còi, xoay camera (Pan-Tilt) gửi lệnh trực tiếp xuống thiết bị.
-    \item \textbf{Lịch sử:} biểu đồ cột và biểu đồ đường theo ngày/tuần: thời gian ngồi, số lần ngồi sai, xu hướng cải thiện; dải thời gian thể hiện các khoảng ngồi đúng/sai trong ngày.
-    \item \textbf{Cảnh báo:} danh sách các cảnh báo đã xảy ra, phân loại theo: ngồi sai tư thế, ngồi quá lâu, ngồi quá gần, môi trường kém (thiếu sáng), thiết bị mất kết nối.
-    \item \textbf{Thiết bị:} danh sách thiết bị của người dùng, trạng thái trực tuyến, lần kết nối gần nhất.
-    \item \textbf{Cài đặt:} đổi họ tên, mật khẩu; bật/tắt còi; khai báo người nhận thông báo khẩn cấp (Telegram/Email).
-    \item \textbf{Chế độ demo:} nút ẩn tua nhanh thời gian để trình bày đồ án không phải chờ lâu.
+    \item \textbf{Tổng quan:} thống kê nhanh trong ngày như thời gian ngồi, tỉ lệ ngồi đúng, số lần cảnh báo.
+    \item \textbf{Giám sát trực tiếp:} xem camera theo thời gian thực kèm khung xương tư thế, khoảng cách và trạng thái hiện tại.
+    \item \textbf{Bảng điều khiển:} bật/tắt, đổi màu LED, bật/tắt còi, xoay camera.
+    \item \textbf{Lịch sử:} biểu đồ theo ngày/tuần để theo dõi thói quen ngồi.
+    \item \textbf{Cảnh báo:} danh sách các cảnh báo đã xảy ra (ngồi sai, ngồi lâu, ngồi gần, môi trường kém, mất kết nối).
+    \item \textbf{Thiết bị:} thêm thiết bị, xem trạng thái trực tuyến.
+    \item \textbf{Cài đặt:} đổi thông tin cá nhân, bật/tắt còi, đặt người nhận thông báo khẩn cấp, tùy chỉnh ngưỡng cảnh báo.
+    \item \textbf{Chế độ demo:} tua nhanh thời gian để trình bày đồ án không phải chờ lâu.
 \end{itemize}
 
-\subsection{Chức năng cho quản trị viên}
+\section{Kiến trúc Edge AI}
+\label{sec:edgeai}
 
+\subsection{Ý tưởng}
+
+\emph{Edge AI} là cách chạy mô hình AI ngay tại ``biên'' của hệ thống, tức là gần nơi dữ liệu được tạo ra, thay vì gửi dữ liệu lên một dịch vụ AI trên đám mây. Trong hệ thống của nhóm, ảnh từ ESP32-CAM được phân tích trên máy chủ do nhóm tự vận hành: khi demo là laptop nằm cùng mạng Wi-Fi với thiết bị, khi triển khai là VPS. Cách làm này có ba lợi ích:
 \begin{itemize}
-    \item \textbf{Tổng quan:} số người dùng, số tài khoản đang hoạt động, số thiết bị trực tuyến, số cảnh báo trong ngày.
-    \item \textbf{Quản lý người dùng:} xem danh sách, tìm kiếm, khóa/mở khóa tài khoản, đổi quyền \texttt{user}/\texttt{admin}.
-    \item \textbf{Quản lý thiết bị:} xem toàn bộ thiết bị, chủ sở hữu, phiên bản firmware, trạng thái.
-    \item \textbf{Cấu hình ngưỡng:} chỉnh các ngưỡng mặc định cho toàn hệ thống (góc cổ tối đa, khoảng cách tối thiểu, thời gian ngồi tối đa, thời gian chờ trước khi bật còi) mà không cần sửa code.
-    \item \textbf{Nhật ký AI:} theo dõi kết quả nhận diện, độ tin cậy và thời gian xử lý của mô hình để đánh giá và cải thiện.
+    \item \textbf{Độ trễ thấp:} ở chế độ LAN, ảnh chỉ đi trong mạng nội bộ, không phải vòng qua Internet.
+    \item \textbf{Riêng tư:} ảnh camera của người dùng không gửi cho bên thứ ba.
+    \item \textbf{Chi phí và độ ổn định:} không tốn phí gọi API AI, vẫn chạy được khi mất Internet.
 \end{itemize}
 
-\tbd{Ảnh chụp màn hình giao diện website (nếu muốn minh họa trong báo cáo)}
+ESP32-CAM chỉ có khoảng 520\,KB SRAM và 4\,MB PSRAM nên không chạy được mô hình ước lượng tư thế, nhưng vẫn làm được các xử lý nhẹ. Vì vậy nhóm chia việc xử lý thành ba tầng (Hình~\ref{fig:edgeai}, Bảng~\ref{tab:edgetang}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  tier/.style={draw, rounded corners, thick, align=left, text width=4.1cm, font=\footnotesize, minimum height=3.8cm},
+  arr/.style={->, thick, >=stealth},
+  lb/.style={font=\scriptsize, align=center, text width=2.1cm}
+]
+\node[tier, fill=blue!8] (dev) at (0,0) {\textbf{Tầng thiết bị}\\ESP32-CAM\\[0.4em]
+\textbullet\ Chụp ảnh 2 fps\\
+\textbullet\ Đo khoảng cách\\
+\textbullet\ Ít gửi ảnh khi vắng\\
+\textbullet\ LED, còi, servo};
+\node[tier, fill=orange!10] (edge) at (6.7,0) {\textbf{Tầng biên}\\Laptop (demo) / VPS\\[0.4em]
+\textbullet\ Xác thực thiết bị\\
+\textbullet\ Đo độ sáng ảnh\\
+\textbullet\ MediaPipe Pose\\
+\textbullet\ Tính góc cổ, vai\\
+\textbullet\ Quyết định cảnh báo};
+\node[tier, fill=green!10] (app) at (13.4,0) {\textbf{Tầng ứng dụng}\\PostgreSQL, Website\\[0.4em]
+\textbullet\ Lưu lịch sử\\
+\textbullet\ Giám sát trực tiếp\\
+\textbullet\ Thống kê ngày/tuần\\
+\textbullet\ Chỉnh ngưỡng\\
+\textbullet\ Telegram/Email SOS};
+\draw[arr] ([yshift=6mm]dev.east) -- node[lb, above]{ảnh +\\khoảng cách} ([yshift=6mm]edge.west);
+\draw[arr] ([yshift=-6mm]edge.west) -- node[lb, below]{lệnh LED,\\còi, servo} ([yshift=-6mm]dev.east);
+\draw[arr, <->] (edge.east) -- node[lb, above]{trạng thái,\\cảnh báo} (app.west);
+\end{tikzpicture}
+\caption{Ba tầng xử lý của kiến trúc Edge AI}
+\label{fig:edgeai}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Phân chia nhiệm vụ giữa các tầng}
+\label{tab:edgetang}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|p{2.4cm}|p{3.0cm}|p{10.6cm}|}
+\hline
+\textbf{Tầng} & \textbf{Chạy trên} & \textbf{Nhiệm vụ} \\
+\hline
+Thiết bị & ESP32-CAM & Chụp ảnh JPEG 640$\times$480 với 2 khung hình/giây và đo khoảng cách. Khi không có người trước máy (khoảng cách lớn hơn 150\,cm) thì chỉ gửi 1 ảnh mỗi 5 giây để tiết kiệm băng thông. Thực thi lệnh LED, còi, servo. \\
+\hline
+Biên & Laptop (demo) hoặc VPS & Xác thực thiết bị; đánh giá độ sáng ảnh; chạy MediaPipe Pose; tính góc cổ, độ lệch vai, vị trí đầu; phân loại tư thế; chống báo động giả, đếm thời gian ngồi; quyết định lệnh LED/còi. \\
+\hline
+Ứng dụng & PostgreSQL, website, Telegram/Email & Lưu lịch sử tư thế và cảnh báo; hiển thị trực tiếp và thống kê; gửi thông báo khẩn cấp; cho người dùng chỉnh ngưỡng. \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Luồng dữ liệu}
+
+Thiết bị giữ một kết nối WebSocket lâu dài tới máy chủ. Mỗi khung hình được gửi kèm khoảng cách đo tại thời điểm chụp; trạng thái thiết bị (cường độ Wi-Fi, phiên bản firmware) được gửi định kỳ 5 giây một lần. Máy chủ chỉ gửi lệnh xuống thiết bị khi trạng thái LED hoặc còi cần thay đổi, và cũng dùng kết nối này để chuyển các lệnh điều khiển thủ công từ website. Lịch sử tư thế được lưu 5 giây một bản ghi, cảnh báo chỉ được lưu một lần tại thời điểm bắt đầu để tránh trùng lặp.
+
+\subsection{Suy luận tư thế}
+
+Máy chủ chạy MediaPipe Pose Landmarker bản \emph{lite} ở chế độ video (dùng kết quả của khung trước để theo dõi khung sau, nhanh và ổn định hơn xử lý từng ảnh rời). Từ 33 điểm khớp, hệ thống chỉ dùng mũi, hai tai và hai vai:
+\begin{itemize}
+    \item \textbf{Góc nghiêng cổ} $\theta = \arctan\left(\dfrac{|x_{tai} - x_{vai}|}{y_{vai} - y_{tai}}\right)$, tính bằng tọa độ điểm ảnh, lấy bên tai và vai mà camera nhìn rõ hơn.
+    \item \textbf{Độ lệch vai:} góc của đoạn nối hai vai so với phương ngang.
+    \item \textbf{Gục xuống bàn:} mũi thấp hơn trung điểm hai vai (trục $y$ của ảnh hướng xuống).
+    \item \textbf{Độ tin cậy:} trung bình độ hiện rõ của các điểm trên; nếu thấp hơn 0,5 thì không kết luận tư thế.
+\end{itemize}
+
+\subsection{Logic cảnh báo}
+
+Với mỗi điều kiện (ngồi sai, ngồi quá gần, môi trường kém, gục xuống bàn), hệ thống ghi lại thời điểm điều kiện bắt đầu đúng liên tục; chỉ khi kéo dài đủ ngưỡng thì mới kết luận. Bảng~\ref{tab:nguong} là các ngưỡng mặc định; người dùng chỉnh được trong trang Cài đặt.
+
+\begin{table}[H]
+\centering
+\caption{Ngưỡng cảnh báo mặc định (ước lượng ban đầu, sẽ hiệu chỉnh khi thử nghiệm)}
+\label{tab:nguong}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{|p{8.5cm}|c|p{4.5cm}|}
+\hline
+\textbf{Ngưỡng} & \textbf{Giá trị} & \textbf{Ảnh hưởng} \\
+\hline
+Góc nghiêng cổ tối đa & 30$^\circ$ & Ngồi sai (LED đỏ) \\
+\hline
+Thời gian tư thế sai/ngồi quá gần liên tục trước khi cảnh báo & 10 giây & Chống báo động giả \\
+\hline
+Khoảng cách tối thiểu tới màn hình & 50\,cm & Ngồi quá gần (LED đỏ) \\
+\hline
+Thời gian ngồi liên tục tối đa & 45 phút & Ngồi quá lâu (LED đỏ) \\
+\hline
+Rời ghế bao lâu thì tính lại thời gian ngồi & 2 phút & Đếm thời gian ngồi \\
+\hline
+LED đỏ sáng bao lâu thì bật còi bíp & 15 giây & Còi ngắt quãng \\
+\hline
+Gục xuống bàn bao lâu thì gửi thông báo khẩn cấp & 30 giây & Còi liên tục + SOS \\
+\hline
+Độ sáng trung bình tối thiểu của ảnh (thang 0--255) & 40 & Môi trường kém (LED vàng) \\
+\hline
+Độ tin cậy tối thiểu của mô hình & 0,5 & Môi trường kém (LED vàng) \\
+\hline
+Môi trường kém kéo dài trước khi bật LED vàng & 10 giây & Chống báo động giả \\
+\hline
+\end{tabular}
+\end{table}
+
+Thứ tự ưu tiên của đèn: không có người $\Rightarrow$ tắt; có điều kiện đỏ $\Rightarrow$ đỏ; môi trường kém $\Rightarrow$ vàng; còn lại $\Rightarrow$ xanh. Ở chế độ demo, chỉ thời gian ngồi được tua nhanh (45 phút thành 30 giây), các ngưỡng chống báo động giả giữ nguyên.
+
+\subsection{Độ trễ dự kiến}
+
+\begin{table}[H]
+\centering
+\caption{Ước tính độ trễ cho một khung hình ở chế độ LAN (sẽ đo lại khi chạy thực tế)}
+\label{tab:dotre}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{|p{9.5cm}|c|}
+\hline
+\textbf{Bước} & \textbf{Thời gian ước tính} \\
+\hline
+Đo khoảng cách (5 lần) trên ESP32-CAM & 50 -- 150\,ms \\
+\hline
+Chụp và nén JPEG trên ESP32-CAM & 40 -- 80\,ms \\
+\hline
+Truyền ảnh khoảng 30\,KB qua Wi-Fi LAN & 30 -- 100\,ms \\
+\hline
+Chạy MediaPipe Pose lite trên CPU laptop & 20 -- 50\,ms \\
+\hline
+Quyết định cảnh báo và gửi lệnh xuống thiết bị & dưới 30\,ms \\
+\hline
+\textbf{Tổng} & \textbf{khoảng 0,15 -- 0,4\,s} \\
+\hline
+\end{tabular}
+\end{table}
+
+Tổng độ trễ nhỏ hơn chu kỳ 0,5\,s giữa hai khung hình và nhỏ hơn nhiều so với ngưỡng 10 giây trước khi cảnh báo, nên người dùng cảm nhận cảnh báo gần như tức thời. Nếu laptop xử lý không kịp, có thể giảm độ phân giải xuống 320$\times$240 hoặc giảm còn 1 khung hình/giây.

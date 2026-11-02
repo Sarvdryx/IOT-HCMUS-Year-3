@@ -8,31 +8,34 @@
 % Kế hoạch thực hiện đến khi hoàn thành sản phẩm (dự kiến). Chi tiết từng đầu mục
 \section{Các giai đoạn và cột mốc}
 
-Kế hoạch được chia thành 5 giai đoạn, tính theo tuần kể từ khi nộp báo cáo đề xuất (05/11/2026). Hạn nộp sản phẩm cuối kỳ: \tbd{ngày nộp/vấn đáp cuối kỳ}.
+Kế hoạch bám theo lịch học kỳ I năm học 2026--2027 (28/09/2026 -- 19/12/2026, 12 tuần học, thi từ 21/12/2026). Báo cáo đề xuất được nộp ở tuần~6 (05/11/2026); sản phẩm dự kiến hoàn thành trong 6 tuần tiếp theo, từ tuần~7 đến tuần~12, tức là trước khi kết thúc học kỳ và trước đợt thi. Phần tài khoản của website đã có bản chạy thử (đăng ký, đăng nhập, quên mật khẩu), nên các tuần còn lại tập trung vào phần cứng, AI và tích hợp.
 
 \begin{table}[H]
 \centering
 \caption{Các giai đoạn và cột mốc chính}
 \label{tab:giaidoan}
 \renewcommand{\arraystretch}{1.3}
-\begin{tabular}{|c|p{4cm}|c|p{3cm}|p{5cm}|}
+\begin{tabular}{|c|p{3.6cm}|c|p{2.9cm}|p{6cm}|}
 \hline
-\textbf{GĐ} & \textbf{Tên giai đoạn} & \textbf{Thời gian} & \textbf{Ngày} & \textbf{Cột mốc (kết quả)} \\
+\textbf{GĐ} & \textbf{Tên giai đoạn} & \textbf{Tuần} & \textbf{Ngày} & \textbf{Cột mốc (kết quả)} \\
 \hline
-0 & Đề xuất sản phẩm & Trước tuần 1 & đến 05/11/2026 & Nộp báo cáo đề xuất (PDF) và slide (PPTX) \\
+0 & Đề xuất sản phẩm & 6 & 02/11 -- 08/11 & Nộp báo cáo đề xuất (PDF) và slide (PPTX) trước 22:00 ngày 05/11 \\
 \hline
-1 & Chuẩn bị phần cứng & Tuần 1 & \thieu & Đủ linh kiện, từng linh kiện chạy thử độc lập \\
+1 & Chuẩn bị phần cứng & 7 & 09/11 -- 15/11 & Đủ linh kiện; từng linh kiện chạy thử độc lập; ESP32-CAM gửi được ảnh lên laptop \\
 \hline
-2 & Hoàn thành yêu cầu căn bản & Tuần 2 -- 3 & \thieu & 3 luồng Thiết bị $\leftrightarrow$ Web chạy được qua mạng LAN (máy chủ trên laptop) \\
+2 & Hoàn thành yêu cầu căn bản & 8 & 16/11 -- 22/11 & Các luồng căn bản giữa thiết bị và web (gửi ảnh, khoảng cách; điều khiển LED, còi, Pan-Tilt) chạy được qua mạng LAN \\
 \hline
-3 & Phát triển nâng cao & Tuần 3 -- 6 & \thieu & Website + bảo mật, lưu trữ + biểu đồ, AI tư thế, thông báo khẩn cấp \\
+3 & Phát triển nâng cao & 9 -- 10 & 23/11 -- 06/12 & AI nhận diện tư thế chạy thời gian thực; logic cảnh báo, lưu trữ, biểu đồ, thông báo khẩn cấp hoạt động \\
 \hline
-4 & Tích hợp và kiểm thử & Tuần 7 & \thieu & Hệ thống chạy ổn định trên VPS và ở chế độ LAN dùng cho demo; hoàn thiện vỏ hộp \\
+4 & Tích hợp và kiểm thử & 11 & 07/12 -- 13/12 & Lắp toàn bộ vào vỏ hộp; chạy hết danh sách tình huống kiểm thử; hệ thống ổn định ở chế độ LAN và trên VPS \\
 \hline
-5 & Hoàn thiện và báo cáo & Tuần 8 & \thieu & Báo cáo cuối kỳ, slide, video demo, tập dượt vấn đáp \\
+5 & Hoàn thiện và báo cáo & 12 & 14/12 -- 19/12 & Báo cáo cuối kỳ, slide, video demo; tập dượt vấn đáp \\
 \hline
 \end{tabular}
 \end{table}
+
+Mỗi cuối tuần, nhóm họp ngắn để đối chiếu tiến độ với cột mốc. Nếu một giai đoạn trễ, nhóm ưu tiên hoàn thành yêu cầu căn bản và AI nhận diện tư thế trước, các chức năng phụ (thông báo khẩn cấp, triển khai VPS) làm sau. Giai đoạn 5 đồng thời là tuần dự phòng nếu giai đoạn 4 phát sinh lỗi.
+
 
 \section{Kế hoạch chi tiết từng đầu mục}
 
@@ -44,60 +47,63 @@ Số thứ tự đầu mục ứng với Bảng \ref{tab:phancong}.
 \caption{Kế hoạch chi tiết từng đầu mục}
 \label{tab:kehoach}\\
 \hline
-\textbf{STT} & \textbf{Đầu mục} & \textbf{Các bước thực hiện} & \textbf{Tuần} & \textbf{Phụ trách} \\
+\textbf{STT} & \textbf{Đầu mục} & \textbf{Các bước thực hiện} & \textbf{Tuần HK} & \textbf{Phụ trách} \\
 \hline
 \endfirsthead
 \hline
-\textbf{STT} & \textbf{Đầu mục} & \textbf{Các bước thực hiện} & \textbf{Tuần} & \textbf{Phụ trách} \\
+\textbf{STT} & \textbf{Đầu mục} & \textbf{Các bước thực hiện} & \textbf{Tuần HK} & \textbf{Phụ trách} \\
 \hline
 \endhead
 6 & Lắp ráp phần cứng &
-(1) Đặt mua linh kiện còn thiếu; (2) kiểm tra từng linh kiện; (3) đi dây trên breadboard theo Bảng \ref{tab:noichan}; (4) đo điện áp nguồn, kiểm tra GND chung; (5) làm vỏ hộp ở tuần 7 & 1, 7 & SV2 \\
+(1) Đặt mua linh kiện còn thiếu; (2) kiểm tra từng linh kiện; (3) đi dây trên breadboard theo Bảng \ref{tab:noichan}; (4) đo điện áp nguồn, kiểm tra GND chung; (5) lắp vào vỏ hộp ở tuần 11 & 7, 11 & SV2 \\
 \hline
 1 & Thiết bị $\rightarrow$ Web: hình ảnh &
-(1) Cài môi trường lập trình, nạp thử ESP32-CAM qua Arduino UNO; (2) kết nối Wi-Fi; (3) chụp ảnh, chỉnh độ phân giải; (4) gửi ảnh lên máy chủ & 1 -- 2 & SV1 \\
+(1) Cài môi trường lập trình, nạp thử ESP32-CAM qua Arduino UNO; (2) kết nối Wi-Fi; (3) chụp ảnh, chỉnh độ phân giải; (4) gửi ảnh lên máy chủ & 7 -- 8 & SV1 \\
 \hline
 2 & Thiết bị $\rightarrow$ Web: khoảng cách &
-(1) Đọc HC-SR04 qua cầu phân áp; (2) hiệu chỉnh bằng thước đo thực tế; (3) lọc nhiễu bằng trung bình nhiều lần đo; (4) gửi kèm dữ liệu ảnh & 2 & SV1 \\
+(1) Đọc HC-SR04 qua cầu phân áp; (2) hiệu chỉnh bằng thước đo thực tế; (3) lọc nhiễu bằng trung bình nhiều lần đo; (4) gửi kèm dữ liệu ảnh & 8 & SV1 \\
 \hline
 3 & Web $\rightarrow$ Thiết bị: LED &
-(1) Định nghĩa định dạng lệnh; (2) API gửi lệnh; (3) firmware nhận lệnh và đổi màu; (4) nút điều khiển trên web & 2 -- 3 & SV2 \\
+(1) Định nghĩa định dạng lệnh; (2) API gửi lệnh; (3) firmware nhận lệnh và đổi màu; (4) nút điều khiển trên web & 8 & SV2 \\
 \hline
 4 & Web $\rightarrow$ Thiết bị: Pan-Tilt &
-(1) Điều khiển servo bằng PWM, đo góc giới hạn; (2) lệnh xoay từ web; (3) lưu góc mặc định & 3 & SV2 \\
+(1) Điều khiển servo bằng PWM, đo góc giới hạn; (2) lệnh xoay từ web; (3) lưu góc mặc định & 8 & SV2 \\
 \hline
 5 & Web $\rightarrow$ Thiết bị: còi &
-(1) Các kiểu âm báo (bíp ngắt quãng, liên tục); (2) lệnh bật/tắt từ web; (3) tự tắt khi hết cảnh báo & 2 -- 3 & SV3 \\
+(1) Các kiểu âm báo (bíp ngắt quãng, liên tục); (2) lệnh bật/tắt từ web; (3) tự tắt khi hết cảnh báo & 8 & SV3 \\
 \hline
 7 & Backend máy chủ &
-(1) Khung FastAPI + PostgreSQL; (2) API nhận dữ liệu thiết bị; (3) WebSocket đẩy dữ liệu thời gian thực lên web; (4) API gửi lệnh xuống thiết bị & 2 -- 5 & SV1 \\
+(1) Khung FastAPI + PostgreSQL; (2) API nhận dữ liệu thiết bị; (3) WebSocket đẩy dữ liệu thời gian thực lên web; (4) API gửi lệnh xuống thiết bị & 7 -- 9 & SV1 \\
 \hline
 8 & Frontend website &
-(1) Bố cục và giao diện chung; (2) trang giám sát trực tiếp, điều khiển; (3) trang lịch sử, cảnh báo, cài đặt; (4) trang quản trị & 3 -- 6 & SV1 \\
+(1) Bố cục và giao diện chung; (2) trang giám sát trực tiếp, điều khiển; (3) trang lịch sử, cảnh báo; (4) trang cài đặt và tùy chỉnh ngưỡng & 8 -- 10 & SV1 \\
 \hline
 9 & Bảo mật hệ thống &
-(1) Đăng ký/đăng nhập, băm mật khẩu; (2) JWT access/refresh; (3) phân quyền user/admin; (4) quên/đổi mật khẩu qua email; (5) xác thực thiết bị khi gửi dữ liệu \tbd{cách xác thực thiết bị} & 3 -- 4 & SV1 \\
+(1) Đăng ký/đăng nhập, mã hóa mật khẩu; (2) giữ phiên đăng nhập an toàn; (3) mỗi người chỉ truy cập dữ liệu, thiết bị của mình; (4) quên/đổi mật khẩu qua email; (5) ghép nối và xác thực thiết bị (mục~\ref{sec:xacthucthietbi}) & 7 -- 9 & SV1 \\
 \hline
 10 & Lưu trữ dữ liệu &
-(1) Thiết kế bảng thiết bị, dữ liệu tư thế, cảnh báo, ngưỡng; (2) viết migration; (3) lưu dữ liệu từ máy chủ; (4) dọn dữ liệu cũ & 3 -- 4 & SV2 \\
+(1) Thiết kế bảng thiết bị, dữ liệu tư thế, cảnh báo, ngưỡng; (2) viết migration; (3) lưu dữ liệu từ máy chủ; (4) dọn dữ liệu cũ & 9 & SV2 \\
 \hline
 11 & Hiển thị thống kê &
-(1) API thống kê theo ngày/tuần; (2) biểu đồ cột, biểu đồ đường; (3) bảng lịch sử, lọc theo thời gian & 5 -- 6 & SV2 \\
+(1) API thống kê theo ngày/tuần; (2) biểu đồ cột, biểu đồ đường; (3) bảng lịch sử, lọc theo thời gian & 10 & SV2 \\
 \hline
 12 & AI nhận diện tư thế &
-(1) Chọn mô hình pose estimation; (2) thu thập ảnh mẫu của nhóm (ngồi đúng, gù, gục); (3) tính góc, chọn ngưỡng/huấn luyện bộ phân loại; (4) đánh giá độ chính xác; (5) tích hợp vào máy chủ & 3 -- 6 & SV3 \\
+(1) Chọn mô hình pose estimation; (2) thu thập ảnh mẫu của nhóm (ngồi đúng, gù, gục); (3) tính góc, chọn ngưỡng/huấn luyện bộ phân loại; (4) đánh giá độ chính xác; (5) tích hợp vào máy chủ & 7 -- 10 & SV3 \\
 \hline
 13 & Logic cảnh báo &
-(1) Đếm thời gian ngồi; (2) quy tắc kết hợp AI + khoảng cách; (3) đọc ngưỡng từ cơ sở dữ liệu; (4) chế độ demo tua nhanh & 4 -- 5 & SV3 \\
+(1) Đếm thời gian ngồi; (2) quy tắc kết hợp AI + khoảng cách; (3) đọc ngưỡng từ cơ sở dữ liệu; (4) chế độ demo tua nhanh & 9 -- 10 & SV3 \\
 \hline
 14 & Thông báo khẩn cấp &
-(1) Tạo Telegram Bot / cấu hình email; (2) gửi tin khi phát hiện gục; (3) chống gửi lặp & 5 -- 6 & SV3 \\
+(1) Tạo Telegram Bot / cấu hình email; (2) gửi tin khi phát hiện gục; (3) chống gửi lặp & 10 & SV3 \\
 \hline
 15 & Triển khai hệ thống &
-(1) Viết Docker Compose; (2) thuê/cấu hình VPS; (3) tên miền và HTTPS; (4) kiểm tra thiết bị kết nối được từ mạng ngoài; (5) chạy thử chế độ LAN (laptop + điểm phát Wi-Fi của nhóm) cho buổi demo & 6 -- 7 & SV3 \\
+(1) Viết Docker Compose; (2) thuê/cấu hình VPS; (3) tên miền và HTTPS; (4) kiểm tra thiết bị kết nối được từ mạng ngoài; (5) chạy thử chế độ LAN (laptop + điểm phát Wi-Fi của nhóm) cho buổi demo & 10 -- 11 & SV3 \\
 \hline
 16 & Báo cáo, slide, video &
-(1) Báo cáo đề xuất; (2) ghi nhận tiến độ hằng tuần; (3) báo cáo cuối kỳ, slide; (4) quay video demo & 0, 8 & SV2 \\
+(1) Báo cáo đề xuất; (2) ghi nhận tiến độ hằng tuần; (3) báo cáo cuối kỳ, slide; (4) quay video demo & 6, 12 & SV2 \\
+\hline
+17 & Tích hợp và kiểm thử &
+(1) Lập danh sách tình huống kiểm thử; (2) ghép phần cứng hoàn chỉnh với máy chủ và website; (3) chạy thử từng tình huống, đo độ trễ và độ chính xác; (4) ghi nhận lỗi, giao người phụ trách sửa; (5) chạy thử lại toàn bộ trước buổi demo & 11 & SV2 \\
 \hline
 \end{longtable}
 }
