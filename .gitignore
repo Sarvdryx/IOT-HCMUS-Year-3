@@ -5,3 +5,13 @@ __pycache__/
 node_modules/
 dist/
 .DS_Store
+
+# edge: data, model artifacts, caches
+edge/datasets/*
+!edge/datasets/manifest.csv
+edge/runs/
+edge/weights/
+edge/.cache/
+*.pt
+*.engine
+*.onnx

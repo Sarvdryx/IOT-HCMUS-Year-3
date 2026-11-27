@@ -1,0 +1,63 @@
+# Kịch bản quay dữ liệu tư thế (~5 phút / video).
+# Sửa thứ tự, thời lượng, câu nhắc tại đây — không cần sửa code.
+#
+#   label    : nhãn ghi vào CSV (giữ đúng tên lớp của posture engine)
+#   duration : số giây của đoạn
+#   text     : chữ hiện trên preview
+#   say      : câu đọc bằng giọng nói (mặc định = text)
+#
+# "trái / phải" tính theo người ngồi, không theo camera.
+
+skip_s: 2                     # bỏ N giây đầu mỗi đoạn khi gán nhãn (lúc đang chuyển tư thế)
+voice: vi-VN-HoaiMyNeural     # giọng edge-tts (hoặc vi-VN-NamMinhNeural)
+
+segments:
+  - label: GOOD
+    duration: 30
+    text: Ngồi thẳng lưng, nhìn màn hình
+    say: Bắt đầu. Hãy ngồi thẳng lưng, nhìn vào màn hình.
+
+  - label: GOOD
+    duration: 60
+    text: "Ngồi tự nhiên: gõ phím, cầm điện thoại"
+    say: Ngồi tự nhiên, gõ phím hoặc cầm điện thoại, vẫn giữ lưng thẳng.
+
+  - label: NECK_FORWARD
+    duration: 40
+    text: Cúi cổ, đưa đầu ra trước
+    say: Cúi cổ xuống, đưa đầu ra phía trước.
+
+  - label: SLOUCH
+    duration: 40
+    text: Gù lưng, thả lỏng vai
+    say: Gù lưng xuống, thả lỏng vai.
+
+  - label: LEAN_LEFT
+    duration: 20
+    text: Nghiêng người sang trái
+    say: Nghiêng người sang bên trái của bạn.
+
+  - label: LEAN_RIGHT
+    duration: 20
+    text: Nghiêng người sang phải
+    say: Nghiêng người sang bên phải của bạn.
+
+  - label: TOO_CLOSE
+    duration: 30
+    text: Chồm sát màn hình
+    say: Chồm người lại sát màn hình.
+
+  - label: HARD
+    duration: 20
+    text: Chống cằm, lấy tay che mặt, uống nước
+    say: Chống cằm, lấy tay che mặt, hoặc uống nước.
+
+  - label: NO_PERSON
+    duration: 20
+    text: Đứng dậy, ra khỏi khung hình
+    say: Đứng dậy và đi ra khỏi khung hình.
+
+  - label: GOOD
+    duration: 20
+    text: Quay lại, ngồi thẳng lưng
+    say: Quay lại ghế, ngồi thẳng lưng.
