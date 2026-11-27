@@ -20,11 +20,30 @@ import { fmtClock } from '@/utils/format'
 
 const toast = useToastStore()
 const device = mockDevice()
-const { reading: r, history, paused, resetSession } = useLiveStream({ historySize: 60 })
+const { reading: r, history, paused, source, resetSession } = useLiveStream({ historySize: 60 })
+const isAi = computed(() => source.value === 'ai' && r.value?.source === 'ai')
 
 const auth = useAuthStore()
 const { cameras, error: discoveryError, listening, port: discoveryPort, checked } = useCameraDiscovery()
-const connectionMode = ref<'auto' | 'manual'>(auth.isAdmin ? 'auto' : 'manual')
+// Last camera IP typed on this browser (e.g. 127.0.0.1 for the local camera bridge)
+const IP_KEY = 'aiot.cameraIp'
+function loadIp(): string {
+  try {
+    return window.localStorage.getItem(IP_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+function saveIp(ip: string): void {
+  try {
+    if (ip) window.localStorage.setItem(IP_KEY, ip)
+    else window.localStorage.removeItem(IP_KEY)
+  } catch {
+    /* storage unavailable: nothing to remember */
+  }
+}
+const savedIp = loadIp()
+const connectionMode = ref<'auto' | 'manual'>(savedIp || !auth.isAdmin ? 'manual' : 'auto')
 const autoConnect = ref(true)
 const selectedCameraId = ref('')
 const autoCamera = computed(() => {
@@ -32,8 +51,8 @@ const autoCamera = computed(() => {
   if (selectedCameraId.value) return cameras.value.find((camera) => camera.id === selectedCameraId.value) ?? null
   return cameras.value.length === 1 ? cameras.value[0] ?? null : null
 })
-const cameraIp = ref('')
-const manualCameraIp = ref('')
+const cameraIp = ref(savedIp)
+const manualCameraIp = ref(savedIp)
 const activeCameraIp = computed(() => connectionMode.value === 'manual' ? manualCameraIp.value : autoConnect.value ? autoCamera.value?.ip ?? '' : '')
 const cameraError = ref('')
 const cameraAttempt = ref(0)
@@ -59,13 +78,17 @@ function connectCamera(): void {
   }
   manualCameraIp.value = ip
   cameraIp.value = ip
+  saveIp(ip)
   cameraAttempt.value += 1
   paused.value = false
 }
 
 function disconnectCamera(): void {
   if (connectionMode.value === 'auto') autoConnect.value = false
-  else manualCameraIp.value = ''
+  else {
+    manualCameraIp.value = ''
+    saveIp('')
+  }
   cameraError.value = ''
 }
 
@@ -87,6 +110,13 @@ const neckSeries = computed(() =>
 const verdict = computed(() => {
   const v = r.value
   if (!v) return { title: 'Đang kết nối thiết bị…', text: '' }
+  if (v.ai) {
+    const s = v.ai.status
+    if (s === 'no_person') return { title: 'Không thấy người dùng', text: 'Hãy ngồi vào giữa khung hình camera.' }
+    if (s === 'unknown') return { title: 'Chưa nhìn rõ', text: 'Camera chưa thấy rõ mũi và hai vai. Chỉnh lại góc camera hoặc ánh sáng.' }
+    if (s === 'slumped') return { title: 'Nghi gục xuống bàn', text: 'Đầu thấp hơn vai bất thường. Nếu kéo dài 30 giây, hệ thống báo khẩn cấp.' }
+    if (s === 'bad') return { title: 'Bạn đang cúi đầu hoặc gù lưng', text: 'Ngồi thẳng lưng, đưa đầu về sau, nâng màn hình ngang tầm mắt.' }
+  }
   if (v.status === 'away') return { title: 'Không thấy người dùng', text: 'Hãy ngồi vào giữa khung hình camera.' }
   if (v.status === 'bad') {
     if (v.neck_angle_deg > T.neck_angle_max_deg) return { title: 'Bạn đang cúi đầu', text: 'Nâng màn hình ngang tầm mắt, kéo cằm về sau.' }
@@ -112,7 +142,7 @@ function applyServo(): void {
   <div class="space-y-10">
     <PageHeader eyebrow="Thời gian thực" title="Giám sát trực tiếp" :description="streamUrl ? `Nguồn camera · ${activeCameraIp}` : 'Chưa mở luồng camera · Đang hiển thị dữ liệu mô phỏng'">
       <template #actions>
-        <span class="text-xs text-muted">Số đo tư thế: mô phỏng</span>
+        <span class="text-xs text-muted">Số đo tư thế: {{ isAi ? 'AI (MediaPipe)' : 'mô phỏng' }}</span>
         <button class="btn-secondary" @click="togglePause">
           <AppIcon :name="paused ? 'play' : 'pause'" :size="16" /> {{ paused ? 'Tiếp tục' : 'Tạm dừng' }}
         </button>
@@ -123,7 +153,8 @@ function applyServo(): void {
       <!-- Camera -->
       <BentoCell eyebrow="ESP32-CAM" :title="streamUrl ? 'Camera trực tiếp' : 'Khung xương tư thế · Mô phỏng'">
         <template #actions>
-          <span v-if="!streamUrl" class="num text-xs text-muted">Độ tin cậy mô phỏng {{ r ? Math.round(r.confidence * 100) : '—' }}%</span>
+          <span v-if="isAi && r?.ai" class="num text-xs text-muted">AI · {{ Math.round(r.ai.fps) }} fps · {{ Math.round(r.ai.inference_ms) }} ms · tin cậy {{ Math.round(r.confidence * 100) }}%</span>
+          <span v-else-if="!streamUrl" class="num text-xs text-muted">Độ tin cậy mô phỏng {{ r ? Math.round(r.confidence * 100) : '—' }}%</span>
         </template>
         <div class="mb-6 space-y-4">
           <div v-if="auth.isAdmin" class="flex flex-wrap gap-4 text-sm" role="group" aria-label="Cách kết nối camera">
@@ -162,14 +193,19 @@ function applyServo(): void {
         <CameraFeed
           :key="cameraAttempt"
           :stream-url="streamUrl"
-          :keypoints="streamUrl ? null : r?.keypoints ?? null"
+          :keypoints="streamUrl && !isAi ? null : r?.keypoints ?? null"
           :status="r?.status ?? 'away'"
-          :neck-angle="streamUrl ? null : r?.neck_angle_deg ?? null"
+          :neck-angle="streamUrl && !isAi ? null : isAi && !r?.ai?.ear_in_frame ? null : r?.neck_angle_deg ?? null"
           :paused="paused"
           :resolution="device.camera.resolution"
           :fps="device.camera.fps"
         />
-        <p class="mt-4 text-xs leading-relaxed text-muted">
+        <p v-if="isAi && r?.ai" class="mt-4 text-xs leading-relaxed text-muted">
+          Khung xương, kết luận và số đo do AI (MediaPipe Pose) tính trên luồng camera{{ streamUrl ? ' này' : '' }}.
+          <template v-if="r.ai.truth_label"> Nhãn thật của đoạn video đang phát: <span class="font-medium text-ink">{{ r.ai.truth_label }}</span>.</template>
+          <template v-if="!streamUrl"> Kết nối camera ở trên để xem hình.</template>
+        </p>
+        <p v-else class="mt-4 text-xs leading-relaxed text-muted">
           {{ streamUrl ? 'Ảnh được lấy trực tiếp từ ESP32-CAM. Chưa có AI phân tích ảnh thật; các kết luận, số đo, biểu đồ và điều khiển bên dưới vẫn là mô phỏng.' : 'Khung xương, kết luận và số đo hiện là dữ liệu mô phỏng. Camera thật sẽ hiển thị khi tìm thấy thiết bị hoặc khi bạn kết nối thủ công.' }}
         </p>
       </BentoCell>
@@ -188,6 +224,18 @@ function applyServo(): void {
               <p class="mt-1 text-sm text-muted">{{ verdict.text }}</p>
             </div>
           </div>
+          <dl v-if="isAi && r?.ai" class="mt-6 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-6 text-xs">
+            <dt class="text-muted">Mũi so với vai</dt>
+            <dd class="num text-right" :class="r.ai.nose_rel !== null && r.ai.nose_limit !== null && r.ai.nose_rel > r.ai.nose_limit ? 'text-alert' : 'text-ink'">
+              {{ r.ai.nose_rel?.toFixed(2) ?? '—' }} / ngưỡng {{ r.ai.nose_limit?.toFixed(2) ?? '—' }}
+            </dd>
+            <dt class="text-muted">Hiệu chỉnh</dt>
+            <dd class="text-right text-ink">{{ r.ai.calibrated ? 'Đã hiệu chỉnh' : 'Chưa (dùng ngưỡng mặc định)' }}</dd>
+            <dt class="text-muted">Cảnh báo đang bật</dt>
+            <dd class="text-right" :class="r.ai.active_alerts.length ? 'text-alert' : 'text-ink'">{{ r.ai.active_alerts.length ? r.ai.active_alerts.join(', ') : 'Không' }}</dd>
+            <dt class="text-muted">Còi</dt>
+            <dd class="text-right text-ink">{{ r.ai.buzzer === 'off' ? 'Tắt' : r.ai.buzzer === 'beep' ? 'Bíp ngắt quãng' : 'Kêu liên tục' }}</dd>
+          </dl>
         </div>
 
         <div class="bg-surface p-8">
@@ -211,7 +259,16 @@ function applyServo(): void {
 
     <!-- Measurements -->
     <section class="bento grid-cols-1 sm:grid-cols-2 xl:grid-cols-4" aria-label="Số đo hiện tại">
-      <div class="p-8"><MetricBar label="Góc cổ" :value="r?.neck_angle_deg ?? null" unit="°" :max="45" :threshold="T.neck_angle_max_deg" hint="Camera" /></div>
+      <div class="p-8">
+        <MetricBar
+          label="Góc cổ"
+          :value="isAi && !r?.ai?.ear_in_frame ? null : r?.neck_angle_deg ?? null"
+          unit="°"
+          :max="isAi ? 90 : 45"
+          :threshold="r?.ai?.neck_limit_deg ?? T.neck_angle_max_deg"
+          :hint="isAi && !r?.ai?.ear_in_frame ? 'Không thấy tai trong khung hình' : 'Camera'"
+        />
+      </div>
       <div class="p-8"><MetricBar label="Độ lệch vai" :value="r ? Math.abs(r.shoulder_tilt_deg) : null" unit="°" :max="20" :threshold="T.shoulder_tilt_max_deg" hint="Camera" /></div>
       <div class="p-8">
         <MetricBar label="Khoảng cách" :value="r?.distance_cm ?? null" unit="cm" :max="100" :threshold="T.distance_min_cm" bad-when="below" hint="Cảm biến siêu âm" />

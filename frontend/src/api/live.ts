@@ -1,0 +1,43 @@
+import { http } from './http'
+
+/** Shape of GET /live/state (backend/app/schemas/live.py). */
+export interface EdgePoint {
+  x: number
+  y: number
+  v: number
+}
+
+export interface EdgeState {
+  status: 'good' | 'bad' | 'slumped' | 'no_person' | 'unknown'
+  neck_angle_deg: number | null
+  ear_in_frame: boolean
+  shoulder_tilt_deg: number | null
+  nose_rel: number | null
+  shoulder_width: number | null
+  brightness: number
+  confidence: number
+  distance_cm: number | null
+  led: 'green' | 'yellow' | 'red' | 'off'
+  buzzer: 'off' | 'beep' | 'continuous'
+  active_alerts: string[]
+  sitting_s: number
+  calibrated: boolean
+  neck_limit_deg: number | null
+  nose_limit: number | null
+  keypoints: Record<string, EdgePoint>
+  inference_ms: number
+  fps: number
+  source: string
+  truth_label: string
+}
+
+export interface LiveState {
+  state: EdgeState | null
+  received_at: string | null
+  age_s: number | null
+}
+
+export const liveApi = {
+  state: async (signal?: AbortSignal): Promise<LiveState> =>
+    (await http.get<LiveState>('/live/state', { signal, timeout: 3000 })).data,
+}

@@ -28,8 +28,8 @@ export interface PostureReading {
   shoulder_tilt_deg: number
   /** Trunk lean from vertical (°). */
   back_angle_deg: number
-  /** Ultrasonic distance user ↔ sensor (cm). */
-  distance_cm: number
+  /** Ultrasonic distance user ↔ sensor (cm); null when no sensor reading. */
+  distance_cm: number | null
   /** Pose-estimation confidence 0–1. */
   confidence: number
   environment: EnvironmentStatus
@@ -38,8 +38,31 @@ export interface PostureReading {
   /** Continuous seated time in the current session (s). */
   sitting_seconds: number
   led: LedColor
-  /** 2D keypoints (normalised 0–1) for the skeleton overlay. */
-  keypoints: Keypoints
+  /** 2D keypoints (normalised 0–1) for the skeleton overlay; null when nobody is detected. */
+  keypoints: Keypoints | null
+  /** 'ai' = pushed by the edge AI worker, 'mock' = simulated in the browser. */
+  source?: 'ai' | 'mock'
+  /** Extra fields from the edge AI (only when source = 'ai'). */
+  ai?: AiExtras
+}
+
+export type AiStatus = 'good' | 'bad' | 'slumped' | 'no_person' | 'unknown'
+
+export interface AiExtras {
+  status: AiStatus
+  /** Nose height vs. shoulder line in shoulder widths (> 0: nose below shoulders). */
+  nose_rel: number | null
+  nose_limit: number | null
+  neck_limit_deg: number | null
+  ear_in_frame: boolean
+  calibrated: boolean
+  buzzer: 'off' | 'beep' | 'continuous'
+  active_alerts: string[]
+  fps: number
+  inference_ms: number
+  /** Ground-truth label of the replayed video (fake ESP32 only). */
+  truth_label: string
+  age_s: number
 }
 
 export interface Point {

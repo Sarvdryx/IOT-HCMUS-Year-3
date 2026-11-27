@@ -1,11 +1,17 @@
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { liveApi, type EdgePoint, type EdgeState } from '@/api/live'
 import { DEFAULT_THRESHOLDS, nextLiveReading } from '@/mocks/iot'
-import type { PostureReading } from '@/types/iot'
+import type { Keypoints, PostureReading, PostureStatus } from '@/types/iot'
+
+const POLL_MS = 400
+/** A state older than this means the edge worker stopped: fall back to the simulation. */
+const STALE_S = 3
 
 /**
- * Live posture readings. Currently simulated at 1 Hz.
- * Real implementation: open `new WebSocket('/api/v1/ws/devices/{id}')` here and push
- * each message into `reading` / `history` — consumers don't change.
+ * Live posture readings.
+ *  - Polls GET /live/state (pushed by the edge AI worker, edge/scripts/live_posture.py --post).
+ *  - When there is no fresh AI state, keeps the old browser simulation so the page still works.
+ * `source` tells which one is shown; consumers don't change.
  */
 export function useLiveStream(opts: { historySize?: number } = {}) {
   const size = opts.historySize ?? 60
@@ -13,28 +19,134 @@ export function useLiveStream(opts: { historySize?: number } = {}) {
   const history = shallowRef<PostureReading[]>([])
   const paused = ref(false)
   const connected = ref(false)
-  let timer: number | undefined
+  const source = ref<'ai' | 'mock'>('mock')
+  let pollTimer: number | undefined
+  let mockTimer: number | undefined
+  let lastHistoryAt = 0
+  let sittingOffset = 0
+  let controller: AbortController | null = null
+  let disposed = false
 
-  function tick(): void {
-    if (paused.value) return
-    const next = nextLiveReading(reading.value, DEFAULT_THRESHOLDS)
+  function push(next: PostureReading): void {
     reading.value = next
-    history.value = [...history.value.slice(-(size - 1)), next]
+    const now = Date.now()
+    if (now - lastHistoryAt >= 1000) {          // chart: one point per second
+      lastHistoryAt = now
+      history.value = [...history.value.slice(-(size - 1)), next]
+    }
+  }
+
+  function mockTick(): void {
+    if (paused.value || source.value === 'ai') return
+    const prev = reading.value?.source === 'mock' ? reading.value : null
+    push({ ...nextLiveReading(prev, DEFAULT_THRESHOLDS), source: 'mock' })
+  }
+
+  async function poll(): Promise<void> {
+    if (disposed) return
+    if (!paused.value) {
+      controller = new AbortController()
+      try {
+        const res = await liveApi.state(controller.signal)
+        const fresh = res.state && res.age_s !== null && res.age_s < STALE_S
+        if (fresh && res.state) {
+          if (source.value !== 'ai') history.value = []
+          source.value = 'ai'
+          push(fromEdge(res.state, res.age_s ?? 0, sittingOffset))
+        } else {
+          source.value = 'mock'
+        }
+      } catch {
+        source.value = 'mock'
+      }
+      connected.value = true
+    }
+    if (!disposed) pollTimer = window.setTimeout(poll, POLL_MS)
   }
 
   onMounted(() => {
-    connected.value = true
-    tick()
-    timer = window.setInterval(tick, 1000)
+    mockTick()
+    mockTimer = window.setInterval(mockTick, 1000)
+    void poll()
   })
   onBeforeUnmount(() => {
-    window.clearInterval(timer)
+    disposed = true
+    window.clearTimeout(pollTimer)
+    window.clearInterval(mockTimer)
+    controller?.abort()
     connected.value = false
   })
 
   function resetSession(): void {
-    if (reading.value) reading.value = { ...reading.value, sitting_seconds: 0 }
+    if (!reading.value) return
+    // AI: the worker owns the timer, so subtract an offset on our side (display only)
+    if (source.value === 'ai') sittingOffset += reading.value.sitting_seconds
+    reading.value = { ...reading.value, sitting_seconds: 0 }
   }
 
-  return { reading, history, paused, connected, resetSession }
+  return { reading, history, paused, connected, source, resetSession }
+}
+
+// ------------------------------------------------------------------ mapping
+function mid(a: EdgePoint, b: EdgePoint): { x: number; y: number } {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+}
+
+function toKeypoints(kp: Record<string, EdgePoint>): Keypoints | null {
+  const nose = kp.nose
+  const ls = kp.l_shoulder
+  const rs = kp.r_shoulder
+  if (!nose || !ls || !rs) return null
+  const neck = mid(ls, rs)
+  // hips are often below a desk camera's frame: fall back to a point under the shoulders
+  const width = Math.abs(ls.x - rs.x)
+  const lh = kp.l_hip ?? { x: ls.x, y: ls.y + width * 1.4, v: 0 }
+  const rh = kp.r_hip ?? { x: rs.x, y: rs.y + width * 1.4, v: 0 }
+  return {
+    head: { x: nose.x, y: nose.y },
+    neck,
+    l_shoulder: { x: ls.x, y: ls.y },
+    r_shoulder: { x: rs.x, y: rs.y },
+    mid_hip: mid(lh, rh),
+    l_hip: { x: lh.x, y: lh.y },
+    r_hip: { x: rh.x, y: rh.y },
+  }
+}
+
+function toStatus(s: EdgeState['status']): PostureStatus {
+  if (s === 'bad' || s === 'slumped') return 'bad'
+  if (s === 'good') return 'good'
+  return 'away'
+}
+
+function fromEdge(s: EdgeState, ageS: number, sittingOffset: number): PostureReading {
+  return {
+    ts: new Date().toISOString(),
+    status: toStatus(s.status),
+    neck_angle_deg: s.neck_angle_deg ?? 0,
+    shoulder_tilt_deg: s.shoulder_tilt_deg ?? 0,
+    back_angle_deg: 0,
+    distance_cm: s.distance_cm,
+    confidence: s.confidence,
+    environment: s.led === 'yellow' ? 'poor' : 'ok',
+    brightness: Math.round(s.brightness),
+    sitting_seconds: Math.max(0, Math.round(s.sitting_s - sittingOffset)),
+    led: s.led,
+    keypoints: s.status === 'no_person' ? null : toKeypoints(s.keypoints),
+    source: 'ai',
+    ai: {
+      status: s.status,
+      nose_rel: s.nose_rel,
+      nose_limit: s.nose_limit,
+      neck_limit_deg: s.neck_limit_deg,
+      ear_in_frame: s.ear_in_frame,
+      calibrated: s.calibrated,
+      buzzer: s.buzzer,
+      active_alerts: s.active_alerts,
+      fps: s.fps,
+      inference_ms: s.inference_ms,
+      truth_label: s.truth_label,
+      age_s: ageS,
+    },
+  }
 }
