@@ -12,6 +12,8 @@ edge/datasets/*
 edge/runs/
 edge/weights/
 edge/.cache/
+edge/models/
 *.pt
 *.engine
 *.onnx
+.devlogs/

@@ -1,0 +1,5 @@
+﻿file,person,session,camera_angle,light,glasses,clothes,duration_s,frames,fps_avg,segments_ok,segments_bad,status,recorded_at,notes
+p01_s01_45_bright.mp4,p01,s01,45,bright,yes,dark,424.2,5298,12.5,10,1,complete,2026-10-24T00:05:07,webcam
+p01_s02_45_lamp.mp4,p01,s02,45,lamp,yes,light,300.3,4747,15.8,10,0,complete,2026-10-24T00:12:28,webcam
+p01_s03_90_bright.mp4,p01,s03,90,bright,yes,light,300.4,4883,16.3,10,0,complete,2026-10-24T00:19:38,webcam
+p02_s01_45_bright.mp4,p02,s01,45,bright,yes,dark,35.7,530,14.8,0,2,aborted,2026-10-24T09:15:05,webcam

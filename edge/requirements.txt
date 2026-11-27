@@ -3,3 +3,7 @@ numpy>=1.26
 pyyaml>=6.0
 pillow>=10.0
 edge-tts>=6.1      # giọng nhắc tiếng Việt (cần Internet lần đầu, sau đó dùng cache)
+mediapipe>=0.10.14  # Pose Landmarker (Python 3.9-3.12)
+pandas>=2.0
+matplotlib>=3.8
+pytest>=8.0

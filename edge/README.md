@@ -64,3 +64,21 @@ xong chỉ cần chạy lại. Script in số frame bị loại theo từng lý 
 cân bằng dữ liệu.
 
 Chỉnh ngưỡng: quá ít ảnh → giảm `--min-diff` / `--min-sharpness`; nhiều ảnh gần giống nhau → tăng `--min-diff`.
+
+## Nhận diện tư thế bằng MediaPipe — `posture/`, `scripts/extract_features.py`, `scripts/analyze.py`
+
+Nhấp đúp `run_analysis.bat` (tự tìm Python 3.10–3.12, tạo `.venv`, cài thư viện, chạy test, rồi chạy 2 bước dưới).
+Log ở `runs/run_log.txt`.
+
+| Bước | Lệnh | Kết quả |
+|---|---|---|
+| Trích đặc trưng | `python scripts/extract_features.py [--model full] [--overwrite]` | `datasets/features/<video>__lite.csv` (mỗi khung hình 1 dòng, nhãn theo `_frames.csv`), ảnh mẫu `runs/samples/` |
+| Phân tích, chọn ngưỡng | `python scripts/analyze.py` | `runs/analysis_lite/report.md`, biểu đồ, `thresholds.json` |
+| Xem trực tiếp | `live_webcam.bat` (webcam) / `live_video.bat` (video đã quay, có hiện nhãn thật) / `python scripts/live_posture.py --source <0 \| URL \| file.mp4 \| thư mục>` | Khung xương, trạng thái, LED ảo; phím `C` hiệu chỉnh 5 s, `D` demo ×90, `R` ghi CSV |
+| ESP32-CAM giả | `fake_esp32.bat` hoặc `python scripts/fake_esp32.py [--video file.mp4]` | Phát video ra `http://<ip>:81/stream`, `/capture` và UDP `[wifi-status]` cổng 4210 — trang Giám sát trực tiếp dùng được khi chưa có thiết bị |
+| Test logic cảnh báo | `python -m pytest tests -q` | |
+
+Đặc trưng dùng để phân loại (`posture/features.py`):
+- **Mũi so với vai** (`nose_rel`, theo bề rộng vai): đặc trưng chính, vẫn dùng được khi đỉnh đầu ra ngoài khung hình.
+- **Góc cổ** tai–vai: chỉ dùng khi tai nằm trong ảnh (MediaPipe vẫn "đoán" điểm ngoài ảnh với độ tin cậy cao).
+- Sau khi hiệu chỉnh (ngồi thẳng 5 giây) cả hai được so với giá trị chuẩn của người dùng.
