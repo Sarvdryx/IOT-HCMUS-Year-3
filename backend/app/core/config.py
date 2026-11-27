@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
     # Public URL of the web app, used to build links in e-mails (password reset...).
     PUBLIC_APP_URL: str = "http://localhost"
+    WIFI_LOG_PORT: int = Field(default=4210, ge=1, le=65535)
     # Comma-separated list in env, e.g. "http://localhost:5173,https://posture.example.com"
     BACKEND_CORS_ORIGINS: Annotated[list[str], NoDecode] = Field(default_factory=list)
 

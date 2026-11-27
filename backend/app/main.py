@@ -11,6 +11,7 @@ from sqlalchemy import text
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.db.session import AsyncSessionLocal, engine
+from app.services.wifi import monitor
 
 
 logger = logging.getLogger("app")
@@ -20,8 +21,12 @@ logger = logging.getLogger("app")
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     if not settings.smtp_enabled:
         logger.warning("SMTP is not configured: password-reset e-mails will only be written to this log.")
-    yield
-    await engine.dispose()
+    await monitor.start(settings.WIFI_LOG_PORT)
+    try:
+        yield
+    finally:
+        monitor.close()
+        await engine.dispose()
 
 
 is_prod = settings.ENVIRONMENT == "production"

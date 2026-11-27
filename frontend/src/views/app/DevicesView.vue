@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { iotApi } from '@/api/iot'
+import WifiSetup from '@/components/iot/WifiSetup.vue'
+import { useAuthStore } from '@/stores/auth'
 import LedIndicator from '@/components/iot/LedIndicator.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import BentoCell from '@/components/ui/BentoCell.vue'
@@ -12,6 +14,7 @@ import { timeAgo } from '@/utils/format'
 
 const { data } = useAsync(iotApi.myDevices)
 const toast = useToastStore()
+const auth = useAuthStore()
 
 const HARDWARE = [
   { icon: 'camera', name: 'ESP32-CAM', role: 'Vi điều khiển + camera + Wi-Fi' },
@@ -42,6 +45,8 @@ const STEPS = [
       </template>
     </PageHeader>
 
+    <WifiSetup v-if="auth.isAdmin" />
+    <p class="text-sm text-muted">Thông tin thiết bị bên dưới đang là dữ liệu mô phỏng.</p>
     <SkeletonBlock v-if="!data" height="12rem" />
     <section v-for="d in data ?? []" :key="d.id" class="bento grid-cols-1 xl:grid-cols-3">
       <BentoCell :eyebrow="d.id" :title="d.name">

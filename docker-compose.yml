@@ -13,11 +13,15 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
+      # UDP logs and HTTP polling must share one process.
+      UVICORN_WORKERS: "1"
       # Default lets the API reach a database running on the SAME machine
       # (e.g. `docker compose -f database/docker-compose.yml up -d` for local development).
       POSTGRES_HOST: ${POSTGRES_HOST:-host.docker.internal}
     extra_hosts:
       - "host.docker.internal:host-gateway" # needed on Linux; Docker Desktop provides it already
+    ports:
+      - "${WIFI_LOG_PORT:-4210}:${WIFI_LOG_PORT:-4210}/udp"
     networks: [internal]
 
   frontend:

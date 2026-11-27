@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
  * ESP32-CAM viewport with the pose skeleton overlaid in Cyber Blue (CLAUDE.md: data lines only).
- * Today it renders a simulated silhouette; later set `streamUrl` to the MJPEG stream
- * (e.g. http://<esp32-ip>:81/stream, proxied by the backend) and the <img> takes over.
+ * Without a stream URL it renders a simulated silhouette. A stream URL displays
+ * MJPEG directly; pausing removes the image to close the streaming connection.
  */
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Keypoints, PostureStatus } from '@/types/iot'
 
 const props = withDefaults(
@@ -19,6 +19,14 @@ const props = withDefaults(
   }>(),
   { streamUrl: null, paused: false, resolution: '640×480', fps: 10 },
 )
+
+const streamFailed = ref(false)
+watch(() => [props.streamUrl, props.paused], () => { streamFailed.value = false })
+const streamLabel = computed(() => {
+  if (props.paused) return 'Tạm dừng'
+  if (!props.streamUrl) return 'Mô phỏng'
+  return streamFailed.value ? 'Lỗi camera' : 'Luồng camera'
+})
 
 const W = 640
 const H = 480
@@ -56,7 +64,15 @@ const timeNow = () => new Date().toLocaleTimeString('vi-VN')
 
 <template>
   <div class="data-grid relative aspect-[4/3] w-full overflow-hidden rounded-md">
-    <img v-if="streamUrl" :src="streamUrl" alt="Luồng camera ESP32-CAM" class="absolute inset-0 size-full object-cover" />
+    <img
+      v-if="streamUrl && !paused"
+      :key="streamUrl"
+      :src="streamUrl"
+      alt="Luồng camera ESP32-CAM"
+      class="absolute inset-0 size-full object-contain"
+      :class="{ 'opacity-0': streamFailed }"
+      @error="streamFailed = true"
+    />
 
     <svg :viewBox="`0 0 ${W} ${H}`" class="absolute inset-0 size-full" aria-hidden="true">
       <!-- simulated silhouette (only without a real stream) -->
@@ -81,15 +97,18 @@ const timeNow = () => new Date().toLocaleTimeString('vi-VN')
     <!-- HUD -->
     <div class="absolute inset-x-0 top-0 flex items-center justify-between px-4 py-3 text-[11px] font-medium tracking-[0.08em] text-white/80 uppercase">
       <span class="flex items-center gap-2">
-        <span class="size-2 rounded-md" :class="paused ? 'bg-white/50' : 'animate-pulse-dot bg-alert'" />
-        {{ paused ? 'Tạm dừng' : streamUrl ? 'Trực tiếp' : 'Mô phỏng' }}
+        <span class="size-2 rounded-md" :class="paused || streamFailed ? 'bg-white/50' : 'animate-pulse-dot bg-alert'" />
+        {{ streamLabel }}
       </span>
-      <span class="num">{{ resolution }} · {{ fps }} fps</span>
+      <span v-if="!streamUrl" class="num">{{ resolution }} · {{ fps }} fps</span>
     </div>
     <div class="absolute inset-x-0 bottom-0 flex items-center justify-between px-4 py-3 text-[11px] text-white/80">
       <span class="num">{{ timeNow() }}</span>
       <span v-if="neckAngle !== null" class="num font-semibold text-white">Góc cổ {{ neckAngle }}°</span>
     </div>
-    <div v-if="!k" class="absolute inset-0 grid place-items-center text-sm text-white/70">Không phát hiện người trong khung hình</div>
+    <div v-if="streamUrl && (paused || streamFailed)" class="absolute inset-0 grid place-items-center px-8 text-center text-sm text-white/80" role="status">
+      {{ paused ? 'Camera đã tạm dừng. Bấm Tiếp tục để mở lại luồng.' : 'Không tải được camera. Kiểm tra IP, Wi-Fi và cổng 81 rồi bấm Kết nối lại.' }}
+    </div>
+    <div v-else-if="!streamUrl && !k" class="absolute inset-0 grid place-items-center text-sm text-white/70">Không phát hiện người trong khung hình</div>
   </div>
 </template>

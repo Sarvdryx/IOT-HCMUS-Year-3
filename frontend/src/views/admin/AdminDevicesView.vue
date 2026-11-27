@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { iotApi } from '@/api/iot'
+import WifiSetup from '@/components/iot/WifiSetup.vue'
 import LedIndicator from '@/components/iot/LedIndicator.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -27,6 +28,7 @@ const LATEST_FW = 'posture-fw 0.3.1'
       </template>
     </PageHeader>
 
+    <WifiSetup />
     <div class="overflow-hidden rounded-md border border-line bg-surface">
       <div class="flex flex-wrap items-center gap-4 border-b border-line p-6">
         <div class="relative w-full max-w-sm">

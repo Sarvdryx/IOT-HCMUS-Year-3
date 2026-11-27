@@ -66,6 +66,10 @@ frontend/src/
 
 ## API
 
+Tính năng đổi Wi-Fi ESP32-CAM và theo dõi UDP trên web: xem [hướng dẫn chạy và test](docs/esp32-wifi.md).
+
+Tự tìm ESP32-CAM và xem ảnh trên trang Giám sát trực tiếp, không cần nhập IP: xem [hướng dẫn camera](docs/esp32-camera.md).
+
 | Method | Path | Quyền | Mô tả |
 |---|---|---|---|
 | POST | `/api/v1/auth/register` | public | Tạo tài khoản (role luôn `user`) |
