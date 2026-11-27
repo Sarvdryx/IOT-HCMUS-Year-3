@@ -25,6 +25,8 @@ class Thresholds:                      # defaults; each user can override them
     poor_env_hold_s: float = 10.0
     no_person_cm: float = 150.0
     gap_tolerance_s: float = 1.5       # short dropouts inside a condition don't restart its timer
+    dark_presence_s: float = 120.0     # no HC-SR04: a dark frame within this time of the last
+                                       # sighting still counts as "someone is there" (-> yellow)
 
 
 @dataclass
@@ -72,6 +74,7 @@ class AlertEngine:
         self.slump, self.red = _Timer(g), _Timer(g)
         self.sit_start: float | None = None
         self.last_present: float | None = None
+        self.last_seen: float | None = None      # last time the camera or the distance sensor saw someone
         self.active: set[str] = set()
         self._sos_sent = False
 
@@ -82,8 +85,17 @@ class AlertEngine:
                distance_cm: float | None = None) -> Decision:
         th = self.th
         has_dist = distance_cm is not None and distance_cm > 0
-        present = (frame.status != PostureStatus.NO_PERSON
-                   or (has_dist and distance_cm < th.no_person_cm))
+        seen = (frame.status != PostureStatus.NO_PERSON
+                or (has_dist and distance_cm < th.no_person_cm))
+        if seen:
+            self.last_seen = now
+        # Report: HC-SR04 tells that someone is still there when the image is too dark for the AI.
+        # Without the sensor (webcam tests) the person "disappears" in the dark; keep them present
+        # for a while so the dark room gives the yellow LED instead of switching the LED off.
+        dark_now = frame.brightness < th.dark_brightness
+        still_there = (not has_dist and dark_now and self.last_seen is not None
+                       and now - self.last_seen <= th.dark_presence_s)
+        present = seen or still_there
 
         # Sitting time: short breaks keep the session, long ones reset it
         if present:

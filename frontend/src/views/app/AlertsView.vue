@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { getErrorMessage } from '@/api/http'
 import { iotApi } from '@/api/iot'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -8,10 +9,12 @@ import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
 import { useAsync } from '@/composables/useAsync'
 import { ALERT_LABEL } from '@/mocks/iot'
+import { useToastStore } from '@/stores/toast'
 import type { AlertType, PostureAlert } from '@/types/iot'
 import { fmtDateTime, fmtDuration, timeAgo } from '@/utils/format'
 
 const { data, loading } = useAsync(iotApi.alerts)
+const toast = useToastStore()
 type Filter = 'all' | 'unread' | AlertType
 const filter = ref<Filter>('all')
 const acked = ref(new Set<string>())
@@ -26,19 +29,30 @@ const ICON: Record<AlertType, string> = {
   long_sitting: 'clock',
   too_close: 'ruler',
   poor_environment: 'sun',
+  slumped: 'alert',
   device_offline: 'wifiOff',
 }
-function ack(a: PostureAlert): void {
+async function ack(a: PostureAlert): Promise<void> {
   acked.value = new Set([...acked.value, a.id])
+  try {
+    await iotApi.ackAlert(a.id)
+  } catch (err) {
+    toast.error(getErrorMessage(err))
+  }
 }
-function ackAll(): void {
+async function ackAll(): Promise<void> {
   acked.value = new Set((data.value ?? []).map((a) => a.id))
+  try {
+    await iotApi.ackAllAlerts()
+  } catch (err) {
+    toast.error(getErrorMessage(err))
+  }
 }
 </script>
 
 <template>
   <div class="space-y-10">
-    <PageHeader eyebrow="Thông báo" title="Cảnh báo" :description="`${unread} cảnh báo chưa xem. Cảnh báo được tạo khi vượt ngưỡng do quản trị viên cấu hình.`">
+    <PageHeader eyebrow="Thông báo" title="Cảnh báo" :description="`${unread} cảnh báo chưa xem. Cảnh báo được ghi lại lúc bắt đầu, theo ngưỡng trong Cài đặt giám sát.`">
       <template #actions>
         <button class="btn-secondary" :disabled="unread === 0" @click="ackAll"><AppIcon name="check" :size="16" /> Đánh dấu đã xem tất cả</button>
       </template>
@@ -54,6 +68,7 @@ function ackAll(): void {
         { value: 'long_sitting', label: 'Ngồi lâu' },
         { value: 'too_close', label: 'Quá gần' },
         { value: 'poor_environment', label: 'Môi trường' },
+        { value: 'slumped', label: 'Gục bàn' },
       ]"
     />
 
@@ -73,7 +88,9 @@ function ackAll(): void {
               {{ ALERT_LABEL[a.type] }}
               <span v-if="!isAcked(a)" class="size-1.5 rounded-md bg-alert" aria-label="Chưa xem" />
             </p>
-            <p class="mt-0.5 text-[13px] text-muted">{{ a.message }} · kéo dài {{ fmtDuration(a.duration_seconds) }}</p>
+            <p class="mt-0.5 text-[13px] text-muted">
+              {{ a.message }} · kéo dài {{ fmtDuration(a.duration_seconds) }}<span v-if="a.sos_sent" class="font-medium text-alert"> · đã gửi thông báo khẩn cấp</span>
+            </p>
           </div>
           <div class="hidden text-right text-xs text-muted sm:block">
             <p>{{ timeAgo(a.ts) }}</p>

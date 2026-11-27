@@ -1,14 +1,51 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { getErrorMessage } from '@/api/http'
+import { iotApi } from '@/api/iot'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AppLogo from '@/components/ui/AppLogo.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useToastStore } from '@/stores/toast'
 
 const auth = useAuthStore()
+const toast = useToastStore()
 const router = useRouter()
 const route = useRoute()
 const drawerOpen = ref(false)
+
+// Unread alerts badge, refreshed every 30 s and on every page change
+const unread = ref(0)
+let unreadTimer: number | undefined
+async function refreshUnread(): Promise<void> {
+  try {
+    unread.value = (await iotApi.alerts()).filter((a) => !a.acknowledged).length
+  } catch {
+    /* keep the last value */
+  }
+}
+
+// Report Bảng 2.1 chức năng 23: hidden demo switch (sitting time x90) -> Ctrl + Shift + D
+async function onKey(e: KeyboardEvent): Promise<void> {
+  if (!(e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'd')) return
+  e.preventDefault()
+  try {
+    const current = await iotApi.settings()
+    const next = await iotApi.setDemo(!current.demo_mode)
+    toast.info(next.demo_mode ? 'Đã BẬT chế độ demo: thời gian ngồi tua nhanh ×90 (45 phút ≈ 30 giây).' : 'Đã TẮT chế độ demo.')
+  } catch (err) {
+    toast.error(getErrorMessage(err))
+  }
+}
+onMounted(() => {
+  void refreshUnread()
+  unreadTimer = window.setInterval(refreshUnread, 30_000)
+  window.addEventListener('keydown', onKey)
+})
+onBeforeUnmount(() => {
+  window.clearInterval(unreadTimer)
+  window.removeEventListener('keydown', onKey)
+})
 
 interface NavItem {
   to: string // route name
@@ -29,24 +66,18 @@ const groups = computed<NavGroup[]>(() => {
         { to: 'dashboard', label: 'Tổng quan', icon: 'home' },
         { to: 'live', label: 'Giám sát trực tiếp', icon: 'activity' },
         { to: 'history', label: 'Lịch sử & báo cáo', icon: 'clock' },
-        { to: 'alerts', label: 'Cảnh báo', icon: 'bell', badge: 4 },
+        { to: 'alerts', label: 'Cảnh báo', icon: 'bell', badge: unread.value || undefined },
         { to: 'devices', label: 'Thiết bị của tôi', icon: 'cpu' },
       ],
     },
-    { title: 'Tài khoản', items: [{ to: 'settings', label: 'Hồ sơ & bảo mật', icon: 'key' }] },
-  ]
-  if (auth.isAdmin) {
-    g.push({
-      title: 'Quản trị',
+    {
+      title: 'Tài khoản',
       items: [
-        { to: 'admin', label: 'Tổng quan hệ thống', icon: 'chart' },
-        { to: 'admin-users', label: 'Người dùng', icon: 'users' },
-        { to: 'admin-devices', label: 'Thiết bị', icon: 'cpu' },
-        { to: 'admin-thresholds', label: 'Ngưỡng cảnh báo', icon: 'sliders' },
-        { to: 'admin-ai-logs', label: 'Nhật ký AI', icon: 'file' },
+        { to: 'monitoring', label: 'Cài đặt giám sát', icon: 'sliders' },
+        { to: 'settings', label: 'Hồ sơ & bảo mật', icon: 'key' },
       ],
-    })
-  }
+    },
+  ]
   return g
 })
 
@@ -61,7 +92,10 @@ const initials = computed(() =>
 
 watch(
   () => route.fullPath,
-  () => (drawerOpen.value = false),
+  () => {
+    drawerOpen.value = false
+    void refreshUnread()
+  },
 )
 
 async function onLogout(): Promise<void> {
@@ -122,7 +156,7 @@ async function onLogout(): Promise<void> {
           <div class="grid size-9 shrink-0 place-items-center rounded-md bg-ink text-xs font-semibold text-white">{{ initials }}</div>
           <div class="min-w-0 flex-1 leading-tight">
             <p class="truncate text-sm font-medium text-ink">{{ auth.displayName }}</p>
-            <p class="truncate text-xs text-muted">{{ auth.isAdmin ? 'Quản trị viên' : auth.user?.email }}</p>
+            <p class="truncate text-xs text-muted">{{ auth.user?.email }}</p>
           </div>
           <button class="btn-ghost h-9 w-9 shrink-0 px-0 hover:text-alert" title="Đăng xuất" aria-label="Đăng xuất" @click="onLogout">
             <AppIcon name="logout" :size="18" />

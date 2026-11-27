@@ -15,7 +15,6 @@ declare module 'vue-router' {
   }
 }
 
-const ADMIN: UserRole[] = ['admin']
 
 const router = createRouter({
   history: createWebHistory(),
@@ -42,13 +41,9 @@ const router = createRouter({
         { path: 'history', name: 'history', component: () => import('@/views/app/HistoryView.vue'), meta: { title: 'Lịch sử & báo cáo' } },
         { path: 'alerts', name: 'alerts', component: () => import('@/views/app/AlertsView.vue'), meta: { title: 'Cảnh báo' } },
         { path: 'devices', name: 'devices', component: () => import('@/views/app/DevicesView.vue'), meta: { title: 'Thiết bị của tôi' } },
+        { path: 'monitoring', name: 'monitoring', component: () => import('@/views/app/MonitorSettingsView.vue'), meta: { title: 'Cài đặt giám sát' } },
         { path: 'settings', name: 'settings', component: () => import('@/views/app/SettingsView.vue'), meta: { title: 'Hồ sơ & bảo mật' } },
 
-        { path: 'admin', name: 'admin', component: () => import('@/views/admin/AdminOverviewView.vue'), meta: { roles: ADMIN, title: 'Tổng quan hệ thống' } },
-        { path: 'admin/users', name: 'admin-users', component: () => import('@/views/admin/AdminUsersView.vue'), meta: { roles: ADMIN, title: 'Người dùng' } },
-        { path: 'admin/devices', name: 'admin-devices', component: () => import('@/views/admin/AdminDevicesView.vue'), meta: { roles: ADMIN, title: 'Thiết bị' } },
-        { path: 'admin/thresholds', name: 'admin-thresholds', component: () => import('@/views/admin/AdminThresholdsView.vue'), meta: { roles: ADMIN, title: 'Ngưỡng cảnh báo' } },
-        { path: 'admin/ai-logs', name: 'admin-ai-logs', component: () => import('@/views/admin/AdminAiLogsView.vue'), meta: { roles: ADMIN, title: 'Nhật ký AI' } },
       ],
     },
     { path: '/403', name: 'forbidden', component: () => import('@/views/ForbiddenView.vue'), meta: { title: 'Không có quyền' } },

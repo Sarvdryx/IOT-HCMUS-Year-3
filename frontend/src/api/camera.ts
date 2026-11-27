@@ -16,5 +16,5 @@ export interface CameraDiscovery {
 
 export const cameraApi = {
   discover: async (signal: AbortSignal): Promise<CameraDiscovery> =>
-    (await http.get<CameraDiscovery>('/admin/esp32/cameras', { signal })).data,
+    (await http.get<CameraDiscovery>('/esp32/cameras', { signal })).data,
 }

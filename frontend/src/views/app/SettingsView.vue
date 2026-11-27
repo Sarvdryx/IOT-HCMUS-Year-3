@@ -7,7 +7,6 @@ import FormAlert from '@/components/ui/FormAlert.vue'
 import FormField from '@/components/ui/FormField.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import PasswordStrength from '@/components/ui/PasswordStrength.vue'
-import StatusBadge from '@/components/ui/StatusBadge.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
@@ -84,7 +83,7 @@ const lastChanged = computed(() => (auth.user?.password_changed_at ? fmtDate(aut
         <dl class="space-y-4 text-sm">
           <div><dt class="eyebrow">Tên đăng nhập</dt><dd class="mt-1 text-ink">@{{ auth.user?.username }}</dd></div>
           <div><dt class="eyebrow">Email</dt><dd class="mt-1 break-all text-ink">{{ auth.user?.email }}</dd></div>
-          <div><dt class="eyebrow">Vai trò</dt><dd class="mt-1.5"><StatusBadge :kind="auth.isAdmin ? 'admin' : 'user'" /></dd></div>
+
           <div><dt class="eyebrow">Ngày tạo</dt><dd class="num mt-1 text-ink">{{ auth.user ? fmtDate(auth.user.created_at) : '—' }}</dd></div>
         </dl>
         <p class="mt-6 text-xs leading-relaxed text-muted">Muốn đổi email hoặc tên đăng nhập, hãy liên hệ quản trị viên.</p>

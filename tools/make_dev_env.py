@@ -34,7 +34,8 @@ def main() -> None:
         "POSTGRES_DB=posture\nDB_SSL_MODE=disable\n"
         f"JWT_SECRET_KEY={secrets.token_hex(32)}\nCOOKIE_SECURE=false\n"
         f"FIRST_ADMIN_EMAIL=admin@example.com\nFIRST_ADMIN_USERNAME=admin\nFIRST_ADMIN_PASSWORD={admin_pw}\n"
-        f"UVICORN_WORKERS=1\nWIFI_LOG_PORT=4210\nEDGE_TOKEN={secrets.token_hex(24)}\n", encoding="utf-8")
+        f"UVICORN_WORKERS=1\nWIFI_LOG_PORT=4210\nEDGE_TOKEN={secrets.token_hex(24)}\n"
+        "APP_TIMEZONE=Asia/Ho_Chi_Minh\nTELEGRAM_BOT_TOKEN=\n", encoding="utf-8")
     print(f"Created {db_env.relative_to(ROOT)} and {be_env.relative_to(ROOT)}")
     print("Admin login: admin / see FIRST_ADMIN_PASSWORD in backend/.env")
 

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { getErrorMessage } from '@/api/http'
+import { iotApi } from '@/api/iot'
 import LineChart from '@/components/charts/LineChart.vue'
 import CameraFeed from '@/components/iot/CameraFeed.vue'
 import LedIndicator from '@/components/iot/LedIndicator.vue'
@@ -15,15 +17,13 @@ import { useCameraDiscovery } from '@/composables/useCameraDiscovery'
 import { useLiveStream } from '@/composables/useLiveStream'
 import { DEFAULT_THRESHOLDS as T, mockDevice } from '@/mocks/iot'
 import { useToastStore } from '@/stores/toast'
-import { useAuthStore } from '@/stores/auth'
 import { fmtClock } from '@/utils/format'
 
 const toast = useToastStore()
 const device = mockDevice()
-const { reading: r, history, paused, source, resetSession } = useLiveStream({ historySize: 60 })
+const { reading: r, history, paused, source, device: liveDevice, resetSession } = useLiveStream({ historySize: 60 })
 const isAi = computed(() => source.value === 'ai' && r.value?.source === 'ai')
 
-const auth = useAuthStore()
 const { cameras, error: discoveryError, listening, port: discoveryPort, checked } = useCameraDiscovery()
 // Last camera IP typed on this browser (e.g. 127.0.0.1 for the local camera bridge)
 const IP_KEY = 'aiot.cameraIp'
@@ -43,11 +43,11 @@ function saveIp(ip: string): void {
   }
 }
 const savedIp = loadIp()
-const connectionMode = ref<'auto' | 'manual'>(savedIp || !auth.isAdmin ? 'manual' : 'auto')
+const connectionMode = ref<'auto' | 'manual'>(savedIp ? 'manual' : 'auto')
 const autoConnect = ref(true)
 const selectedCameraId = ref('')
 const autoCamera = computed(() => {
-  if (!auth.isAdmin || !listening.value || discoveryError.value) return null
+  if (!listening.value || discoveryError.value) return null
   if (selectedCameraId.value) return cameras.value.find((camera) => camera.id === selectedCameraId.value) ?? null
   return cameras.value.length === 1 ? cameras.value[0] ?? null : null
 })
@@ -127,6 +127,23 @@ const verdict = computed(() => {
   return { title: 'Tư thế tốt', text: 'Giữ nguyên nhé.' }
 })
 
+async function claimLive(): Promise<void> {
+  if (!liveDevice.value) return
+  try {
+    await iotApi.claimDevice(liveDevice.value.id)
+    toast.success('Đã gắn thiết bị. Từ giờ dữ liệu và cảnh báo được lưu cho tài khoản của bạn.')
+  } catch (err) {
+    toast.error(getErrorMessage(err))
+  }
+}
+async function calibrateNow(): Promise<void> {
+  try {
+    toast.info(await iotApi.calibrate())
+  } catch (err) {
+    toast.error(getErrorMessage(err))
+  }
+}
+
 function togglePause(): void {
   paused.value = !paused.value
 }
@@ -149,6 +166,13 @@ function applyServo(): void {
       </template>
     </PageHeader>
 
+    <div v-if="liveDevice && !liveDevice.owned" class="flex flex-wrap items-center justify-between gap-4 rounded-md border border-alert/40 bg-surface px-6 py-4">
+      <p class="text-sm text-ink">
+        <span class="font-medium">{{ liveDevice.name }}</span> đang gửi dữ liệu nhưng chưa gắn với tài khoản nào: kết quả chỉ hiện trực tiếp, chưa được lưu.
+      </p>
+      <button class="btn-primary" @click="claimLive">Gắn vào tài khoản của tôi</button>
+    </div>
+
     <section class="bento grid-cols-1 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       <!-- Camera -->
       <BentoCell eyebrow="ESP32-CAM" :title="streamUrl ? 'Camera trực tiếp' : 'Khung xương tư thế · Mô phỏng'">
@@ -157,11 +181,11 @@ function applyServo(): void {
           <span v-else-if="!streamUrl" class="num text-xs text-muted">Độ tin cậy mô phỏng {{ r ? Math.round(r.confidence * 100) : '—' }}%</span>
         </template>
         <div class="mb-6 space-y-4">
-          <div v-if="auth.isAdmin" class="flex flex-wrap gap-4 text-sm" role="group" aria-label="Cách kết nối camera">
+          <div class="flex flex-wrap gap-4 text-sm" role="group" aria-label="Cách kết nối camera">
             <label class="flex items-center gap-2"><input v-model="connectionMode" type="radio" value="auto" name="camera-mode" /> Tự tìm camera</label>
             <label class="flex items-center gap-2"><input v-model="connectionMode" type="radio" value="manual" name="camera-mode" /> Nhập IP thủ công</label>
           </div>
-          <div v-if="connectionMode === 'auto' && auth.isAdmin" class="space-y-4">
+          <div v-if="connectionMode === 'auto'" class="space-y-4">
             <p class="text-sm text-muted" role="status">{{ discoveryStatus }}</p>
             <div v-if="cameras.length > 1 || selectedCameraId" class="space-y-2">
               <label for="discovered-camera" class="text-sm font-medium text-ink">Camera muốn xem</label>
@@ -178,7 +202,6 @@ function applyServo(): void {
               <button v-if="autoConnect" type="button" class="btn-secondary" @click="disconnectCamera">Tắt tự kết nối</button>
             </div>
           </div>
-          <p v-if="!auth.isAdmin" class="text-xs text-muted">Tự tìm camera hiện dành cho tài khoản admin. Bạn có thể kết nối bằng IP thủ công.</p>
           <form v-if="connectionMode === 'manual'" class="space-y-4" @submit.prevent="connectCamera">
             <FormField v-model="cameraIp" label="IP ESP32-CAM" placeholder="192.168.1.88" required hint="Máy đang mở trình duyệt cần cùng mạng với ESP32-CAM hoặc có đường mạng tới thiết bị." />
             <div class="flex flex-wrap gap-3">
@@ -230,7 +253,10 @@ function applyServo(): void {
               {{ r.ai.nose_rel?.toFixed(2) ?? '—' }} / ngưỡng {{ r.ai.nose_limit?.toFixed(2) ?? '—' }}
             </dd>
             <dt class="text-muted">Hiệu chỉnh</dt>
-            <dd class="text-right text-ink">{{ r.ai.calibrated ? 'Đã hiệu chỉnh' : 'Chưa (dùng ngưỡng mặc định)' }}</dd>
+            <dd class="text-right text-ink">
+              {{ r.ai.calibrated ? 'Đã hiệu chỉnh' : 'Chưa (dùng ngưỡng mặc định)' }}
+              <button v-if="liveDevice?.owned" class="ml-2 font-medium underline underline-offset-4" @click="calibrateNow">Hiệu chỉnh</button>
+            </dd>
             <dt class="text-muted">Cảnh báo đang bật</dt>
             <dd class="text-right" :class="r.ai.active_alerts.length ? 'text-alert' : 'text-ink'">{{ r.ai.active_alerts.length ? r.ai.active_alerts.join(', ') : 'Không' }}</dd>
             <dt class="text-muted">Còi</dt>

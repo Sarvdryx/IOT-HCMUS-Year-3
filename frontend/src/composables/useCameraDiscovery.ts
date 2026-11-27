@@ -1,10 +1,8 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { cameraApi, type DiscoveredCamera } from '@/api/camera'
 import { getErrorMessage } from '@/api/http'
-import { useAuthStore } from '@/stores/auth'
 
 export function useCameraDiscovery() {
-  const auth = useAuthStore()
   const cameras = ref<DiscoveredCamera[]>([])
   const error = ref('')
   const listening = ref(false)
@@ -15,10 +13,10 @@ export function useCameraDiscovery() {
   let disposed = false
 
   async function poll(): Promise<void> {
-    if (disposed || !auth.isAdmin) return
+    if (disposed) return
     try {
       const response = await cameraApi.discover(controller.signal)
-      if (disposed || !auth.isAdmin) return
+      if (disposed) return
       cameras.value = response.cameras
       listening.value = response.listening
       port.value = response.port
@@ -31,7 +29,7 @@ export function useCameraDiscovery() {
     } finally {
       if (!disposed) {
         checked.value = true
-        if (auth.isAdmin) timer = setTimeout(poll, 2000)
+        timer = setTimeout(poll, 2000)
       }
     }
   }

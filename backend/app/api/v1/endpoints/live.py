@@ -1,7 +1,8 @@
 """Live posture: the edge worker pushes, the website reads.
 
   POST /edge/state   edge worker, header X-Edge-Token: <EDGE_TOKEN from .env>
-  GET  /live/state   any signed-in user
+                     -> replies with the owner's settings (EdgeConfig) for the worker to apply
+  GET  /live/state   signed-in user: their device, or an unclaimed one (to claim it)
 """
 
 import secrets
@@ -9,9 +10,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Header, HTTPException, status
 
-from app.api.deps import CurrentUser
+from app.api.deps import CurrentUser, DbSession
 from app.core.config import settings
 from app.schemas.live import EdgeState, LiveState
+from app.schemas.monitoring import EdgeConfig
+from app.services import monitoring
 from app.services.live_state import live_store
 
 router = APIRouter(tags=["live"])
@@ -25,12 +28,17 @@ def _check_edge_token(token: str | None) -> None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid edge token")
 
 
-@router.post("/edge/state", status_code=status.HTTP_204_NO_CONTENT)
-async def push_state(state: EdgeState, x_edge_token: Annotated[str | None, Header()] = None) -> None:
+@router.post("/edge/state", response_model=EdgeConfig)
+async def push_state(state: EdgeState, db: DbSession,
+                     x_edge_token: Annotated[str | None, Header()] = None) -> EdgeConfig:
     _check_edge_token(x_edge_token)
-    live_store.put(state)
+    return await monitoring.ingest(db, state)
 
 
 @router.get("/live/state", response_model=LiveState)
-async def get_state(_: CurrentUser) -> LiveState:
-    return live_store.get()
+async def get_state(user: CurrentUser) -> LiveState:
+    rt = live_store.for_user(user.id)
+    if rt is None:
+        return LiveState(state=None, received_at=None, age_s=None)
+    return LiveState(device_id=rt.device_uuid, device_name=rt.name, owned_by_me=rt.owner_id == user.id,
+                     state=rt.state, received_at=rt.received_at, age_s=live_store.age(rt))

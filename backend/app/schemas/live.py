@@ -16,6 +16,13 @@ class Point(BaseModel):
     v: float = Field(default=1.0, ge=0, le=1)   # visibility
 
 
+class Calibration(BaseModel):
+    id: int = Field(ge=0)                  # calibrate_id it answers (0 = started on the worker itself)
+    ok: bool
+    neck_deg: float | None = None
+    nose_rel: float | None = None
+
+
 class EdgeState(BaseModel):
     """One processed frame: what the AI saw and what the device should show."""
 
@@ -40,9 +47,15 @@ class EdgeState(BaseModel):
     fps: float = 0
     source: str = Field(default="", max_length=200)
     truth_label: str = Field(default="", max_length=100)   # only when replaying a labelled video
+    device_key: str = Field(default="edge-1", min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
+    sos: bool = False                       # rising edge: slumped longer than slump_sos_s
+    calibration: Calibration | None = None  # set once when a calibration window finishes
 
 
 class LiveState(BaseModel):
+    device_id: str | None = None
+    device_name: str | None = None
+    owned_by_me: bool = False
     state: EdgeState | None
     received_at: datetime | None
     age_s: float | None

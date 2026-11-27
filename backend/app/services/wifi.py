@@ -86,7 +86,7 @@ class WifiMonitor(asyncio.DatagramProtocol):
         except ValueError:
             return
         # Only accept a LAN sender announcing its own address. UDP remains best effort,
-        # not authentication; discovery is restricted to admins until devices have owners.
+        # not authentication; discovery needs a signed-in user.
         if str(ip) != source_ip or not any(ip in net for net in LAN_NETWORKS):
             return
         if device_id is not None and not re.fullmatch(r"[0-9a-fA-F]{12}", device_id):

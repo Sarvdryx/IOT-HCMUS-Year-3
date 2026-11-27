@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { ref } from 'vue'
+import { getErrorMessage } from '@/api/http'
 import { iotApi } from '@/api/iot'
 import WifiSetup from '@/components/iot/WifiSetup.vue'
-import { useAuthStore } from '@/stores/auth'
 import LedIndicator from '@/components/iot/LedIndicator.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import BentoCell from '@/components/ui/BentoCell.vue'
@@ -12,9 +13,45 @@ import { useAsync } from '@/composables/useAsync'
 import { useToastStore } from '@/stores/toast'
 import { timeAgo } from '@/utils/format'
 
-const { data } = useAsync(iotApi.myDevices)
+const { data, run } = useAsync(iotApi.myDevices)
 const toast = useToastStore()
-const auth = useAuthStore()
+const busy = ref('')
+
+async function claim(id: string): Promise<void> {
+  busy.value = id
+  try {
+    await iotApi.claimDevice(id)
+    toast.success('Đã gắn thiết bị vào tài khoản. Hãy hiệu chỉnh tư thế chuẩn trong Cài đặt giám sát.')
+    await run()
+  } catch (err) {
+    toast.error(getErrorMessage(err))
+  } finally {
+    busy.value = ''
+  }
+}
+async function release(id: string): Promise<void> {
+  if (!window.confirm('Gỡ thiết bị khỏi tài khoản? Dữ liệu đã lưu vẫn giữ, thiết bị sẽ không ghi thêm cho bạn.')) return
+  busy.value = id
+  try {
+    await iotApi.releaseDevice(id)
+    toast.info('Đã gỡ thiết bị.')
+    await run()
+  } catch (err) {
+    toast.error(getErrorMessage(err))
+  } finally {
+    busy.value = ''
+  }
+}
+async function rename(id: string, current: string): Promise<void> {
+  const name = window.prompt('Tên thiết bị', current)?.trim()
+  if (!name || name === current) return
+  try {
+    await iotApi.renameDevice(id, name)
+    await run()
+  } catch (err) {
+    toast.error(getErrorMessage(err))
+  }
+}
 
 const HARDWARE = [
   { icon: 'camera', name: 'ESP32-CAM', role: 'Vi điều khiển + camera + Wi-Fi' },
@@ -31,27 +68,28 @@ const SENSOR_LABEL: Record<string, string> = {
   buzzer: 'Còi chíp',
 }
 const STEPS = [
-  'Nạp firmware PostureAI vào ESP32-CAM (dùng Arduino UNO làm mạch nạp, GPIO0 nối GND khi nạp).',
-  'Cấp nguồn 5V, ESP32-CAM phát Wi-Fi "PostureAI-Setup". Kết nối và nhập Wi-Fi nhà bạn.',
-  'Nhập mã ghép nối hiển thị bên dưới để gắn thiết bị với tài khoản.',
+  'Bật thiết bị (ESP32-CAM, hoặc webcam qua camera bridge) và edge AI worker trên máy chủ.',
+  'Thiết bị tự xuất hiện ở trang này với nhãn "Chưa có chủ" ngay khi worker gửi dữ liệu.',
+  'Bấm "Gắn vào tài khoản của tôi": từ lúc đó dữ liệu, cảnh báo và cài đặt thuộc về tài khoản này.',
+  'Vào Cài đặt giám sát → Hiệu chỉnh ngay, ngồi thẳng 5 giây.',
 ]
 </script>
 
 <template>
   <div class="space-y-10">
     <PageHeader eyebrow="Phần cứng" title="Thiết bị của tôi" description="Thiết bị ESP32-CAM đã ghép nối với tài khoản và trạng thái từng linh kiện.">
-      <template #actions>
-        <button class="btn-primary" @click="toast.info('Ghép nối thiết bị sẽ có ở bản tiếp theo.')"><AppIcon name="plus" :size="16" /> Thêm thiết bị</button>
-      </template>
     </PageHeader>
 
-    <WifiSetup v-if="auth.isAdmin" />
-    <p class="text-sm text-muted">Thông tin thiết bị bên dưới đang là dữ liệu mô phỏng.</p>
+    <WifiSetup />
     <SkeletonBlock v-if="!data" height="12rem" />
+    <p v-else-if="data.length === 0" class="text-sm text-muted">Chưa thấy thiết bị nào. Bật camera và edge AI worker, thiết bị sẽ xuất hiện ở đây sau vài giây.</p>
     <section v-for="d in data ?? []" :key="d.id" class="bento grid-cols-1 xl:grid-cols-3">
       <BentoCell :eyebrow="d.id" :title="d.name">
         <div class="space-y-5">
-          <StatusBadge :kind="d.status" />
+          <div class="flex flex-wrap items-center gap-3">
+            <StatusBadge :kind="d.status" />
+            <span v-if="d.claimable" class="text-xs font-medium text-alert">Chưa có chủ</span>
+          </div>
           <dl class="grid grid-cols-2 gap-y-2.5 text-[13px]">
             <dt class="text-muted">Địa chỉ IP</dt><dd class="num text-right">{{ d.ip ?? '—' }}</dd>
             <dt class="text-muted">Tín hiệu Wi-Fi</dt><dd class="num text-right">{{ d.rssi_dbm ?? '—' }} dBm</dd>
@@ -59,13 +97,20 @@ const STEPS = [
             <dt class="text-muted">Camera</dt><dd class="num text-right">{{ d.camera.resolution }}</dd>
             <dt class="text-muted">Lần cuối</dt><dd class="text-right">{{ timeAgo(d.last_seen) }}</dd>
           </dl>
+          <div class="flex flex-wrap gap-3">
+            <button v-if="d.claimable" class="btn-primary" :disabled="busy === d.id" @click="claim(d.id)">Gắn vào tài khoản của tôi</button>
+            <template v-if="d.owned_by_me">
+              <button class="btn-secondary" @click="rename(d.id, d.name)">Đổi tên</button>
+              <button class="btn-ghost hover:text-alert" :disabled="busy === d.id" @click="release(d.id)">Gỡ khỏi tài khoản</button>
+            </template>
+          </div>
         </div>
       </BentoCell>
       <BentoCell eyebrow="Linh kiện" title="Tình trạng cảm biến">
         <ul class="space-y-3 text-sm">
           <li v-for="(ok, key) in d.sensors" :key="key" class="flex items-center justify-between">
             <span class="text-ink">{{ SENSOR_LABEL[key] ?? key }}</span>
-            <span class="flex items-center gap-1.5 text-xs" :class="ok ? 'text-safe' : 'text-alert'"><AppIcon :name="ok ? 'check' : 'x'" :size="14" />{{ ok ? 'Hoạt động' : 'Lỗi' }}</span>
+            <span class="flex items-center gap-1.5 text-xs" :class="ok ? 'text-safe' : 'text-muted'"><AppIcon :name="ok ? 'check' : 'x'" :size="14" />{{ ok ? 'Có dữ liệu' : 'Chưa kết nối' }}</span>
           </li>
         </ul>
         <div class="mt-6 border-t border-line pt-6"><LedIndicator :color="d.led" /></div>
@@ -89,17 +134,13 @@ const STEPS = [
           </li>
         </ul>
       </BentoCell>
-      <BentoCell eyebrow="Sắp có" title="Ghép nối thiết bị mới">
+      <BentoCell eyebrow="Thêm thiết bị" title="Gắn thiết bị vào tài khoản">
         <ol class="space-y-4">
           <li v-for="(s, i) in STEPS" :key="i" class="flex gap-4 text-sm leading-relaxed">
             <span class="num grid size-6 shrink-0 place-items-center rounded-md border border-line text-xs font-semibold">{{ i + 1 }}</span>
             <span class="text-muted">{{ s }}</span>
           </li>
         </ol>
-        <div class="mt-6 flex items-center justify-between rounded-md border border-dashed border-line px-5 py-4">
-          <span class="eyebrow">Mã ghép nối</span>
-          <span class="num text-lg font-semibold tracking-[0.3em] text-muted">— — — —</span>
-        </div>
       </BentoCell>
     </section>
   </div>

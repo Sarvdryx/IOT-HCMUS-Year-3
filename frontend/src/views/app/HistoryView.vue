@@ -9,19 +9,25 @@ import PageHeader from '@/components/ui/PageHeader.vue'
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
 import StatTile from '@/components/ui/StatTile.vue'
-import { DEFAULT_THRESHOLDS } from '@/mocks/iot'
+import { useAsync } from '@/composables/useAsync'
 import type { DailySummary } from '@/types/iot'
 import { fmtDayShort, fmtMinutes, fmtWeekday } from '@/utils/format'
 
 const range = ref<HistoryRange>('week')
+const settingsQ = useAsync(iotApi.settings)
 const rows = ref<DailySummary[] | null>(null)
 const loading = ref(false)
 const showTable = ref(false)
 
 async function load(): Promise<void> {
   loading.value = true
-  rows.value = await iotApi.history(range.value)
-  loading.value = false
+  try {
+    rows.value = await iotApi.history(range.value)
+  } catch {
+    rows.value = []
+  } finally {
+    loading.value = false
+  }
 }
 watch(range, load, { immediate: true })
 
@@ -69,7 +75,7 @@ function exportCsv(): void {
     <section class="bento grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
       <StatTile label="Điểm trung bình" :value="avgScore" unit="/100" />
       <StatTile label="Ngồi đúng / ngày" :value="avgGood === null ? null : fmtMinutes(Math.round(avgGood))" tone="safe" />
-      <StatTile label="Góc cổ trung bình" :value="avgNeck" unit="°" :tone="avgNeck !== null && avgNeck > DEFAULT_THRESHOLDS.neck_angle_max_deg ? 'alert' : 'neutral'" />
+      <StatTile label="Góc cổ trung bình" :value="avgNeck" unit="°" :tone="avgNeck !== null && avgNeck > (settingsQ.data.value?.neck_max_deg ?? 30) ? 'alert' : 'neutral'" />
       <StatTile label="Tổng cảnh báo" :value="totalAlerts" :caption="best ? `Ngày tốt nhất: ${fmtDayShort(best.date)} (${best.score})` : undefined" />
     </section>
 

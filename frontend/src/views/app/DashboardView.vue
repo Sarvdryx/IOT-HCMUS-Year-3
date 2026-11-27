@@ -13,12 +13,14 @@ import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
 import StatTile from '@/components/ui/StatTile.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { useAsync } from '@/composables/useAsync'
-import { ALERT_LABEL, DEFAULT_THRESHOLDS } from '@/mocks/iot'
+import { ALERT_LABEL } from '@/mocks/iot'
 import { useAuthStore } from '@/stores/auth'
 import { fmtMinutes, fmtWeekday, timeAgo } from '@/utils/format'
 
 const auth = useAuthStore()
 const { data, loading, error, run } = useAsync(iotApi.dashboard)
+const settingsQ = useAsync(iotApi.settings)
+const S = computed(() => settingsQ.data.value)
 
 const greeting = computed(() => {
   const h = new Date().getHours()
@@ -27,7 +29,7 @@ const greeting = computed(() => {
 const today = computed(() => new Date().toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }))
 
 const t = computed(() => data.value?.today ?? null)
-const goodRatio = computed(() => (t.value ? Math.round((t.value.good_minutes / (t.value.good_minutes + t.value.bad_minutes)) * 100) : null))
+const goodRatio = computed(() => (t.value && t.value.good_minutes + t.value.bad_minutes > 0 ? Math.round((t.value.good_minutes / (t.value.good_minutes + t.value.bad_minutes)) * 100) : null))
 const scoreDelta = computed(() => {
   const w = data.value?.week
   if (!w || w.length < 2) return null
@@ -80,14 +82,14 @@ const worstHour = computed(() => {
         <TimelineStrip v-else-if="data" :segments="data.timeline" />
       </BentoCell>
 
-      <BentoCell eyebrow="Thiết bị" :title="data?.device?.name ?? 'Đang tải…'">
+      <BentoCell eyebrow="Thiết bị" :title="data?.device?.name ?? (data ? 'Chưa gắn thiết bị' : 'Đang tải…')">
         <template v-if="data?.device">
           <div class="flex flex-1 flex-col gap-5">
             <StatusBadge :kind="data.device.status" />
             <LedIndicator :color="data.device.led" />
             <dl class="grid grid-cols-2 gap-y-2 text-[13px]">
               <dt class="text-muted">Tín hiệu</dt>
-              <dd class="num text-right text-ink">{{ data.device.rssi_dbm }} dBm</dd>
+              <dd class="num text-right text-ink">{{ data.device.rssi_dbm ?? '—' }} dBm</dd>
               <dt class="text-muted">Camera</dt>
               <dd class="num text-right text-ink">{{ data.device.camera.fps }} fps</dd>
               <dt class="text-muted">Cập nhật</dt>
@@ -96,6 +98,10 @@ const worstHour = computed(() => {
             <RouterLink :to="{ name: 'devices' }" class="mt-auto text-[13px] font-medium text-ink underline underline-offset-4">Quản lý thiết bị</RouterLink>
           </div>
         </template>
+        <div v-else-if="data" class="flex flex-1 flex-col gap-4 text-[13px] text-muted">
+          <p>Tài khoản chưa có thiết bị nên chưa có dữ liệu tư thế.</p>
+          <RouterLink :to="{ name: 'devices' }" class="btn-secondary self-start">Gắn thiết bị</RouterLink>
+        </div>
         <SkeletonBlock v-else :lines="4" />
       </BentoCell>
     </section>
@@ -124,11 +130,11 @@ const worstHour = computed(() => {
           <LineChart
             :points="neckPoints"
             unit="°"
-            :threshold="DEFAULT_THRESHOLDS.neck_angle_max_deg"
+            :threshold="S?.neck_max_deg ?? 30"
             summary="Biểu đồ đường góc cổ trung bình theo giờ"
           />
           <p v-if="worstHour" class="mt-4 text-[13px] text-muted">
-            Cúi nhiều nhất lúc <span class="num font-medium text-ink">{{ worstHour.hour }}h</span> ({{ worstHour.value }}°). Ngưỡng hiện tại {{ DEFAULT_THRESHOLDS.neck_angle_max_deg }}°.
+            Cúi nhiều nhất lúc <span class="num font-medium text-ink">{{ worstHour.hour }}h</span> ({{ worstHour.value }}°). Chỉ tính lúc camera thấy tai; ngưỡng chưa hiệu chỉnh {{ S?.neck_max_deg ?? 30 }}°.
           </p>
         </template>
       </BentoCell>
@@ -138,7 +144,8 @@ const worstHour = computed(() => {
     <section class="bento grid-cols-1 xl:grid-cols-[2fr_1fr]">
       <BentoCell eyebrow="Gần đây" title="Cảnh báo mới nhất" flush>
         <template #actions><RouterLink :to="{ name: 'alerts' }" class="btn-ghost">Tất cả</RouterLink></template>
-        <ul v-if="data" class="divide-y divide-line border-t border-line">
+        <p v-if="data && data.recent_alerts.length === 0" class="border-t border-line px-8 py-6 text-[13px] text-muted">Chưa có cảnh báo nào.</p>
+        <ul v-else-if="data" class="divide-y divide-line border-t border-line">
           <li v-for="a in data.recent_alerts" :key="a.id" class="flex items-center gap-4 px-8 py-4">
             <span class="size-2 shrink-0 rounded-md" :class="a.type === 'device_offline' || a.type === 'poor_environment' ? 'bg-ink' : 'bg-alert'" />
             <div class="min-w-0 flex-1">
@@ -155,15 +162,15 @@ const worstHour = computed(() => {
         <ol class="space-y-5 text-[13px] leading-relaxed">
           <li class="flex gap-3">
             <LedIndicator color="green" :show-label="false" />
-            <span><span class="font-medium text-ink">LED xanh</span> — góc cổ ≤ {{ DEFAULT_THRESHOLDS.neck_angle_max_deg }}° và vai cân.</span>
+            <span><span class="font-medium text-ink">LED xanh</span> — ngồi đúng: mũi và cổ không tụt quá mức so với lúc bạn hiệu chỉnh.</span>
           </li>
           <li class="flex gap-3">
             <LedIndicator color="red" :show-label="false" />
-            <span><span class="font-medium text-ink">LED đỏ + còi</span> — sai tư thế quá {{ DEFAULT_THRESHOLDS.bad_posture_grace_seconds }} giây, hoặc ngồi liên tục quá {{ DEFAULT_THRESHOLDS.sitting_max_minutes }} phút.</span>
+            <span><span class="font-medium text-ink">LED đỏ</span> — ngồi sai quá {{ S?.bad_hold_s ?? 10 }} giây, ngồi gần hơn {{ S?.too_close_cm ?? 50 }} cm, hoặc ngồi liên tục quá {{ S?.sit_max_min ?? 45 }} phút. Đỏ quá {{ S?.buzzer_after_s ?? 15 }} giây thì còi bíp; gục quá {{ S?.slump_sos_s ?? 30 }} giây thì còi liên tục và báo khẩn cấp.</span>
           </li>
           <li class="flex gap-3">
             <LedIndicator color="yellow" :show-label="false" />
-            <span><span class="font-medium text-ink">LED vàng</span> — thiếu sáng hoặc ngồi gần hơn {{ DEFAULT_THRESHOLDS.distance_min_cm }} cm.</span>
+            <span><span class="font-medium text-ink">LED vàng</span> — môi trường kém: ảnh tối hơn {{ S?.dark_brightness ?? 40 }}/255 hoặc camera không nhìn rõ trong 10 giây.</span>
           </li>
         </ol>
       </BentoCell>

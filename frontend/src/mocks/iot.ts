@@ -35,12 +35,12 @@ const iso = (d: Date) => d.toISOString()
 const ymd = (d: Date) => d.toISOString().slice(0, 10)
 
 export const DEFAULT_THRESHOLDS: AlertThresholds = {
-  neck_angle_max_deg: 20,
+  neck_angle_max_deg: 30,
   shoulder_tilt_max_deg: 8,
-  distance_min_cm: 45,
-  bad_posture_grace_seconds: 30,
-  sitting_max_minutes: 50,
-  brightness_min: 70,
+  distance_min_cm: 50,
+  bad_posture_grace_seconds: 10,
+  sitting_max_minutes: 45,
+  brightness_min: 40,
   buzzer_enabled: true,
   buzzer_repeat_seconds: 120,
   quiet_hours: { start: '22:00', end: '07:00' },
@@ -51,6 +51,7 @@ export const ALERT_LABEL: Record<AlertType, string> = {
   long_sitting: 'Ngồi quá lâu',
   too_close: 'Ngồi quá gần',
   poor_environment: 'Môi trường kém',
+  slumped: 'Nghi gục xuống bàn',
   device_offline: 'Thiết bị mất kết nối',
 }
 
@@ -59,6 +60,7 @@ const ALERT_MESSAGE: Record<AlertType, string> = {
   long_sitting: 'Ngồi liên tục quá 50 phút',
   too_close: 'Khoảng cách tới màn hình dưới 45 cm',
   poor_environment: 'Ánh sáng yếu, camera khó nhận diện',
+  slumped: 'Đầu thấp hơn vai bất thường',
   device_offline: 'Không nhận dữ liệu trong 5 phút',
 }
 

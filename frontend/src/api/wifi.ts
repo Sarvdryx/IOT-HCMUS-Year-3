@@ -17,7 +17,7 @@ export interface WifiLogs {
 
 export const wifiApi = {
   change: async (payload: { ip: string; ssid: string; password: string; admin_password: string }) =>
-    (await http.post<{ status: 'accepted' | 'unconfirmed'; message: string }>('/admin/esp32/wifi', payload)).data,
+    (await http.post<{ status: 'accepted' | 'unconfirmed'; message: string }>('/esp32/wifi', payload)).data,
   logs: async (after: number) =>
-    (await http.get<WifiLogs>('/admin/esp32/wifi/logs', { params: { after } })).data,
+    (await http.get<WifiLogs>('/esp32/wifi/logs', { params: { after } })).data,
 }

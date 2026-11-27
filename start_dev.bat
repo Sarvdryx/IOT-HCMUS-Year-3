@@ -15,6 +15,8 @@ setlocal
 cd /d "%~dp0"
 set "ROOT=%~dp0"
 set PYTHONUTF8=1
+rem Ghi log Python ngay lap tuc (khong giu trong bo dem) de .devlogs luon cap nhat
+set PYTHONUNBUFFERED=1
 if not exist .devlogs mkdir .devlogs
 set "LOG=%ROOT%.devlogs\start.log"
 echo === START %date% %time% > "%LOG%"
@@ -39,10 +41,25 @@ if /i "%~1"=="webcam" (
 echo Nguon camera: %CAM_DESC% >> "%LOG%"
 
 echo [1/5] Docker + PostgreSQL ...
+rem Docker vua cai thi cua so nay chua thay PATH moi: tu them thu muc cua docker.exe
+where docker >nul 2>&1 || if exist "%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin\docker.exe" set "PATH=%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin;%PATH%"
+where docker >nul 2>&1 || if exist "%ProgramFiles%\Docker\Docker\resources\bin\docker.exe" set "PATH=%ProgramFiles%\Docker\Docker\resources\bin;%PATH%"
+where docker >nul 2>&1
+if errorlevel 1 (
+  echo [ERROR] May nay chua cai Docker Desktop ^(khong tim thay lenh docker^). >> "%LOG%"
+  echo.
+  echo [LOI] May nay chua cai Docker Desktop - can no de chay PostgreSQL.
+  echo       Cai: winget install -e --id Docker.DockerDesktop  ^(hoac tai tu docker.com^),
+  echo       mo Docker Desktop mot lan cho xong cai dat, roi chay lai file nay.
+  goto fail
+)
+set "DOCKER_EXE="
+if exist "%ProgramFiles%\Docker\Docker\Docker Desktop.exe" set "DOCKER_EXE=%ProgramFiles%\Docker\Docker\Docker Desktop.exe"
+if exist "%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe" set "DOCKER_EXE=%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe"
 docker info >nul 2>&1
 if errorlevel 1 (
   echo Docker Desktop chua chay - dang mo ... >> "%LOG%"
-  start "" "C:\Program Files\Docker\Docker\Docker Desktop.exe"
+  if defined DOCKER_EXE ( start "" "%DOCKER_EXE%" ) else ( echo Hay tu mo Docker Desktop, dang cho ... )
   for /l %%i in (1,1,60) do (
     timeout /t 3 /nobreak >nul
     docker info >nul 2>&1 && goto docker_ok
@@ -82,9 +99,9 @@ start "AIOT-typecheck" /min cmd /c "cd /d "%ROOT%frontend" && npx vue-tsc -b > "
 echo [4/5] Camera bridge: %CAM_DESC% ...
 start "AIOT-fake-esp32" /min cmd /c "cd /d "%ROOT%edge" && .venv\Scripts\python scripts\fake_esp32.py %CAM_ARGS% > "%ROOT%.devlogs\fake_esp32.log" 2>&1"
 
-echo [5/5] Edge AI worker (5 giay dau: NGOI THANG de hieu chinh) ...
+echo [5/5] Edge AI worker ...
 timeout /t 8 /nobreak >nul
-start "AIOT-edge-worker" /min cmd /c "cd /d "%ROOT%edge" && .venv\Scripts\python scripts\live_posture.py --source http://127.0.0.1:81/stream --headless --post http://127.0.0.1:8000/api/v1/edge/state --token %EDGE_TOKEN% --calibrate-at-start > "%ROOT%.devlogs\edge_worker.log" 2>&1"
+start "AIOT-edge-worker" /min cmd /c "cd /d "%ROOT%edge" && .venv\Scripts\python scripts\live_posture.py --source http://127.0.0.1:81/stream --headless --post http://127.0.0.1:8000/api/v1/edge/state --token %EDGE_TOKEN% > "%ROOT%.devlogs\edge_worker.log" 2>&1"
 
 echo === STARTED %date% %time% >> "%LOG%"
 timeout /t 6 /nobreak >nul

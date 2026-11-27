@@ -1,51 +1,44 @@
 /**
- * IoT data access. Today every call resolves mock data after a short delay so loading
- * states are exercised. When the backend endpoints exist, replace each body with an
- * `http.get(...)` call — pages and types stay unchanged.
+ * IoT data access — real backend endpoints (backend/app/api/v1/endpoints/monitoring.py).
+ * Every call is scoped to the signed-in user: their own device, readings, alerts, settings.
  */
-import {
-  DEFAULT_THRESHOLDS,
-  mockAdminDevices,
-  mockAiLogs,
-  mockAlerts,
-  mockDashboard,
-  mockDevice,
-  mockHistory,
-  mockOverview,
-} from '@/mocks/iot'
-import type {
-  AiInferenceLog,
-  AlertThresholds,
-  DailySummary,
-  DashboardData,
-  Device,
-  PostureAlert,
-  SystemOverview,
-} from '@/types/iot'
-
-const delay = <T>(value: T, ms = 350): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), ms))
-
-let thresholds: AlertThresholds = structuredClone(DEFAULT_THRESHOLDS)
+import { http } from './http'
+import type { DailySummary, DashboardData, Device, MonitorSettings, PostureAlert } from '@/types/iot'
 
 export type HistoryRange = 'week' | 'month' | 'quarter'
-const RANGE_DAYS: Record<HistoryRange, number> = { week: 7, month: 30, quarter: 90 }
+export type MonitorSettingsInput = Omit<
+  MonitorSettings,
+  'baseline_neck_deg' | 'baseline_nose_rel' | 'calibrated_at' | 'calibration_pending' | 'telegram_enabled' | 'email_enabled'
+>
 
 export const iotApi = {
-  dashboard: (): Promise<DashboardData> => delay(mockDashboard()), // GET /posture/dashboard
-  history: (range: HistoryRange): Promise<DailySummary[]> => delay(mockHistory(RANGE_DAYS[range])), // GET /posture/history?range=
-  alerts: (): Promise<PostureAlert[]> => delay(mockAlerts(30)), // GET /alerts
-  myDevices: (): Promise<Device[]> => delay([mockDevice()]), // GET /devices
-  // ---- admin ----
-  overview: (): Promise<SystemOverview> => delay(mockOverview()), // GET /admin/overview
-  allDevices: (): Promise<Device[]> => delay(mockAdminDevices()), // GET /admin/devices
-  aiLogs: (): Promise<AiInferenceLog[]> => delay(mockAiLogs()), // GET /admin/ai-logs
-  getThresholds: (): Promise<AlertThresholds> => delay(structuredClone(thresholds)), // GET /admin/thresholds
-  saveThresholds: (t: AlertThresholds): Promise<AlertThresholds> => {
-    thresholds = structuredClone(t)
-    return delay(structuredClone(thresholds), 500) // PUT /admin/thresholds
+  dashboard: async (): Promise<DashboardData> => (await http.get<DashboardData>('/posture/dashboard')).data,
+  history: async (range: HistoryRange): Promise<DailySummary[]> =>
+    (await http.get<DailySummary[]>('/posture/history', { params: { range } })).data,
+
+  alerts: async (): Promise<PostureAlert[]> => (await http.get<PostureAlert[]>('/alerts')).data,
+  ackAlert: async (id: string): Promise<void> => {
+    await http.post(`/alerts/${id}/ack`)
   },
-  resetThresholds: (): Promise<AlertThresholds> => {
-    thresholds = structuredClone(DEFAULT_THRESHOLDS)
-    return delay(structuredClone(thresholds))
+  ackAllAlerts: async (): Promise<void> => {
+    await http.post('/alerts/ack-all')
   },
+
+  myDevices: async (): Promise<Device[]> => (await http.get<Device[]>('/devices')).data,
+  claimDevice: async (id: string): Promise<Device> => (await http.post<Device>(`/devices/${id}/claim`)).data,
+  releaseDevice: async (id: string): Promise<void> => {
+    await http.post(`/devices/${id}/release`)
+  },
+  renameDevice: async (id: string, name: string): Promise<void> => {
+    await http.patch(`/devices/${id}`, { name })
+  },
+
+  settings: async (): Promise<MonitorSettings> => (await http.get<MonitorSettings>('/settings/monitoring')).data,
+  saveSettings: async (s: MonitorSettingsInput): Promise<MonitorSettings> =>
+    (await http.put<MonitorSettings>('/settings/monitoring', s)).data,
+  resetSettings: async (): Promise<MonitorSettings> => (await http.post<MonitorSettings>('/settings/monitoring/reset')).data,
+  setDemo: async (demo_mode: boolean): Promise<MonitorSettings> =>
+    (await http.put<MonitorSettings>('/settings/monitoring/demo', { demo_mode })).data,
+  calibrate: async (): Promise<string> => (await http.post<{ message: string }>('/settings/monitoring/calibrate')).data.message,
+  sosTest: async (): Promise<string> => (await http.post<{ message: string }>('/settings/monitoring/sos-test')).data.message,
 }

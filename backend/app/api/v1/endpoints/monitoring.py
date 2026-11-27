@@ -1,0 +1,135 @@
+"""Monitoring API for the signed-in user: devices, dashboard, history, alerts, settings.
+
+Every query is scoped to the current user (each account only sees its own device and data).
+"""
+
+import uuid
+from datetime import datetime, timezone
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, HTTPException, Query, status
+from pydantic import BaseModel, Field
+
+from app.api.deps import CurrentUser, DbSession
+from app.schemas.monitoring import (
+    DailySummary,
+    DashboardData,
+    DemoToggle,
+    DeviceRead,
+    MessageOut,
+    MonitorSettingsRead,
+    MonitorSettingsUpdate,
+    PostureAlertRead,
+)
+from app.services import monitoring, notify
+from app.services.live_state import live_store
+
+router = APIRouter(tags=["monitoring"])
+RANGE_DAYS = {"week": 7, "month": 30, "quarter": 90}
+
+
+# ---------------------------------------------------------------- devices
+class DeviceRename(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+@router.get("/devices", response_model=list[DeviceRead])
+async def my_devices(user: CurrentUser, db: DbSession) -> list[DeviceRead]:
+    return await monitoring.list_devices(db, user)
+
+
+@router.post("/devices/{device_id}/claim", response_model=DeviceRead)
+async def claim(device_id: uuid.UUID, user: CurrentUser, db: DbSession) -> DeviceRead:
+    dev = await monitoring.claim_device(db, user, str(device_id))
+    if dev is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Thiết bị không tồn tại hoặc đã thuộc tài khoản khác")
+    return dev
+
+
+@router.post("/devices/{device_id}/release", response_model=MessageOut)
+async def release(device_id: uuid.UUID, user: CurrentUser, db: DbSession) -> MessageOut:
+    if not await monitoring.release_device(db, user, str(device_id)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy thiết bị của bạn")
+    return MessageOut(message="Đã gỡ thiết bị khỏi tài khoản")
+
+
+@router.patch("/devices/{device_id}", response_model=MessageOut)
+async def rename(device_id: uuid.UUID, body: DeviceRename, user: CurrentUser, db: DbSession) -> MessageOut:
+    if not await monitoring.rename_device(db, user, str(device_id), body.name.strip()):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy thiết bị của bạn")
+    return MessageOut(message="Đã đổi tên thiết bị")
+
+
+# ---------------------------------------------------------------- statistics
+@router.get("/posture/dashboard", response_model=DashboardData)
+async def dashboard(user: CurrentUser, db: DbSession) -> DashboardData:
+    return await monitoring.dashboard(db, user)
+
+
+@router.get("/posture/history", response_model=list[DailySummary])
+async def history(user: CurrentUser, db: DbSession,
+                  range: Annotated[Literal["week", "month", "quarter"], Query()] = "week") -> list[DailySummary]:  # noqa: A002
+    return await monitoring.history(db, user.id, RANGE_DAYS[range])
+
+
+# ---------------------------------------------------------------- alerts
+@router.get("/alerts", response_model=list[PostureAlertRead])
+async def list_alerts(user: CurrentUser, db: DbSession,
+                      limit: Annotated[int, Query(ge=1, le=500)] = 200) -> list[PostureAlertRead]:
+    return await monitoring.alerts(db, user.id, limit)
+
+
+@router.post("/alerts/ack-all", response_model=MessageOut)
+async def ack_all(user: CurrentUser, db: DbSession) -> MessageOut:
+    n = await monitoring.ack_alerts(db, user.id, None)
+    return MessageOut(message=f"Đã đánh dấu {n} cảnh báo")
+
+
+@router.post("/alerts/{alert_id}/ack", response_model=MessageOut)
+async def ack_one(alert_id: uuid.UUID, user: CurrentUser, db: DbSession) -> MessageOut:
+    await monitoring.ack_alerts(db, user.id, str(alert_id))
+    return MessageOut(message="Đã đánh dấu đã xem")
+
+
+# ---------------------------------------------------------------- settings
+@router.get("/settings/monitoring", response_model=MonitorSettingsRead)
+async def get_settings(user: CurrentUser, db: DbSession) -> MonitorSettingsRead:
+    ms = await monitoring.get_settings(db, user.id)
+    await db.commit()
+    return monitoring.settings_read(ms)
+
+
+@router.put("/settings/monitoring", response_model=MonitorSettingsRead)
+async def put_settings(body: MonitorSettingsUpdate, user: CurrentUser, db: DbSession) -> MonitorSettingsRead:
+    return await monitoring.update_settings(db, user.id, body)
+
+
+@router.post("/settings/monitoring/reset", response_model=MonitorSettingsRead)
+async def reset_settings(user: CurrentUser, db: DbSession) -> MonitorSettingsRead:
+    return await monitoring.reset_settings(db, user.id)
+
+
+@router.put("/settings/monitoring/demo", response_model=MonitorSettingsRead)
+async def set_demo(body: DemoToggle, user: CurrentUser, db: DbSession) -> MonitorSettingsRead:
+    return await monitoring.set_demo(db, user.id, body.demo_mode)
+
+
+@router.post("/settings/monitoring/calibrate", response_model=MessageOut, status_code=status.HTTP_202_ACCEPTED)
+async def calibrate(user: CurrentUser, db: DbSession) -> MessageOut:
+    rt = live_store.for_user(user.id)
+    if rt is None or rt.owner_id != user.id or live_store.age(rt) is None or live_store.age(rt) > 5:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Thiết bị của bạn chưa trực tuyến, không hiệu chỉnh được")
+    live_store.request_calibration(user.id)
+    return MessageOut(message="Ngồi thẳng trong 5 giây để hiệu chỉnh")
+
+
+@router.post("/settings/monitoring/sos-test", response_model=MessageOut)
+async def sos_test(user: CurrentUser, db: DbSession) -> MessageOut:
+    ms = await monitoring.get_settings(db, user.id)
+    await db.commit()
+    sent = await notify.send_sos(user_name=user.full_name or user.username, device_name="(thử)",
+                                 when=datetime.now(timezone.utc), email=ms.sos_email,
+                                 telegram_chat_id=ms.sos_telegram_chat_id, test=True)
+    if not sent:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Chưa đặt người nhận thông báo khẩn cấp")
+    return MessageOut(message=f"Đã gửi thử qua: {', '.join(sent)}")

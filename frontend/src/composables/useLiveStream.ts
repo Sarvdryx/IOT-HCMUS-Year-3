@@ -20,6 +20,8 @@ export function useLiveStream(opts: { historySize?: number } = {}) {
   const paused = ref(false)
   const connected = ref(false)
   const source = ref<'ai' | 'mock'>('mock')
+  /** The live device behind the AI state (null = none online). */
+  const device = ref<{ id: string; name: string; owned: boolean } | null>(null)
   let pollTimer: number | undefined
   let mockTimer: number | undefined
   let lastHistoryAt = 0
@@ -49,6 +51,7 @@ export function useLiveStream(opts: { historySize?: number } = {}) {
       try {
         const res = await liveApi.state(controller.signal)
         const fresh = res.state && res.age_s !== null && res.age_s < STALE_S
+        device.value = fresh && res.device_id ? { id: res.device_id, name: res.device_name ?? '', owned: res.owned_by_me } : null
         if (fresh && res.state) {
           if (source.value !== 'ai') history.value = []
           source.value = 'ai'
@@ -84,7 +87,7 @@ export function useLiveStream(opts: { historySize?: number } = {}) {
     reading.value = { ...reading.value, sitting_seconds: 0 }
   }
 
-  return { reading, history, paused, connected, source, resetSession }
+  return { reading, history, paused, connected, source, device, resetSession }
 }
 
 // ------------------------------------------------------------------ mapping

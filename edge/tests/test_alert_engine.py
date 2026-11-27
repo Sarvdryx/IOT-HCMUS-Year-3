@@ -143,3 +143,17 @@ def test_demo_mode_long_sitting_in_30_seconds():
     assert "long_sitting" not in alerts
     d, alerts, _ = run(e, "good", 2, 29.5)
     assert alerts == ["long_sitting"] and d.led == "red"
+
+
+def test_dark_room_without_distance_sensor_gives_yellow_not_off():
+    e = AlertEngine()
+    _, _, t = run(e, "good", 5, 0)                       # someone sitting, normal light
+    d, alerts, t = run(e, "no_person", 11, t + 0.5, brightness=10)   # lights off: AI loses the person
+    assert d.led == "yellow" and "poor_environment" in alerts
+
+
+def test_person_leaving_in_normal_light_turns_led_off():
+    e = AlertEngine()
+    _, _, t = run(e, "good", 5, 0)
+    d, _, _ = run(e, "no_person", 3, t + 0.5)               # bright, nobody: really gone
+    assert d.led == "off"

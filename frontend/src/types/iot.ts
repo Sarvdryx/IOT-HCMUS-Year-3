@@ -94,9 +94,12 @@ export interface Device {
   led: LedColor
   buzzer_enabled: boolean
   sensors: { ultrasonic: boolean; camera: boolean; led: boolean; buzzer: boolean }
+  /** Not owned by anyone yet: the signed-in user can claim it. */
+  claimable?: boolean
+  owned_by_me?: boolean
 }
 
-export type AlertType = 'bad_posture' | 'long_sitting' | 'too_close' | 'poor_environment' | 'device_offline'
+export type AlertType = 'bad_posture' | 'long_sitting' | 'too_close' | 'poor_environment' | 'slumped' | 'device_offline'
 
 export interface PostureAlert {
   id: string
@@ -106,6 +109,32 @@ export interface PostureAlert {
   duration_seconds: number
   device_id: string
   acknowledged: boolean
+  /** Emergency notification sent (slumped longer than the SOS threshold). */
+  sos_sent?: boolean
+}
+
+/** Per-user monitoring settings (GET/PUT /settings/monitoring), report table tab:nguong. */
+export interface MonitorSettings {
+  neck_max_deg: number
+  neck_delta_deg: number
+  nose_rel_max: number
+  nose_delta: number
+  bad_hold_s: number
+  too_close_cm: number
+  sit_max_min: number
+  buzzer_after_s: number
+  slump_sos_s: number
+  dark_brightness: number
+  buzzer_enabled: boolean
+  demo_mode: boolean
+  sos_email: string | null
+  sos_telegram_chat_id: string | null
+  baseline_neck_deg: number | null
+  baseline_nose_rel: number | null
+  calibrated_at: string | null
+  calibration_pending: boolean
+  telegram_enabled: boolean
+  email_enabled: boolean
 }
 
 /** Aggregate for one calendar day. */

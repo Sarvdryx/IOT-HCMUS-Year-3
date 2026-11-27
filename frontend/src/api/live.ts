@@ -32,6 +32,9 @@ export interface EdgeState {
 }
 
 export interface LiveState {
+  device_id: string | null
+  device_name: string | null
+  owned_by_me: boolean
   state: EdgeState | null
   received_at: string | null
   age_s: number | null

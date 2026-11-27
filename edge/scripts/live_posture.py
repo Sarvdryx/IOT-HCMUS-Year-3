@@ -137,9 +137,11 @@ class StatePoster:
     def __init__(self, url: str, token: str, rate: float = 5.0):
         self.url, self.token, self.period = url, token, 1.0 / rate
         self._payload: dict | None = None
+        self._once: dict = {}                 # events that must not be lost (sos, calibration)
         self._cond = threading.Condition()
         self._last_error = ""
         self.sent = 0
+        self.config: dict | None = None       # backend settings from the last reply (EdgeConfig)
         threading.Thread(target=self._run, daemon=True).start()
 
     def offer(self, payload: dict) -> None:
@@ -147,15 +149,29 @@ class StatePoster:
             self._payload = payload
             self._cond.notify()
 
+    def attach_once(self, key: str, value) -> None:
+        """Add a field to the next payload that actually reaches the backend."""
+        with self._cond:
+            self._once[key] = value
+
     def _run(self) -> None:
         while True:
             with self._cond:
                 self._cond.wait_for(lambda: self._payload is not None)
                 payload, self._payload = self._payload, None
-            req = urllib.request.Request(self.url, data=json.dumps(payload).encode(), method="POST",
+                once = dict(self._once)
+            req = urllib.request.Request(self.url, data=json.dumps({**payload, **once}).encode(), method="POST",
                                          headers={"Content-Type": "application/json", "X-Edge-Token": self.token})
             try:
-                urllib.request.urlopen(req, timeout=2).close()
+                with urllib.request.urlopen(req, timeout=2) as resp:
+                    body = resp.read()
+                with self._cond:
+                    for k in once:
+                        self._once.pop(k, None)
+                try:
+                    self.config = json.loads(body) if body else None
+                except ValueError:
+                    pass
                 self.sent += 1
                 if self._last_error:
                     print("Backend reachable again")
@@ -170,7 +186,8 @@ class StatePoster:
             time.sleep(self.period)
 
 
-def state_payload(r, d, params: PostureParams, distance: float, fps: float, source: str, truth: str) -> dict:
+def state_payload(r, d, params: PostureParams, distance: float, fps: float, source: str, truth: str,
+                  device: str = "edge-1") -> dict:
     kps = {}
     if r.landmarks:
         for name, i in KP_INDEX.items():
@@ -187,8 +204,27 @@ def state_payload(r, d, params: PostureParams, distance: float, fps: float, sour
         "calibrated": params.calibrated, "neck_limit_deg": round(params.neck_limit(), 1),
         "nose_limit": round(params.nose_limit(), 3), "keypoints": kps,
         "inference_ms": round(r.inference_ms, 1), "fps": round(fps, 1), "source": source[:200],
-        "truth_label": truth[:100],
+        "truth_label": truth[:100], "device_key": device,
     }
+
+
+CONFIG_TO_PARAMS = ("neck_max_deg", "neck_delta_deg", "nose_rel_max", "nose_delta")
+CONFIG_TO_ENGINE = ("bad_hold_s", "too_close_cm", "sit_max_min", "buzzer_after_s", "slump_sos_s", "dark_brightness")
+
+
+def apply_config(cfg: dict, params: PostureParams, engine: AlertEngine, keep_baseline: bool) -> None:
+    """Settings chosen by the device owner on the website (Settings page) -> this worker."""
+    for k in CONFIG_TO_PARAMS:
+        if k in cfg:
+            setattr(params, k, float(cfg[k]))
+    for k in CONFIG_TO_ENGINE:
+        if k in cfg:
+            setattr(engine.th, k, float(cfg[k]))
+    engine.buzzer_enabled = bool(cfg.get("buzzer_enabled", True))
+    engine.speed = 90.0 if cfg.get("demo_mode") else 1.0
+    if not keep_baseline:
+        params.baseline_neck_deg = cfg.get("baseline_neck_deg")
+        params.baseline_nose_rel = cfg.get("baseline_nose_rel")
 
 
 def load_params(model: str) -> PostureParams:
@@ -221,6 +257,7 @@ def main() -> None:
     ap.add_argument("--post", default=None, help="backend URL of POST /edge/state")
     ap.add_argument("--token", default=None, help="EDGE_TOKEN of the backend")
     ap.add_argument("--headless", action="store_true", help="no preview window (edge worker)")
+    ap.add_argument("--device", default="edge-1", help="device name sent to the backend (one per camera)")
     ap.add_argument("--calibrate-at-start", action="store_true",
                     help="calibrate on the first 5 s (sit straight, or a video that starts with GOOD)")
     args = ap.parse_args()
@@ -240,6 +277,10 @@ def main() -> None:
     t_start = time.monotonic()
     poster = StatePoster(args.post, args.token) if args.post else None
     calib_pending = args.calibrate_at_start
+    calib_id = 0                      # 0 = started here (key C / --calibrate-at-start), > 0 = asked by the website
+    last_calib_req = None             # first reply only records the current id (no stale request replay)
+    applied_cfg: str | None = None
+    cal_done_at = -1e9
     last_status_print = 0.0
 
     print(__doc__.split("Keys:")[1].split("Thresholds:")[0])
@@ -258,13 +299,30 @@ def main() -> None:
             r = est.process(frame, int((now - t_start) * 1000))
             d = engine.update(now, r, distance or None)
             if calib_pending and r.status in (PostureStatus.GOOD, PostureStatus.BAD):
-                calib, calib_until, calib_pending = {"neck": [], "nose": []}, now + CALIB_S, False
+                calib, calib_until, calib_pending, calib_id = {"neck": [], "nose": []}, now + CALIB_S, False, 0
                 print("Calibrating on the next 5 s ...")
+
+            # settings from the website (owner of this device)
+            cfg = poster.config if poster else None
+            if cfg and cfg.get("owned"):
+                key = json.dumps(cfg, sort_keys=True)
+                if key != applied_cfg:
+                    applied_cfg = key
+                    apply_config(cfg, params, engine, keep_baseline=now - cal_done_at < 3 or calib is not None)
+                    print(f"[{datetime.now():%H:%M:%S}] settings from website applied"
+                          f" (demo {'on' if engine.speed > 1 else 'off'}, hold {engine.th.bad_hold_s:.0f}s)")
+                req_id = int(cfg.get("calibrate_id") or 0)
+                if last_calib_req is not None and req_id > last_calib_req and calib is None:
+                    calib, calib_until, calib_id = {"neck": [], "nose": []}, now + CALIB_S, req_id
+                    print(f"[{datetime.now():%H:%M:%S}] calibration requested from the website: sit straight 5 s")
+                last_calib_req = req_id if last_calib_req is None else max(last_calib_req, req_id)
             fps = (len(fps_t) - 1) / (fps_t[-1] - fps_t[0]) if len(fps_t) > 1 else 0
             if poster:
                 truth = reader.label()
                 poster.offer(state_payload(r, d, params, distance, fps, str(args.source),
-                                           truth.split("truth: ")[-1] if "truth: " in truth else ""))
+                                           truth.split("truth: ")[-1] if "truth: " in truth else "", args.device))
+                if d.sos:
+                    poster.attach_once("sos", True)
 
             # calibration window
             if calib is not None:
@@ -273,10 +331,18 @@ def main() -> None:
                     if r.ear_in_frame and r.neck_angle_deg is not None:
                         calib["neck"].append(r.neck_angle_deg)
                 if now >= calib_until:
-                    if len(calib["nose"]) >= 5:
+                    ok = len(calib["nose"]) >= 5
+                    if ok:
                         params.baseline_nose_rel = float(np.median(calib["nose"]))
                         params.baseline_neck_deg = (float(np.median(calib["neck"]))
                                                     if len(calib["neck"]) >= 5 else None)
+                    cal_done_at = now
+                    if poster:
+                        poster.attach_once("calibration", {
+                            "id": calib_id, "ok": ok,
+                            "neck_deg": params.baseline_neck_deg if ok else None,
+                            "nose_rel": params.baseline_nose_rel if ok else None})
+                    if ok:
                         print(f"Calibrated ({len(calib['nose'])} frames): nose {params.baseline_nose_rel:.2f} "
                               f"-> limit {params.nose_limit():.2f}; neck "
                               + ("not visible (ear out of frame)" if params.baseline_neck_deg is None else
@@ -335,7 +401,7 @@ def main() -> None:
             if key in (ord("q"), 27):
                 break
             if key == ord("c"):
-                calib, calib_until = {"neck": [], "nose": []}, now + CALIB_S
+                calib, calib_until, calib_id = {"neck": [], "nose": []}, now + CALIB_S, 0
             elif key == ord("d"):
                 args.demo = not args.demo
                 engine.speed = 90.0 if args.demo else 1.0
