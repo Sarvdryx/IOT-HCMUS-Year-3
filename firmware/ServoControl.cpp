@@ -23,9 +23,19 @@ namespace {
     constexpr int TILT_MIN = 0;
     constexpr int TILT_MAX = 50;
     constexpr int PAN_STEP = 5;
-    constexpr int TILT_STEP = 3;
+    // 1000..2000 us covers about half of an SG90's travel, so one "degree" here is ~0.5 degree of
+    // the horn: a 3-degree step (~17 us) was barely visible on the tilt axis. 10 -> ~5 degrees.
+    constexpr int TILT_STEP = 10;
+
+    // The pan servo only turns the camera sideways and holds its angle through the gear friction:
+    // its pulses stop HOLD_MS after a move (no jitter / buzzing while idle, no 50 Hz pulses
+    // coupling into the HC-SR04 echo line). The tilt servo carries the camera's weight, so it
+    // keeps its pulses all the time; without them the camera would sag back down.
+    constexpr unsigned long HOLD_MS = 700;
 
     bool initialized = false;
+    bool pulsing = false;
+    unsigned long lastMove = 0;
 
     ServoControl::Angles target = {90, 10};
 
@@ -40,6 +50,14 @@ namespace {
 
         // 50Hz => period = 20,000us
         return (pulseUs * 65536UL) / 20000UL;
+    }
+
+    void drive()
+    {
+        ledcWrite(PAN_PIN, angleToDuty(target.pan));
+        ledcWrite(TILT_PIN, angleToDuty(target.tilt));
+        lastMove = millis();
+        pulsing = true;
     }
 }
 
@@ -68,8 +86,7 @@ namespace ServoControl {
 
         initialized = true;
 
-        ledcWrite(PAN_PIN, angleToDuty(target.pan));
-        ledcWrite(TILT_PIN, angleToDuty(target.tilt));
+        drive();
 
         Serial.println("Pan-Tilt servos initialized");
         return true;
@@ -90,20 +107,32 @@ namespace ServoControl {
         switch (direction) {
             case Direction::Left:
                 target.pan = min(target.pan + PAN_STEP, PAN_MAX);
-                ledcWrite(PAN_PIN, angleToDuty(target.pan));
                 break;
             case Direction::Right:
                 target.pan = max(target.pan - PAN_STEP, PAN_MIN);
-                ledcWrite(PAN_PIN, angleToDuty(target.pan));
                 break;
             case Direction::Up:
                 target.tilt = max(target.tilt - TILT_STEP, TILT_MIN);
-                ledcWrite(TILT_PIN, angleToDuty(target.tilt));
                 break;
             case Direction::Down:
                 target.tilt = min(target.tilt + TILT_STEP, TILT_MAX);
-                ledcWrite(TILT_PIN, angleToDuty(target.tilt));
                 break;
+        }
+        drive();
+    }
+
+    void setAngles(int pan, int tilt)
+    {
+        target.pan = constrain(pan, PAN_MIN, PAN_MAX);
+        target.tilt = constrain(tilt, TILT_MIN, TILT_MAX);
+        drive();
+    }
+
+    void update()
+    {
+        if (pulsing && millis() - lastMove > HOLD_MS) {
+            ledcWrite(PAN_PIN, 0);       // duty 0: the pin stays low, no more pulses (tilt keeps holding)
+            pulsing = false;
         }
     }
 }

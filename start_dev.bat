@@ -87,7 +87,8 @@ start "AIOT-typecheck" /min cmd /c "cd /d "%ROOT%frontend" && npx vue-tsc -b > "
 
 echo [4/4] Edge AI worker (tu tim ESP32-CAM) ...
 rem --source auto, EDGE_TOKEN doc tu backend\.env, --post localhost:8000, phat lai anh o :81 (mac dinh)
-start "AIOT-edge-worker" /min cmd /c "cd /d "%ROOT%edge" && .venv\Scripts\python scripts\live_posture.py --headless > "%ROOT%.devlogs\edge_worker.log" 2>&1"
+rem --ignore-distance: HC-SR04 dang do sai (luon ~23 cm) -> bo canh bao "ngoi qua gan"; xoa co nay khi cam bien da dung
+start "AIOT-edge-worker" /min cmd /c "cd /d "%ROOT%edge" && .venv\Scripts\python scripts\live_posture.py --headless --ignore-distance > "%ROOT%.devlogs\edge_worker.log" 2>&1"
 
 echo === STARTED %date% %time% >> "%LOG%"
 timeout /t 6 /nobreak >nul

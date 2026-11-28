@@ -42,5 +42,6 @@ void loop()
     WiFiControl::update();
     UltrasonicControl::update();
     OutputControl::update();
+    ServoControl::update();
     delay(2);
 }

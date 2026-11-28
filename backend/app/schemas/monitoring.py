@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, model_validator
 
 UiStatus = Literal["good", "bad", "away"]
 
@@ -70,7 +70,29 @@ ServoDirection = Literal["up", "down", "left", "right"]
 
 
 class ServoMove(BaseModel):
-    direction: ServoDirection
+    """One step (direction, arrow buttons) or absolute angles (sliders); not both."""
+
+    direction: ServoDirection | None = None
+    pan_deg: int | None = Field(default=None, strict=True, ge=30, le=150)
+    tilt_deg: int | None = Field(default=None, strict=True, ge=0, le=50)
+
+    @model_validator(mode="after")
+    def one_kind(self) -> "ServoMove":
+        angles = self.pan_deg is not None or self.tilt_deg is not None
+        if (self.direction is None) == (not angles):
+            raise ValueError("Gửi direction, hoặc pan_deg / tilt_deg.")
+        return self
+
+    def form(self) -> dict[str, str]:
+        """Form fields of the firmware's POST /servo (WifiControl.cpp)."""
+        if self.direction is not None:
+            return {"direction": self.direction}
+        out = {}
+        if self.pan_deg is not None:
+            out["pan"] = str(self.pan_deg)
+        if self.tilt_deg is not None:
+            out["tilt"] = str(self.tilt_deg)
+        return out
 
 
 class ServoAngles(BaseModel):

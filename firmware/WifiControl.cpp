@@ -141,6 +141,32 @@ namespace
         return;
       }
 
+      // Absolute angles (slider on the website): pan=<deg>&tilt=<deg>, either one may be omitted
+      if (wifiServer.hasArg("pan") || wifiServer.hasArg("tilt")) {
+        auto current = ServoControl::targetAngles();
+        int pan = current.pan;
+        int tilt = current.tilt;
+        if (wifiServer.hasArg("pan")) {
+          const String value = wifiServer.arg("pan");
+          if (value.length() == 0 || value.length() > 3 || (value.toInt() == 0 && value != "0")) {
+            wifiServer.send(400, "text/plain", "Invalid pan");
+            return;
+          }
+          pan = value.toInt();
+        }
+        if (wifiServer.hasArg("tilt")) {
+          const String value = wifiServer.arg("tilt");
+          if (value.length() == 0 || value.length() > 3 || (value.toInt() == 0 && value != "0")) {
+            wifiServer.send(400, "text/plain", "Invalid tilt");
+            return;
+          }
+          tilt = value.toInt();
+        }
+        ServoControl::setAngles(pan, tilt);   // clamped to the allowed range
+        sendServoAngles();
+        return;
+      }
+
       using ServoControl::Direction;
       const String direction = wifiServer.arg("direction");
       if (direction == "left") ServoControl::move(Direction::Left);

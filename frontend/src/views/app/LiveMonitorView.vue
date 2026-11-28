@@ -6,7 +6,7 @@ import LineChart from '@/components/charts/LineChart.vue'
 import CameraFeed from '@/components/iot/CameraFeed.vue'
 import LedIndicator from '@/components/iot/LedIndicator.vue'
 import MetricBar from '@/components/iot/MetricBar.vue'
-import PanTiltControl from '@/components/iot/PanTiltControl.vue'
+import DeviceServoControl from '@/components/iot/DeviceServoControl.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import BentoCell from '@/components/ui/BentoCell.vue'
 import FormAlert from '@/components/ui/FormAlert.vue'
@@ -29,8 +29,6 @@ const streamUrl = computed(() =>
   relayPort.value && !isHttps ? `http://${window.location.hostname}:${relayPort.value}/stream` : null,
 )
 
-const pan = ref(device.servo.pan_deg)
-const tilt = ref(device.servo.tilt_deg)
 const buzzer = ref(device.buzzer_enabled)
 
 const sittingPct = computed(() => (r.value ? Math.min(100, (r.value.sitting_seconds / (T.sitting_max_minutes * 60)) * 100) : 0))
@@ -81,9 +79,6 @@ function togglePause(): void {
 function testBuzzer(): void {
   toast.info('Đã gửi lệnh “kêu thử” tới còi chíp (mô phỏng).')
 }
-function applyServo(): void {
-  toast.success(`Đã gửi góc camera: pan ${pan.value}°, tilt ${tilt.value}° (mô phỏng).`)
-}
 </script>
 
 <template>
@@ -104,7 +99,7 @@ function applyServo(): void {
       <button class="btn-primary" @click="claimLive">Gắn vào tài khoản của tôi</button>
     </div>
 
-    <section class="bento grid-cols-1 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+    <section class="bento grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <!-- Camera -->
       <BentoCell eyebrow="ESP32-CAM" :title="streamUrl ? 'Camera trực tiếp' : 'Khung xương tư thế · Mô phỏng'">
         <template #actions>
@@ -131,13 +126,22 @@ function applyServo(): void {
         </p>
       </BentoCell>
 
-      <!-- Verdict + LED + session -->
+      <!-- Verdict · LED · sitting time · camera aiming -->
       <div class="grid content-start gap-px bg-line">
         <div class="bg-surface p-8">
-          <p class="eyebrow">Kết luận hiện tại</p>
+          <div class="flex items-baseline justify-between gap-4">
+            <p class="eyebrow">Kết luận hiện tại</p>
+            <button
+              v-if="isAi && liveDevice?.owned"
+              class="text-xs font-medium text-muted underline-offset-4 hover:text-ink hover:underline"
+              @click="calibrateNow"
+            >
+              {{ r?.ai?.calibrated ? 'Hiệu chỉnh lại' : 'Hiệu chỉnh' }}
+            </button>
+          </div>
           <div class="mt-4 flex items-start gap-4">
             <span
-              class="mt-1 size-3 shrink-0 rounded-md"
+              class="mt-1.5 size-3 shrink-0 rounded-md"
               :class="!r ? 'bg-line' : r.status === 'bad' || sittingOver ? 'bg-alert' : r.environment === 'poor' ? 'bg-ink' : 'bg-safe'"
             />
             <div>
@@ -145,38 +149,29 @@ function applyServo(): void {
               <p class="mt-1 text-sm text-muted">{{ verdict.text }}</p>
             </div>
           </div>
-          <dl v-if="isAi && r?.ai" class="mt-6 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-6 text-xs">
-            <dt class="text-muted">Mũi so với vai</dt>
-            <dd class="num text-right" :class="r.ai.nose_rel !== null && r.ai.nose_limit !== null && r.ai.nose_rel > r.ai.nose_limit ? 'text-alert' : 'text-ink'">
-              {{ r.ai.nose_rel?.toFixed(2) ?? '—' }} / ngưỡng {{ r.ai.nose_limit?.toFixed(2) ?? '—' }}
-            </dd>
-            <dt class="text-muted">Hiệu chỉnh</dt>
-            <dd class="text-right text-ink">
-              {{ r.ai.calibrated ? 'Đã hiệu chỉnh' : 'Chưa (dùng ngưỡng mặc định)' }}
-              <button v-if="liveDevice?.owned" class="ml-2 font-medium underline underline-offset-4" @click="calibrateNow">Hiệu chỉnh</button>
-            </dd>
-            <dt class="text-muted">Cảnh báo đang bật</dt>
-            <dd class="text-right" :class="r.ai.active_alerts.length ? 'text-alert' : 'text-ink'">{{ r.ai.active_alerts.length ? r.ai.active_alerts.join(', ') : 'Không' }}</dd>
-            <dt class="text-muted">Còi</dt>
-            <dd class="text-right text-ink">{{ r.ai.buzzer === 'off' ? 'Tắt' : r.ai.buzzer === 'beep' ? 'Bíp ngắt quãng' : 'Kêu liên tục' }}</dd>
-          </dl>
+          <div class="mt-6 grid grid-cols-2 gap-6 border-t border-line pt-6">
+            <div>
+              <p class="eyebrow mb-3">Đèn trên thiết bị</p>
+              <LedIndicator :color="r?.led ?? 'off'" />
+            </div>
+            <div>
+              <div class="flex items-baseline justify-between gap-2">
+                <p class="eyebrow">Ngồi liên tục</p>
+                <button class="text-xs font-medium text-muted underline-offset-4 hover:text-ink hover:underline" @click="resetSession">Đặt lại</button>
+              </div>
+              <p class="num mt-2 text-2xl font-semibold tracking-tight" :class="sittingOver ? 'text-alert' : 'text-ink'">{{ fmtClock(r?.sitting_seconds ?? 0) }}</p>
+              <div class="mt-3 h-1.5 bg-subtle">
+                <div class="h-full transition-[width] duration-500" :class="sittingOver ? 'bg-alert' : 'bg-ink'" :style="{ width: `${sittingPct}%` }" />
+              </div>
+              <p class="mt-2 text-xs text-muted">Nhắc sau {{ T.sitting_max_minutes }} phút</p>
+            </div>
+          </div>
         </div>
 
         <div class="bg-surface p-8">
-          <p class="eyebrow mb-4">Đèn trên thiết bị</p>
-          <LedIndicator :color="r?.led ?? 'off'" size="lg" />
-        </div>
-
-        <div class="bg-surface p-8">
-          <div class="flex items-baseline justify-between">
-            <p class="eyebrow">Thời gian ngồi liên tục</p>
-            <button class="text-xs font-medium text-muted underline-offset-4 hover:text-ink hover:underline" @click="resetSession">Đặt lại</button>
-          </div>
-          <p class="num mt-3 text-3xl font-semibold tracking-tight" :class="sittingOver ? 'text-alert' : 'text-ink'">{{ fmtClock(r?.sitting_seconds ?? 0) }}</p>
-          <div class="mt-4 h-1.5 bg-subtle">
-            <div class="h-full transition-[width] duration-500" :class="sittingOver ? 'bg-alert' : 'bg-ink'" :style="{ width: `${sittingPct}%` }" />
-          </div>
-          <p class="mt-2 text-xs text-muted">Nhắc đứng dậy sau {{ T.sitting_max_minutes }} phút</p>
+          <p class="eyebrow mb-5">Xoay camera</p>
+          <DeviceServoControl v-if="liveDevice?.owned" :key="liveDevice.id" :device-id="liveDevice.id" />
+          <p v-else class="text-sm text-muted">{{ liveDevice ? 'Gắn thiết bị vào tài khoản để xoay camera.' : 'Chưa có thiết bị trực tuyến.' }}</p>
         </div>
       </div>
     </section>
@@ -200,25 +195,40 @@ function applyServo(): void {
       <div class="p-8"><MetricBar label="Ánh sáng" :value="r?.brightness ?? null" unit="" :max="255" :threshold="T.brightness_min" bad-when="below" hint="Độ sáng ảnh 0–255" /></div>
     </section>
 
-    <section class="bento grid-cols-1 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+    <section class="bento grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <BentoCell eyebrow="60 giây gần nhất" title="Góc cổ theo thời gian">
         <LineChart :points="neckSeries" unit="°" :threshold="T.neck_angle_max_deg" :height="200" summary="Góc cổ trong 60 giây gần nhất" />
       </BentoCell>
 
-      <BentoCell eyebrow="Pan-Tilt · 2× SG90" title="Điều khiển camera">
-        <PanTiltControl v-model:pan="pan" v-model:tilt="tilt" />
-        <div class="mt-8 flex items-center justify-between gap-4 border-t border-line pt-6">
-          <div>
-            <p class="text-sm font-medium text-ink">Còi chíp nhắc nhở</p>
-            <p class="text-xs text-muted">Kêu khi LED chuyển đỏ</p>
+      <div class="grid content-start gap-px bg-line">
+        <BentoCell eyebrow="AI · MediaPipe" title="Chi tiết nhận diện" class="bg-surface">
+      <dl v-if="isAi && r?.ai" class="grid grid-cols-2 gap-x-6 gap-y-3 text-xs">
+        <dt class="text-muted">Mũi so với vai</dt>
+        <dd class="num text-right" :class="r.ai.nose_rel !== null && r.ai.nose_limit !== null && r.ai.nose_rel > r.ai.nose_limit ? 'text-alert' : 'text-ink'">
+          {{ r.ai.nose_rel?.toFixed(2) ?? '—' }} / ngưỡng {{ r.ai.nose_limit?.toFixed(2) ?? '—' }}
+        </dd>
+        <dt class="text-muted">Hiệu chỉnh</dt>
+        <dd class="text-right text-ink">{{ r.ai.calibrated ? 'Đã hiệu chỉnh' : 'Chưa (dùng ngưỡng mặc định)' }}</dd>
+        <dt class="text-muted">Cảnh báo đang bật</dt>
+        <dd class="text-right" :class="r.ai.active_alerts.length ? 'text-alert' : 'text-ink'">{{ r.ai.active_alerts.length ? r.ai.active_alerts.join(', ') : 'Không' }}</dd>
+        <dt class="text-muted">Còi</dt>
+        <dd class="text-right text-ink">{{ r.ai.buzzer === 'off' ? 'Tắt' : r.ai.buzzer === 'beep' ? 'Bíp ngắt quãng' : 'Kêu liên tục' }}</dd>
+      </dl>
+          <p v-if="!(isAi && r?.ai)" class="text-sm text-muted">Hiện khi edge worker gửi kết quả AI.</p>
+        </BentoCell>
+        <BentoCell eyebrow="Thiết bị" title="Còi chíp" class="bg-surface">
+          <div class="flex items-center justify-between gap-4">
+            <div>
+              <p class="text-sm font-medium text-ink">Còi chíp nhắc nhở</p>
+              <p class="text-xs text-muted">Kêu khi LED chuyển đỏ</p>
+            </div>
+            <ToggleSwitch v-model="buzzer" label="Bật còi chíp" />
           </div>
-          <ToggleSwitch v-model="buzzer" label="Bật còi chíp" />
-        </div>
-        <div class="mt-6 flex flex-wrap gap-3">
-          <button class="btn-primary" @click="applyServo">Áp dụng góc</button>
-          <button class="btn-secondary" :disabled="!buzzer" @click="testBuzzer"><AppIcon name="volume" :size="16" /> Thử còi</button>
-        </div>
-      </BentoCell>
+          <div class="mt-6 flex flex-wrap gap-3">
+            <button class="btn-secondary" :disabled="!buzzer" @click="testBuzzer"><AppIcon name="volume" :size="16" /> Thử còi</button>
+          </div>
+        </BentoCell>
+      </div>
     </section>
   </div>
 </template>

@@ -679,7 +679,11 @@ def main() -> None:
             if args.headless:
                 if now - last_status_print > 10:
                     last_status_print = now
-                    print(f"[{datetime.now():%H:%M:%S}] {fps:.0f} fps, {r.status.value}, led {d.led}"
+                    board_cm = board.fresh_distance() if board is not None else None
+                    print(f"[{datetime.now():%H:%M:%S}] {fps:.0f} fps, {r.status.value}, led {d.led}, "
+                          f"buzzer {d.buzzer}, HC-SR04 "
+                          + (f"{board_cm:.0f} cm" if board_cm is not None else "-")
+                          + (" (ignored)" if args.ignore_distance else "")
                           + (f", sent {poster.sent}" if poster else "") + f"  {reader.label()}")
                 continue
 

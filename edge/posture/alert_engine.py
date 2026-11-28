@@ -85,14 +85,16 @@ class AlertEngine:
                distance_cm: float | None = None) -> Decision:
         th = self.th
         has_dist = distance_cm is not None and distance_cm > 0
-        seen = (frame.status != PostureStatus.NO_PERSON
-                or (has_dist and distance_cm < th.no_person_cm))
+        camera_sees = frame.status != PostureStatus.NO_PERSON
+        dark_now = frame.brightness < th.dark_brightness
+        # Report: HC-SR04 tells that someone is still there when the image is too dark for the AI.
+        # Only then: in normal light the camera decides, so a sensor that echoes off the desk or
+        # a wall cannot invent a person (red LED + buzzer with nobody in front of the board).
+        seen = camera_sees or (dark_now and has_dist and distance_cm < th.no_person_cm)
         if seen:
             self.last_seen = now
-        # Report: HC-SR04 tells that someone is still there when the image is too dark for the AI.
         # Without the sensor (webcam tests) the person "disappears" in the dark; keep them present
         # for a while so the dark room gives the yellow LED instead of switching the LED off.
-        dark_now = frame.brightness < th.dark_brightness
         still_there = (not has_dist and dark_now and self.last_seen is not None
                        and now - self.last_seen <= th.dark_presence_s)
         present = seen or still_there
@@ -107,7 +109,8 @@ class AlertEngine:
         sitting_s = (now - self.sit_start) * self.speed if (present and self.sit_start is not None) else 0.0
 
         bad_for = self.bad.update(present and frame.status == PostureStatus.BAD, now)
-        close_for = self.close.update(present and has_dist and distance_cm < th.too_close_cm, now)
+        # "Too close" is about the user: only while the camera sees someone
+        close_for = self.close.update(camera_sees and has_dist and distance_cm < th.too_close_cm, now)
         dark = frame.brightness < th.dark_brightness or frame.status == PostureStatus.UNKNOWN
         poor_for = self.poor.update(present and dark, now)
         slump_for = self.slump.update(frame.status == PostureStatus.SLUMPED, now)

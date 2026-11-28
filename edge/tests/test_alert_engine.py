@@ -157,3 +157,35 @@ def test_person_leaving_in_normal_light_turns_led_off():
     _, _, t = run(e, "good", 5, 0)
     d, _, _ = run(e, "no_person", 3, t + 0.5)               # bright, nobody: really gone
     assert d.led == "off"
+
+
+# ---------------------------------------------------------------- HC-SR04 distance
+def run_dist(engine: AlertEngine, status: str, seconds: float, start: float, distance: float,
+             brightness: float = 120.0, fps: float = 2.0):
+    alerts, d, t = [], None, start
+    for i in range(int(seconds * fps) + 1):
+        t = start + i / fps
+        d = engine.update(t, frame(status, brightness=brightness), distance)
+        alerts += d.new_alerts
+    return d, alerts, t
+
+
+def test_sensor_echo_alone_does_not_invent_a_person():
+    e = AlertEngine()                                     # nobody in front, sensor sees the desk at 20 cm
+    d, alerts, _ = run_dist(e, "no_person", 40, 0, distance=20)
+    assert d.led == "off" and d.buzzer == "off" and alerts == []
+
+
+def test_too_close_needs_the_camera_to_see_the_user():
+    e = AlertEngine()
+    d, alerts, _ = run_dist(e, "good", 11, 0, distance=30)
+    assert "too_close" in alerts and d.led == "red"
+    d, _, _ = run_dist(e, "good", 3, 12, distance=70)    # moved back: no longer too close
+    assert d.led == "green"
+
+
+def test_dark_room_with_sensor_keeps_the_user_present():
+    e = AlertEngine()
+    _, _, t = run_dist(e, "good", 3, 0, distance=60)
+    d, alerts, _ = run_dist(e, "no_person", 11, t + 0.5, distance=60, brightness=10)
+    assert d.led == "yellow" and "poor_environment" in alerts and "too_close" not in alerts

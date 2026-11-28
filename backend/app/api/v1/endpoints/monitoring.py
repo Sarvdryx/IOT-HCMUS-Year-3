@@ -69,7 +69,7 @@ async def servo_angles(device_id: uuid.UUID, user: CurrentUser, db: DbSession) -
 
 @router.post("/devices/{device_id}/servo", response_model=ServoAngles)
 async def move_servo(device_id: uuid.UUID, body: ServoMove, user: CurrentUser, db: DbSession) -> ServoAngles:
-    return await servo.control(db, user.id, str(device_id), body.direction)
+    return await servo.control(db, user.id, str(device_id), body)
 
 
 # ---------------------------------------------------------------- statistics

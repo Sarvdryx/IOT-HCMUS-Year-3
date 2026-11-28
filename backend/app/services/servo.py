@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.models.monitoring import Device
-from app.schemas.monitoring import ServoAngles, ServoDirection
+from app.schemas.monitoring import ServoAngles, ServoMove
 from app.schemas.wifi import LAN_NETWORKS
 from app.services.live_state import live_store
 from app.services.monitoring import ONLINE_S
@@ -28,7 +28,7 @@ def _stream_ip(source: str) -> IPv4Address | None:
 
 
 async def control(
-    db: AsyncSession, user_id: int, device_uuid: str, direction: ServoDirection | None = None,
+    db: AsyncSession, user_id: int, device_uuid: str, move: ServoMove | None = None,
 ) -> ServoAngles:
     edge_key = await db.scalar(select(Device.edge_key).where(Device.uuid == device_uuid, Device.owner_id == user_id))
     if edge_key is None:
@@ -49,10 +49,10 @@ async def control(
     auth = httpx.BasicAuth("admin", password.get_secret_value())
     try:
         async with httpx.AsyncClient(timeout=2, trust_env=False, follow_redirects=False, auth=auth) as client:
-            if direction is None:
+            if move is None:
                 response = await client.get(url)
             else:
-                response = await client.post(url, data={"direction": direction})
+                response = await client.post(url, data=move.form())
     except httpx.RequestError:
         raise HTTPException(502, "Không kết nối được API servo của ESP32-CAM qua cổng 8080.") from None
 
@@ -60,6 +60,8 @@ async def control(
         raise HTTPException(502, "ESP32-CAM chưa có API servo. Hãy nạp firmware đã cập nhật.")
     if response.status_code in (401, 403):
         raise HTTPException(502, "ESP32-CAM từ chối mật khẩu API của backend.")
+    if response.status_code == 400 and move is not None and move.direction is None:
+        raise HTTPException(502, "ESP32-CAM chưa hỗ trợ đặt góc trực tiếp. Hãy nạp firmware mới.")
     if response.status_code == 503:
         raise HTTPException(502, "Servo trên ESP32-CAM chưa khởi tạo được.")
     if not response.is_success:

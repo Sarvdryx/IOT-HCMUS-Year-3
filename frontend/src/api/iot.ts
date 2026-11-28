@@ -37,6 +37,9 @@ export const iotApi = {
     (await http.get<Device['servo']>(`/devices/${id}/servo`, { signal })).data,
   moveServo: async (id: string, direction: ServoDirection, signal: AbortSignal): Promise<Device['servo']> =>
     (await http.post<Device['servo']>(`/devices/${id}/servo`, { direction }, { signal })).data,
+  /** Absolute angles (sliders); pan 30-150, tilt 0-50, either one may be omitted. */
+  setServo: async (id: string, angles: Partial<Device['servo']>, signal: AbortSignal): Promise<Device['servo']> =>
+    (await http.post<Device['servo']>(`/devices/${id}/servo`, angles, { signal })).data,
 
   settings: async (): Promise<MonitorSettings> => (await http.get<MonitorSettings>('/settings/monitoring')).data,
   saveSettings: async (s: MonitorSettingsInput): Promise<MonitorSettings> =>
