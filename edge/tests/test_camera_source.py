@@ -135,3 +135,66 @@ def test_reader_reconnects_after_the_board_restarts(board, monkeypatch):
 def test_token_comes_from_the_environment(monkeypatch):
     monkeypatch.setenv("EDGE_TOKEN", "from-env")
     assert lp.read_edge_token() == "from-env"
+
+
+def board_api(password: str, status: int = 200):
+    """:8080/output of the firmware: records the commands, answers with a distance."""
+    import base64
+    import urllib.parse
+    got: list[dict] = []
+    expected = "Basic " + base64.b64encode(f"admin:{password}".encode()).decode()
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a) -> None:
+            pass
+
+        def do_POST(self) -> None:  # noqa: N802
+            form = dict(urllib.parse.parse_qsl(self.rfile.read(int(self.headers["Content-Length"])).decode()))
+            if self.headers.get("Authorization") != expected:
+                code, body = 401, b""
+            else:
+                got.append(form)
+                code, body = status, b'{"distance_cm":63.5}'
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, got
+
+
+def test_board_output_follows_the_ai_and_reads_the_distance(monkeypatch):
+    server, got = board_api("pw")
+    try:
+        monkeypatch.setattr(lp, "ESP32_API_PORT", server.server_address[1])
+        monkeypatch.setattr(lp.BoardOutput, "KEEPALIVE_S", 0.3)
+        out = lp.BoardOutput("pw")
+        out.set("127.0.0.1", "red", "beep")
+        assert wait_for(lambda: got and got[-1] == {"led": "red", "buzzer": "beep"}, 5)
+        assert wait_for(lambda: out.fresh_distance() == 63.5, 5)
+        n = len(got)
+        assert wait_for(lambda: len(got) > n, 3)               # keep-alive, board would turn off after 10 s
+        out.set("127.0.0.1", "green", "off")
+        assert wait_for(lambda: got[-1] == {"led": "green", "buzzer": "off"}, 5)
+    finally:
+        server.shutdown()
+
+
+def test_board_output_with_a_wrong_password_sends_nothing(monkeypatch):
+    server, got = board_api("right")
+    try:
+        monkeypatch.setattr(lp, "ESP32_API_PORT", server.server_address[1])
+        out = lp.BoardOutput("wrong")
+        out.set("127.0.0.1", "red", "off")
+        time.sleep(1.2)
+        assert got == [] and out.fresh_distance() is None
+    finally:
+        server.shutdown()
+
+
+def test_board_ip_only_for_a_board_stream():
+    assert lp.board_ip("http://192.168.1.5:81/stream") == "192.168.1.5"
+    assert lp.board_ip("http://127.0.0.1:81/stream") is None          # a local relay, not the board
+    assert lp.board_ip("datasets/raw/a.mp4") is None and lp.board_ip(0) is None and lp.board_ip(None) is None

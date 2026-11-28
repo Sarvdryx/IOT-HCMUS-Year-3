@@ -6,6 +6,8 @@
 #include "WiFiControl.h"
 #include "Config.h"
 #include "ServoControl.h"
+#include "OutputControl.h"
+#include "UltrasonicControl.h"
 #include "WirelessSerial.h"
 
 namespace
@@ -98,7 +100,31 @@ namespace
     wifiServer.send(200, "application/json", body);
   }
 
+  // {"distance_cm": 63.2} or {"distance_cm": null} when the HC-SR04 has no valid echo
+  void sendOutputState() {
+    float d = UltrasonicControl::getDistance();
+    char body[40];
+    if (d < 0) snprintf(body, sizeof(body), "{\"distance_cm\":null}");
+    else snprintf(body, sizeof(body), "{\"distance_cm\":%.1f}", d);
+    wifiServer.send(200, "application/json", body);
+  }
+
   void startWiFiAPI() {
+    // Edge AI worker: LED + buzzer for the current posture, reply carries the HC-SR04 distance
+    wifiServer.on("/output", HTTP_GET, []() {
+      if (!requireAdmin()) return;
+      sendOutputState();
+    });
+
+    wifiServer.on("/output", HTTP_POST, []() {
+      if (!requireAdmin()) return;
+      if (!OutputControl::apply(wifiServer.arg("led"), wifiServer.arg("buzzer"))) {
+        wifiServer.send(400, "text/plain", "led: green|yellow|red|off, buzzer: off|beep|continuous");
+        return;
+      }
+      sendOutputState();
+    });
+
     wifiServer.on("/servo", HTTP_GET, []() {
       if (!requireAdmin()) return;
       if (!ServoControl::isReady()) {

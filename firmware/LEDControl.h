@@ -1,3 +1,5 @@
+#pragma once
+
 namespace LEDControl {
     void begin();
     void set(bool green, bool yellow, bool red);

@@ -4,45 +4,63 @@
 #include "LEDControl.h"
 
 namespace {
-    constexpr unsigned long BEEP_INTERVAL_MS = 500;
+    constexpr unsigned long BEEP_ON_MS = 150;
+    constexpr unsigned long BEEP_PERIOD_MS = 1000;
 
+    BuzzerControl::Mode currentMode = BuzzerControl::Mode::Off;
     bool buzzerState = false;
-    unsigned long lastToggle = 0;
+    unsigned long patternStart = 0;
+
+    void writePin(bool enabled)
+    {
+        if (enabled != buzzerState) {
+            buzzerState = enabled;
+            LEDControl::setBuzzer(enabled);
+        }
+    }
 }
 
 namespace BuzzerControl {
 
     void begin()
     {
+        buzzerState = true;     // force the first write
         off();
-        lastToggle = millis();
         Serial.println("Buzzer module initialized");
     }
 
     void on()
     {
-        buzzerState = true;
-        LEDControl::setBuzzer(true);
+        writePin(true);
     }
 
     void off()
     {
-        buzzerState = false;
-        LEDControl::setBuzzer(false);
+        writePin(false);
+    }
+
+    void setMode(Mode mode)
+    {
+        if (mode == currentMode) {
+            return;
+        }
+        currentMode = mode;
+        patternStart = millis();
+        update();
     }
 
     void update()
     {
-        if (millis() - lastToggle < BEEP_INTERVAL_MS) {
-            return;
-        }
-
-        lastToggle = millis();
-
-        if (buzzerState) {
-            off();
-        } else {
-            on();
+        switch (currentMode) {
+            case Mode::Off:
+                writePin(false);
+                break;
+            case Mode::Continuous:
+                writePin(true);
+                break;
+            case Mode::Beep:
+                writePin((millis() - patternStart) % BEEP_PERIOD_MS < BEEP_ON_MS);
+                break;
         }
     }
 }

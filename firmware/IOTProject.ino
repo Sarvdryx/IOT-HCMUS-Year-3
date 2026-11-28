@@ -5,6 +5,7 @@
 #include "CameraControl.h"
 #include "LEDControl.h"
 #include "BuzzerControl.h"
+#include "OutputControl.h"
 #include "UltrasonicControl.h"
 #include "ServoControl.h"
 #include "WirelessSerial.h"
@@ -27,6 +28,7 @@ void setup()
     }
     LEDControl::begin();
     BuzzerControl::begin();
+    OutputControl::begin();   // LED + buzzer follow the edge AI worker (POST /output)
 
     ServoControl::begin();
 
@@ -39,5 +41,6 @@ void loop()
 {
     WiFiControl::update();
     UltrasonicControl::update();
+    OutputControl::update();
     delay(2);
 }

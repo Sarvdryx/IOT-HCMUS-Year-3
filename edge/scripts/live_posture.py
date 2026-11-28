@@ -37,6 +37,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections import deque
 from datetime import datetime
@@ -64,17 +65,21 @@ FIND_EVERY_S = 3.0      # how often --source auto asks the backend for cameras
 ESP32_STREAM_PORT = 81  # firmware/app_httpd.cpp: web server 80, stream server 80 + 1
 
 
-def read_edge_token() -> str | None:
-    """EDGE_TOKEN from the environment, else from backend/.env (written by tools/make_dev_env.py)."""
-    if os.environ.get("EDGE_TOKEN"):
-        return os.environ["EDGE_TOKEN"]
+def read_backend_env(name: str) -> str | None:
+    """`name` from the environment, else from backend/.env (written by tools/make_dev_env.py)."""
+    if os.environ.get(name):
+        return os.environ[name]
     env = EDGE_DIR.parent / "backend" / ".env"
     if env.exists():
         for line in env.read_text(encoding="utf-8").splitlines():
             key, _, value = line.partition("=")
-            if key.strip() == "EDGE_TOKEN" and value.strip():
+            if key.strip() == name and value.strip():
                 return value.strip().strip('"').strip("'")
     return None
+
+
+def read_edge_token() -> str | None:
+    return read_backend_env("EDGE_TOKEN")
 
 
 def open_capture(source: int | str) -> cv2.VideoCapture:
@@ -86,6 +91,85 @@ def open_capture(source: int | str) -> cv2.VideoCapture:
         if cap.isOpened():
             return cap
     return cv2.VideoCapture(source)
+
+
+class BoardOutput:
+    """LED + buzzer on the ESP32-CAM, following the AI (firmware POST :8080/output, Basic auth
+    admin / ESP32_API_PASSWORD). Sent when they change and every KEEPALIVE_S (the board turns
+    both off after 10 s without a command). The reply carries the HC-SR04 distance."""
+
+    KEEPALIVE_S = 3.0
+
+    def __init__(self, password: str):
+        import base64
+        self._auth = "Basic " + base64.b64encode(f"admin:{password}".encode()).decode()
+        self._want: tuple[str | None, str, str] = (None, "off", "off")    # (ip, led, buzzer)
+        self._sent: tuple | None = None
+        self._sent_at = 0.0
+        self._cond = threading.Condition()
+        self._said = ""
+        self._pause_until = 0.0
+        self.distance: float | None = None
+        self.distance_at = 0.0
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _say(self, msg: str) -> None:
+        if msg != self._said:
+            print(f"[{datetime.now():%H:%M:%S}] {msg}")
+            self._said = msg
+
+    def set(self, ip: str | None, led: str, buzzer: str) -> None:
+        with self._cond:
+            if (ip, led, buzzer) != self._want:
+                self._want = (ip, led, buzzer)
+                self._cond.notify()
+
+    def fresh_distance(self, max_age: float = 2.0) -> float | None:
+        return self.distance if time.monotonic() - self.distance_at < max_age else None
+
+    def _run(self) -> None:
+        while True:
+            with self._cond:
+                self._cond.wait(0.5)
+                want = self._want
+            ip, led, buzzer = want
+            now = time.monotonic()
+            if ip is None or now < self._pause_until:
+                continue
+            if want == self._sent and now - self._sent_at < self.KEEPALIVE_S:
+                continue
+            body = urllib.parse.urlencode({"led": led, "buzzer": buzzer}).encode()
+            req = urllib.request.Request(f"http://{ip}:{ESP32_API_PORT}/output", data=body, method="POST",
+                                         headers={"Authorization": self._auth})
+            try:
+                with _direct.open(req, timeout=2) as resp:
+                    info = json.loads(resp.read() or b"{}")
+                self._sent, self._sent_at = want, now
+                dist = info.get("distance_cm")
+                self.distance = float(dist) if isinstance(dist, (int, float)) else None
+                self.distance_at = now
+                self._say(f"Board LED {led}, buzzer {buzzer}")
+            except urllib.error.HTTPError as exc:
+                if exc.code == 404:
+                    self._say("The ESP32-CAM firmware has no /output yet: flash firmware/ to drive its LED "
+                              "and buzzer (retry in 30 s)")
+                    self._pause_until = now + 30
+                elif exc.code == 401:
+                    self._say("ESP32-CAM refused ESP32_API_PASSWORD (backend/.env must equal "
+                              "CONFIG_PASSWORD in firmware/Config.h); retry in 30 s")
+                    self._pause_until = now + 30
+                else:
+                    self._say(f"POST /output on the ESP32-CAM failed: HTTP {exc.code}")
+            except (urllib.error.URLError, OSError, ValueError) as exc:
+                self._say(f"Cannot reach the ESP32-CAM API at {ip}:{ESP32_API_PORT} ({exc})")
+
+
+def board_ip(source) -> str | None:
+    """Host of an ESP32-CAM stream URL (http://<ip>:81/stream), else None."""
+    if isinstance(source, str) and source.startswith("http") and source.rstrip("/").endswith("/stream"):
+        host = source.split("//", 1)[1].split("/", 1)[0].split(":")[0]
+        return None if host in ("127.0.0.1", "localhost") else host
+    return None
 
 
 class CameraFinder:
@@ -373,6 +457,10 @@ def main() -> None:
                          "(default 81 for auto / stream URLs, 0 = off)")
     ap.add_argument("--calibrate-at-start", action="store_true",
                     help="calibrate on the first 5 s (sit straight, or a video that starts with GOOD)")
+    ap.add_argument("--no-board-output", action="store_true",
+                    help="do not drive the LED / buzzer of the ESP32-CAM (POST :8080/output)")
+    ap.add_argument("--ignore-distance", action="store_true",
+                    help="ignore the HC-SR04 distance reported by the board (no 'too close' alert)")
     args = ap.parse_args()
     if args.no_post:
         args.post = None
@@ -403,7 +491,14 @@ def main() -> None:
             sys.exit(f"Cannot serve on port {args.serve}: {exc} (another live_posture.py still running? stop_dev.bat)")
         print(f"Relay: http://127.0.0.1:{args.serve}/stream (this PC), "
               f"http://{lan_ip()}:{args.serve}/stream (LAN); the Live page opens it by itself")
-    distance = 0.0                      # 0 = no sensor
+    distance = 0.0                      # 0 = no sensor; +/- keys fake one in the preview window
+    board = None
+    if not args.no_board_output and (args.source == "auto" or board_ip(args.source)):
+        password = read_backend_env("ESP32_API_PASSWORD")
+        if password:
+            board = BoardOutput(password)
+        else:
+            print("ESP32_API_PASSWORD is not set (backend/.env): the board's LED and buzzer are not driven")
     calib: dict[str, list[float]] | None = None
     calib_until = 0.0
     rec_writer = rec_file = None
@@ -434,7 +529,11 @@ def main() -> None:
             now = time.monotonic()
             fps_t.append(now)
             r = est.process(frame, int((now - t_start) * 1000))
-            d = engine.update(now, r, distance or None)
+            sensed = None if board is None or args.ignore_distance else board.fresh_distance()
+            dist = sensed if sensed is not None else distance
+            d = engine.update(now, r, dist or None)
+            if board is not None:
+                board.set(board_ip(reader.current), d.led, d.buzzer)
             if calib_pending and r.status in (PostureStatus.GOOD, PostureStatus.BAD):
                 calib, calib_until, calib_pending, calib_id = {"neck": [], "nose": []}, now + CALIB_S, False, 0
                 print("Calibrating on the next 5 s ...")
@@ -456,7 +555,7 @@ def main() -> None:
             fps = (len(fps_t) - 1) / (fps_t[-1] - fps_t[0]) if len(fps_t) > 1 else 0
             if poster:
                 truth = reader.label()
-                poster.offer(state_payload(r, d, params, distance, fps, str(reader.current or args.source),
+                poster.offer(state_payload(r, d, params, dist, fps, str(reader.current or args.source),
                                            truth.split("truth: ")[-1] if "truth: " in truth else "", args.device,
                                            args.serve or None))
                 if d.sos:
@@ -491,7 +590,7 @@ def main() -> None:
 
             if rec_writer:
                 rec_writer.writerow({"t_s": round(now - t_start, 3), "led": d.led, "buzzer": d.buzzer,
-                                     "distance_cm": distance or "", **r.row()})
+                                     "distance_cm": dist or "", **r.row()})
 
             for a in d.new_alerts:
                 print(f"[{datetime.now():%H:%M:%S}] ALERT {a}")
@@ -518,7 +617,7 @@ def main() -> None:
             put(img, f"neck {neck}{'' if r.ear_in_frame else ' (no ear)'} / {params.neck_limit():.0f}  "
                      f"nose {nose} / {params.nose_limit():.2f}{'  CAL' if params.calibrated else ''}", 46)
             put(img, f"tilt {tilt} deg  conf {r.confidence:.2f}  light {r.brightness:.0f}", 66)
-            dist_txt = f"  dist {distance:.0f} cm" if distance else "  dist -"
+            dist_txt = f"  dist {dist:.0f} cm" if dist else "  dist -"
             put(img, f"sitting {d.sitting_s / 60:.1f} min{'  DEMO x90' if args.demo else ''}{dist_txt}", 86)
             put(img, f"{fps:.0f} fps  infer {r.inference_ms:.0f} ms  {reader.label()}", h - 12, (200, 200, 200), 0.45)
             if d.active:
