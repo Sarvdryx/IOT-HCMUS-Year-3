@@ -10,6 +10,11 @@ Edge worker for the website (no window, pushes the state to the backend):
     python scripts/live_posture.py --source http://127.0.0.1:81/stream --headless \
         --post http://localhost:8000/api/v1/edge/state --token <EDGE_TOKEN> --calibrate-at-start
 
+Real ESP32-CAM: its stream server serves one viewer at a time, so let the worker keep the
+only link to the board and re-serve the frames on this PC (website: camera IP = this PC):
+    python scripts/live_posture.py --source http://192.168.1.88:81/stream --serve 81 \
+        --post http://localhost:8000/api/v1/edge/state --token <EDGE_TOKEN>
+
 Keys:
     C  calibrate: sit straight, hold 5 s -> baseline neck angle
     D  toggle demo mode (sitting time x90)
@@ -41,11 +46,13 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from posture.alert_engine import AlertEngine, Thresholds  # noqa: E402
 from posture.features import PoseEstimator, PostureParams, PostureStatus, draw_skeleton  # noqa: E402
+from posture.mjpeg_relay import FrameRelay, lan_ip, start_relay  # noqa: E402
 from posture.video_source import VideoPlayer  # noqa: E402
 
 EDGE_DIR = Path(__file__).resolve().parents[1]
 LED_BGR = {"green": (105, 150, 5), "yellow": (0, 200, 250), "red": (38, 38, 220), "off": (90, 90, 90)}
 CALIB_S = 5.0
+STATUS_GIVE_UP = 20     # failed /status polls in a row before assuming a real board (no /status there)
 
 
 class LatestFrame:
@@ -67,14 +74,19 @@ class LatestFrame:
             threading.Thread(target=self._poll_status, daemon=True).start()
 
     def _poll_status(self) -> None:
-        while self.running:
+        # Only fake_esp32.py answers /status on the stream port. A real ESP32-CAM queues the
+        # request behind the running stream (one task per server), so stop asking it soon.
+        failures = 0
+        while self.running and failures < STATUS_GIVE_UP:
             try:
                 with urllib.request.urlopen(self._status_url, timeout=1) as resp:
                     info = json.loads(resp.read())
-                if info.get("fake"):
-                    self._label = f"{info.get('video', '')}  truth: {info.get('label', '')}"
+                if not info.get("fake"):
+                    return
+                failures = 0
+                self._label = f"{info.get('video', '')}  truth: {info.get('label', '')}"
             except (urllib.error.URLError, OSError, ValueError):
-                pass
+                failures += 1
             time.sleep(0.5)
 
     def _run(self) -> None:
@@ -258,6 +270,8 @@ def main() -> None:
     ap.add_argument("--token", default=None, help="EDGE_TOKEN of the backend")
     ap.add_argument("--headless", action="store_true", help="no preview window (edge worker)")
     ap.add_argument("--device", default="edge-1", help="device name sent to the backend (one per camera)")
+    ap.add_argument("--serve", type=int, default=None, metavar="PORT",
+                    help="re-serve the camera frames at http://<this PC>:PORT/stream (use 81 with a real ESP32-CAM)")
     ap.add_argument("--calibrate-at-start", action="store_true",
                     help="calibrate on the first 5 s (sit straight, or a video that starts with GOOD)")
     args = ap.parse_args()
@@ -268,6 +282,16 @@ def main() -> None:
     est = PoseEstimator(params, variant=args.model)
     engine = AlertEngine(Thresholds(), speed=90.0 if args.demo else 1.0)
     reader = open_source(args.source, args.speed)
+    relay = server = None
+    if args.serve is not None:
+        relay = FrameRelay()
+        try:
+            server = start_relay(relay, args.serve, str(args.source))
+        except OSError as exc:
+            reader.stop()
+            sys.exit(f"Cannot serve on port {args.serve}: {exc} (is fake_esp32.py still running?)")
+        print(f"Relay: http://127.0.0.1:{args.serve}/stream (this PC), "
+              f"http://{lan_ip()}:{args.serve}/stream (LAN) -> website camera IP = this PC")
     distance = 0.0                      # 0 = no sensor
     calib: dict[str, list[float]] | None = None
     calib_until = 0.0
@@ -294,6 +318,8 @@ def main() -> None:
                     break
                 continue
             last_seq = seq
+            if relay:
+                relay.publish(frame)
             now = time.monotonic()
             fps_t.append(now)
             r = est.process(frame, int((now - t_start) * 1000))
@@ -425,6 +451,9 @@ def main() -> None:
     finally:
         if rec_file:
             rec_file.close()
+        if relay:
+            relay.stop()
+            server.shutdown()
         reader.stop()
         est.close()
         if not args.headless:

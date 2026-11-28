@@ -76,7 +76,25 @@ Log ở `runs/run_log.txt`.
 | Phân tích, chọn ngưỡng | `python scripts/analyze.py` | `runs/analysis_lite/report.md`, biểu đồ, `thresholds.json` |
 | Xem trực tiếp | `live_webcam.bat` (webcam) / `live_video.bat` (video đã quay, có hiện nhãn thật) / `python scripts/live_posture.py --source <0 \| URL \| file.mp4 \| thư mục>` | Khung xương, trạng thái, LED ảo; phím `C` hiệu chỉnh 5 s, `D` demo ×90, `R` ghi CSV |
 | ESP32-CAM giả | `fake_esp32.bat` hoặc `python scripts/fake_esp32.py [--video file.mp4]` | Phát video ra `http://<ip>:81/stream`, `/capture` và UDP `[wifi-status]` cổng 4210 — trang Giám sát trực tiếp dùng được khi chưa có thiết bị |
-| Test logic cảnh báo | `python -m pytest tests -q` | |
+| Test logic cảnh báo và relay | `python -m pytest tests -q` | |
+
+### Chạy với ESP32-CAM thật
+
+Server stream của firmware (`firmware/app_httpd.cpp`, dựa trên ví dụ CameraWebServer) chỉ phục vụ
+**một** kết nối `/stream` mỗi lúc: kết nối thứ hai chờ mãi cho tới khi kết nối đầu đóng. Vì vậy worker
+giữ kết nối duy nhất tới ESP32 và phát lại ảnh trên máy tính bằng `--serve` (`posture/mjpeg_relay.py`):
+
+```bat
+cd edge
+.venv\Scripts\python scripts\live_posture.py --source http://<IP ESP32>:81/stream --serve 81 ^
+    --post http://127.0.0.1:8000/api/v1/edge/state --token <EDGE_TOKEN>
+```
+
+- Không chạy `fake_esp32.py` cùng lúc (cùng cổng 81; worker sẽ báo lỗi và thoát).
+- Trang Giám sát trực tiếp: nhập IP **máy chạy worker** (`127.0.0.1` trên chính máy đó), không nhập IP ESP32,
+  và không mở `http://<IP ESP32>:81/stream` ở tab khác khi worker đang chạy.
+- `--source` vẫn là IP ESP32 nên backend biết IP thật để điều khiển servo (cổng 8080).
+- Windows Firewall: cho phép Python nhận kết nối cổng 81 nếu máy khác trong LAN cần xem.
 
 Đặc trưng dùng để phân loại (`posture/features.py`):
 - **Mũi so với vai** (`nose_rel`, theo bề rộng vai): đặc trưng chính, vẫn dùng được khi đỉnh đầu ra ngoài khung hình.
