@@ -135,3 +135,47 @@ def test_reader_reconnects_after_the_board_restarts(board, monkeypatch):
 def test_token_comes_from_the_environment(monkeypatch):
     monkeypatch.setenv("EDGE_TOKEN", "from-env")
     assert lp.read_edge_token() == "from-env"
+
+
+def esp32_api() -> ThreadingHTTPServer:
+    """:8080 of the firmware: every route needs Basic auth (WebServer.requestAuthentication)."""
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a) -> None:
+            pass
+
+        def do_GET(self) -> None:  # noqa: N802
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="Login Required"')
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def test_lan_scan_finds_the_board_by_its_ports(board, monkeypatch):
+    api = esp32_api()
+    try:
+        monkeypatch.setattr(lp, "ESP32_STREAM_PORT", board.port)
+        monkeypatch.setattr(lp, "ESP32_API_PORT", api.server_address[1])
+        assert lp.scan_for_esp32(prefix="127.0.0", timeout=0.2) == ["127.0.0.1"]
+        monkeypatch.setattr(lp, "ESP32_API_PORT", board.port)      # stream open but no firmware API
+        assert lp.scan_for_esp32(prefix="127.0.0", timeout=0.2) == []
+    finally:
+        api.shutdown()
+
+
+def test_finder_scans_the_lan_when_udp_is_silent(board, monkeypatch):
+    monkeypatch.setattr(lp, "ESP32_STREAM_PORT", board.port)
+    monkeypatch.setattr(lp, "FIND_EVERY_S", 0.1)
+    monkeypatch.setattr(lp, "SCAN_AFTER_S", 0.3)
+    monkeypatch.setattr(lp, "scan_for_esp32", lambda: ["127.0.0.1"])
+    api = backend([])                                          # the backend heard nothing on UDP
+    try:
+        finder = lp.CameraFinder(f"http://127.0.0.1:{api.server_address[1]}/api/v1/edge/cameras", TOKEN)
+        assert wait_for(lambda: finder() is not None, 5)
+        assert finder() == f"http://127.0.0.1:{board.port}/stream"
+        assert finder.via_scan
+    finally:
+        api.shutdown()

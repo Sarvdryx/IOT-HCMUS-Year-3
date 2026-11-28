@@ -33,12 +33,14 @@ import argparse
 import csv
 import json
 import os
+import socket
 import sys
 import threading
 import time
 import urllib.error
 import urllib.request
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
@@ -62,6 +64,9 @@ DEFAULT_POST = "http://127.0.0.1:8000/api/v1/edge/state"
 STALL_S = 3.0           # no frame for this long -> reopen the stream (board restarted, Wi-Fi dropped)
 FIND_EVERY_S = 3.0      # how often --source auto asks the backend for cameras
 ESP32_STREAM_PORT = 81  # firmware/app_httpd.cpp: web server 80, stream server 80 + 1
+ESP32_API_PORT = 8080   # firmware/Config.h WIFI_API_PORT (Basic auth: /status, /wifi, /servo)
+SCAN_AFTER_S = 10.0     # no UDP announcement for this long -> look for the board on the LAN
+SCAN_EVERY_S = 30.0     # at most one LAN scan (or alive check of a scanned board) per this period
 
 
 def read_edge_token() -> str | None:
@@ -80,21 +85,62 @@ def read_edge_token() -> str | None:
 def open_capture(source: int | str) -> cv2.VideoCapture:
     """Open a webcam index or a stream URL; network streams get short timeouts so a dead board
     does not block for 30 s."""
-    if isinstance(source, str) and hasattr(cv2, "CAP_PROP_OPEN_TIMEOUT_MSEC"):
-        cap = cv2.VideoCapture(source, cv2.CAP_FFMPEG, [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 5000,
-                                                       cv2.CAP_PROP_READ_TIMEOUT_MSEC, 5000])
-        if cap.isOpened():
-            return cap
+    if isinstance(source, str) and source.startswith("http") and hasattr(cv2, "CAP_PROP_OPEN_TIMEOUT_MSEC"):
+        # no retry without timeouts: a board busy with another viewer would block it for minutes
+        return cv2.VideoCapture(source, cv2.CAP_FFMPEG, [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 5000,
+                                                        cv2.CAP_PROP_READ_TIMEOUT_MSEC, 5000])
     return cv2.VideoCapture(source)
 
 
+_direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # LAN devices: never via a proxy
+
+
+def _port_open(ip: str, port: int, timeout: float) -> bool:
+    try:
+        with socket.create_connection((ip, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _is_esp32_api(ip: str, timeout: float = 1.5) -> bool:
+    """The team firmware answers /status on :8080 with 401 + Basic auth (requireAdmin)."""
+    try:
+        _direct.open(f"http://{ip}:{ESP32_API_PORT}/status", timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        return exc.code == 401 and "basic" in (exc.headers.get("WWW-Authenticate") or "").lower()
+    except (urllib.error.URLError, OSError):
+        return False
+    return False
+
+
+def scan_for_esp32(prefix: str | None = None, timeout: float = 0.5) -> list[str]:
+    """IPs on this PC's /24 with the ESP32-CAM stream port open and the firmware's API on 8080.
+
+    Fallback when the board's UDP broadcasts never reach this PC (router filtering broadcasts,
+    firewall): about 2 s for 254 addresses."""
+    skip = set()
+    if prefix is None:
+        me = lan_ip()
+        if me.startswith("127."):
+            return []
+        prefix, skip = me.rsplit(".", 1)[0], {me}
+    hosts = [f"{prefix}.{i}" for i in range(1, 255) if f"{prefix}.{i}" not in skip]
+    with ThreadPoolExecutor(max_workers=64) as pool:
+        open_ = list(pool.map(lambda h: _port_open(h, ESP32_STREAM_PORT, timeout), hosts))
+    return [h for h, ok in zip(hosts, open_) if ok and _is_esp32_api(h)]
+
+
 class CameraFinder:
-    """--source auto: the ESP32-CAM the backend heard on UDP 4210 (GET /edge/cameras)."""
+    """--source auto: the ESP32-CAM the backend heard on UDP 4210 (GET /edge/cameras); if none
+    is heard for SCAN_AFTER_S, the board is looked for directly on the LAN (scan_for_esp32)."""
 
     def __init__(self, cameras_url: str, token: str):
         self.url, self.token = cameras_url, token
         self.camera_id: str | None = None
         self.stream: str | None = None
+        self.via_scan = False
+        self.healthy = lambda: False      # set by main(): frames are arriving from the current stream
         self._said = ""
         threading.Thread(target=self._run, daemon=True).start()
 
@@ -103,28 +149,56 @@ class CameraFinder:
             print(f"[{datetime.now():%H:%M:%S}] {msg}")
             self._said = msg
 
+    def _announced(self) -> list[dict]:
+        """STA cameras the backend heard on UDP (empty if none or if the backend is unreachable)."""
+        try:
+            req = urllib.request.Request(self.url, headers={"X-Edge-Token": self.token})
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                info = json.loads(resp.read())
+        except urllib.error.HTTPError as exc:
+            self._say(f"GET {self.url} failed: HTTP {exc.code}" + (" (wrong EDGE_TOKEN?)" if exc.code == 401 else ""))
+            return []
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            self._say(f"Backend not reachable at {self.url} ({exc}); is it running?")
+            return []
+        if not info.get("listening"):
+            self._say(f"Backend is not listening on UDP {info.get('port')}: {info.get('error') or ''}")
+        return [c for c in info.get("cameras", []) if c.get("mode") == "STA"]
+
+    def _use(self, camera_id: str, ip: str, via_scan: bool, note: str = "") -> None:
+        stream = f"http://{ip}:{ESP32_STREAM_PORT}/stream"
+        if stream != self.stream:
+            self._say(f"ESP32-CAM {camera_id} at {ip}{note}")
+        self.camera_id, self.stream, self.via_scan = camera_id, stream, via_scan
+
     def _run(self) -> None:
+        silent_since = time.monotonic()      # since when no UDP announcement was heard
+        next_scan = 0.0
         while True:
-            try:
-                req = urllib.request.Request(self.url, headers={"X-Edge-Token": self.token})
-                with urllib.request.urlopen(req, timeout=3) as resp:
-                    info = json.loads(resp.read())
-                cams = [c for c in info.get("cameras", []) if c.get("mode") == "STA"]
-                if not info.get("listening"):
-                    self._say(f"Backend is not listening on UDP {info.get('port')}: {info.get('error') or ''}")
-                elif not cams:
+            cams = self._announced()
+            now = time.monotonic()
+            if cams:
+                silent_since = now
+                cam = next((c for c in cams if c["id"] == self.camera_id), cams[0])
+                self._use(cam["id"], cam["ip"], False,
+                          f" ({len(cams)} cameras, using the first)" if len(cams) > 1 else "")
+            elif now - silent_since < SCAN_AFTER_S:
+                if self.stream is None:
                     self._say("Waiting for an ESP32-CAM on the Wi-Fi (it announces itself every 5 s) ...")
+            elif now >= next_scan:
+                next_scan = now + SCAN_EVERY_S
+                ip = self.stream.split("//")[1].split(":")[0] if self.stream else None
+                if ip and (self.healthy() or _port_open(ip, ESP32_STREAM_PORT, 2.0)):
+                    pass                                         # current board still there
                 else:
-                    cam = next((c for c in cams if c["id"] == self.camera_id), cams[0])
-                    stream = f"http://{cam['ip']}:{ESP32_STREAM_PORT}/stream"
-                    if stream != self.stream:
-                        self._say(f"ESP32-CAM {cam['id']} at {cam['ip']}"
-                                  + (f" ({len(cams)} cameras, using the first)" if len(cams) > 1 else ""))
-                    self.camera_id, self.stream = cam["id"], stream
-            except urllib.error.HTTPError as exc:
-                self._say(f"GET {self.url} failed: HTTP {exc.code}" + (" (wrong EDGE_TOKEN?)" if exc.code == 401 else ""))
-            except (urllib.error.URLError, OSError, ValueError) as exc:
-                self._say(f"Backend not reachable at {self.url} ({exc}); is it running?")
+                    self._say("No UDP announcement from an ESP32-CAM (router or firewall drops it); "
+                              "looking for it on the LAN ...")
+                    found = scan_for_esp32()
+                    if found:
+                        self._use(f"ip-{found[0]}", found[0], True, " (found on the LAN, not via UDP)")
+                    else:
+                        self._say("No ESP32-CAM found on this network; is it on the same Wi-Fi? "
+                                  f"Next try in {SCAN_EVERY_S:.0f} s")
             time.sleep(FIND_EVERY_S)
 
     def __call__(self) -> str | None:
@@ -144,6 +218,7 @@ class LatestFrame:
         self.current: int | str | None = None
         self.frame: np.ndarray | None = None
         self.seq = 0
+        self.last_frame_at = 0.0
         self.running = True
         self.lock = threading.Lock()
         threading.Thread(target=self._run, daemon=True).start()
@@ -162,10 +237,13 @@ class LatestFrame:
                 if want is None:
                     time.sleep(0.5)
                     continue
+                if warned != want:
+                    print(f"[{datetime.now():%H:%M:%S}] Opening {want} ...")
                 cap = open_capture(want)
                 if not cap.isOpened():
                     if warned != want:
-                        print(f"[{datetime.now():%H:%M:%S}] Cannot open {want!r}, retrying ...")
+                        print(f"[{datetime.now():%H:%M:%S}] Cannot open {want!r} (another viewer on the board? "
+                              "close any browser tab showing the ESP32 IP directly); retrying ...")
                         warned = want
                     cap.release()
                     cap = None
@@ -183,7 +261,7 @@ class LatestFrame:
                 else:
                     time.sleep(0.05)
                 continue
-            last_frame = time.monotonic()
+            last_frame = self.last_frame_at = time.monotonic()
             with self.lock:
                 self.frame, self.seq = img, self.seq + 1
         if cap is not None:
@@ -393,6 +471,8 @@ def main() -> None:
     est = PoseEstimator(params, variant=args.model)
     engine = AlertEngine(Thresholds(), speed=90.0 if args.demo else 1.0)
     reader = open_source(args.source, args.speed, finder)
+    if finder is not None:
+        finder.healthy = lambda: time.monotonic() - reader.last_frame_at < 10
     relay = server = None
     if args.serve:
         relay = FrameRelay()

@@ -89,6 +89,8 @@ cd edge
 Mặc định (`--source auto`), worker:
 1. Hỏi backend `GET /api/v1/edge/cameras` xem ESP32-CAM nào vừa báo `[wifi-status]` qua UDP 4210
    (backend giữ cổng UDP này nên worker không tự nghe), rồi mở `http://<IP ESP32>:81/stream`.
+   Nếu 10 giây không nghe thấy gói UDP nào (router lọc broadcast, tường lửa), worker tự dò mạng /24
+   của máy: thiết bị mở cổng 81 và trả 401 Basic auth ở `:8080/status` (API của firmware) là ESP32-CAM.
 2. Tự mở lại luồng khi mất hình quá 3 giây (ESP32 khởi động lại, rớt Wi-Fi) hoặc khi ESP32 đổi IP.
 3. Đọc `EDGE_TOKEN` trong `backend/.env`, gửi kết quả tới `http://127.0.0.1:8000/api/v1/edge/state`.
 4. Phát lại ảnh ở `http://<máy này>:81/stream` (`posture/mjpeg_relay.py`). Server stream của firmware
