@@ -1,19 +1,20 @@
-"""Live posture check from a webcam or the ESP32-CAM stream.
+"""Live posture check on the ESP32-CAM stream (edge AI worker of the website).
 
-    python scripts/live_posture.py                                 # laptop webcam
+    python scripts/live_posture.py                 # find the ESP32-CAM, post to the local backend
+    python scripts/live_posture.py --headless      # same, without the preview window (start_dev.bat)
+
+By default (--source auto) the worker asks the backend which ESP32-CAM announced itself on
+UDP 4210 (GET /edge/cameras), opens its :81/stream, reconnects when the board restarts or
+changes IP, reads EDGE_TOKEN from backend/.env and re-serves the frames on this PC at
+:81/stream, because the board serves only one viewer at a time. The website shows that relay.
+
+Other sources, for tests:
     python scripts/live_posture.py --source http://192.168.1.88:81/stream
+    python scripts/live_posture.py --source 0 --no-post                 # laptop webcam, preview only
     python scripts/live_posture.py --demo                          # 45 min sitting -> 30 s
     python scripts/live_posture.py --source datasets/raw/p01_s01_45_bright.mp4   # recorded video
     python scripts/live_posture.py --source datasets/raw                         # all videos, looped
 
-Edge worker for the website (no window, pushes the state to the backend):
-    python scripts/live_posture.py --source http://127.0.0.1:81/stream --headless \
-        --post http://localhost:8000/api/v1/edge/state --token <EDGE_TOKEN> --calibrate-at-start
-
-Real ESP32-CAM: its stream server serves one viewer at a time, so let the worker keep the
-only link to the board and re-serve the frames on this PC (website: camera IP = this PC):
-    python scripts/live_posture.py --source http://192.168.1.88:81/stream --serve 81 \
-        --post http://localhost:8000/api/v1/edge/state --token <EDGE_TOKEN>
 
 Keys:
     C  calibrate: sit straight, hold 5 s -> baseline neck angle
@@ -31,6 +32,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import sys
 import threading
 import time
@@ -40,8 +42,12 @@ from collections import deque
 from datetime import datetime
 from pathlib import Path
 
-import cv2
-import numpy as np
+# Quiet OpenCV/FFmpeg: every retry while the board is off would print several warning lines.
+os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")
+os.environ.setdefault("OPENCV_FFMPEG_LOGLEVEL", "-8")
+
+import cv2  # noqa: E402
+import numpy as np  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from posture.alert_engine import AlertEngine, Thresholds  # noqa: E402
@@ -52,62 +58,146 @@ from posture.video_source import VideoPlayer  # noqa: E402
 EDGE_DIR = Path(__file__).resolve().parents[1]
 LED_BGR = {"green": (105, 150, 5), "yellow": (0, 200, 250), "red": (38, 38, 220), "off": (90, 90, 90)}
 CALIB_S = 5.0
-STATUS_GIVE_UP = 20     # failed /status polls in a row before assuming a real board (no /status there)
+DEFAULT_POST = "http://127.0.0.1:8000/api/v1/edge/state"
+STALL_S = 3.0           # no frame for this long -> reopen the stream (board restarted, Wi-Fi dropped)
+FIND_EVERY_S = 3.0      # how often --source auto asks the backend for cameras
+ESP32_STREAM_PORT = 81  # firmware/app_httpd.cpp: web server 80, stream server 80 + 1
+
+
+def read_edge_token() -> str | None:
+    """EDGE_TOKEN from the environment, else from backend/.env (written by tools/make_dev_env.py)."""
+    if os.environ.get("EDGE_TOKEN"):
+        return os.environ["EDGE_TOKEN"]
+    env = EDGE_DIR.parent / "backend" / ".env"
+    if env.exists():
+        for line in env.read_text(encoding="utf-8").splitlines():
+            key, _, value = line.partition("=")
+            if key.strip() == "EDGE_TOKEN" and value.strip():
+                return value.strip().strip('"').strip("'")
+    return None
+
+
+def open_capture(source: int | str) -> cv2.VideoCapture:
+    """Open a webcam index or a stream URL; network streams get short timeouts so a dead board
+    does not block for 30 s."""
+    if isinstance(source, str) and hasattr(cv2, "CAP_PROP_OPEN_TIMEOUT_MSEC"):
+        cap = cv2.VideoCapture(source, cv2.CAP_FFMPEG, [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 5000,
+                                                       cv2.CAP_PROP_READ_TIMEOUT_MSEC, 5000])
+        if cap.isOpened():
+            return cap
+    return cv2.VideoCapture(source)
+
+
+class CameraFinder:
+    """--source auto: the ESP32-CAM the backend heard on UDP 4210 (GET /edge/cameras)."""
+
+    def __init__(self, cameras_url: str, token: str):
+        self.url, self.token = cameras_url, token
+        self.camera_id: str | None = None
+        self.stream: str | None = None
+        self._said = ""
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _say(self, msg: str) -> None:
+        if msg != self._said:
+            print(f"[{datetime.now():%H:%M:%S}] {msg}")
+            self._said = msg
+
+    def _run(self) -> None:
+        while True:
+            try:
+                req = urllib.request.Request(self.url, headers={"X-Edge-Token": self.token})
+                with urllib.request.urlopen(req, timeout=3) as resp:
+                    info = json.loads(resp.read())
+                cams = [c for c in info.get("cameras", []) if c.get("mode") == "STA"]
+                if not info.get("listening"):
+                    self._say(f"Backend is not listening on UDP {info.get('port')}: {info.get('error') or ''}")
+                elif not cams:
+                    self._say("Waiting for an ESP32-CAM on the Wi-Fi (it announces itself every 5 s) ...")
+                else:
+                    cam = next((c for c in cams if c["id"] == self.camera_id), cams[0])
+                    stream = f"http://{cam['ip']}:{ESP32_STREAM_PORT}/stream"
+                    if stream != self.stream:
+                        self._say(f"ESP32-CAM {cam['id']} at {cam['ip']}"
+                                  + (f" ({len(cams)} cameras, using the first)" if len(cams) > 1 else ""))
+                    self.camera_id, self.stream = cam["id"], stream
+            except urllib.error.HTTPError as exc:
+                self._say(f"GET {self.url} failed: HTTP {exc.code}" + (" (wrong EDGE_TOKEN?)" if exc.code == 401 else ""))
+            except (urllib.error.URLError, OSError, ValueError) as exc:
+                self._say(f"Backend not reachable at {self.url} ({exc}); is it running?")
+            time.sleep(FIND_EVERY_S)
+
+    def __call__(self) -> str | None:
+        return self.stream
 
 
 class LatestFrame:
-    """Read frames in a thread and keep only the newest (an MJPEG stream must not lag)."""
+    """Read frames in a thread and keep only the newest (an MJPEG stream must not lag).
 
-    def __init__(self, source: int | str):
-        self.cap = cv2.VideoCapture(source)
-        if not self.cap.isOpened():
-            sys.exit(f"Cannot open source {source!r}")
+    `source` is a webcam index / URL, or a callable returning the current URL (None = not known
+    yet). The stream is reopened when it stalls or when the callable returns another URL, so the
+    worker survives a board restart or a Wi-Fi change.
+    """
+
+    def __init__(self, source):
+        self._source_fn = source if callable(source) else (lambda: source)
+        self.current: int | str | None = None
         self.frame: np.ndarray | None = None
         self.seq = 0
         self.running = True
         self.lock = threading.Lock()
-        self._label = ""
         threading.Thread(target=self._run, daemon=True).start()
-        if isinstance(source, str) and source.startswith("http") and source.rstrip("/").endswith("/stream"):
-            # fake_esp32.py exposes the replayed video's ground-truth label at /status
-            self._status_url = source.rstrip("/")[: -len("/stream")] + "/status"
-            threading.Thread(target=self._poll_status, daemon=True).start()
-
-    def _poll_status(self) -> None:
-        # Only fake_esp32.py answers /status on the stream port. A real ESP32-CAM queues the
-        # request behind the running stream (one task per server), so stop asking it soon.
-        failures = 0
-        while self.running and failures < STATUS_GIVE_UP:
-            try:
-                with urllib.request.urlopen(self._status_url, timeout=1) as resp:
-                    info = json.loads(resp.read())
-                if not info.get("fake"):
-                    return
-                failures = 0
-                self._label = f"{info.get('video', '')}  truth: {info.get('label', '')}"
-            except (urllib.error.URLError, OSError, ValueError):
-                failures += 1
-            time.sleep(0.5)
 
     def _run(self) -> None:
+        cap = None
+        last_frame = 0.0
+        warned = None
         while self.running:
-            ok, img = self.cap.read()
+            want = self._source_fn()
+            if cap is None or want != self.current:
+                if cap is not None:
+                    cap.release()
+                    print(f"[{datetime.now():%H:%M:%S}] Camera source changed -> {want}")
+                cap, self.current = None, want
+                if want is None:
+                    time.sleep(0.5)
+                    continue
+                cap = open_capture(want)
+                if not cap.isOpened():
+                    if warned != want:
+                        print(f"[{datetime.now():%H:%M:%S}] Cannot open {want!r}, retrying ...")
+                        warned = want
+                    cap.release()
+                    cap = None
+                    time.sleep(2)
+                    continue
+                print(f"[{datetime.now():%H:%M:%S}] Reading {want}")
+                warned, last_frame = None, time.monotonic()
+            ok, img = cap.read()
             if not ok:
-                time.sleep(0.05)
+                if time.monotonic() - last_frame > STALL_S:
+                    print(f"[{datetime.now():%H:%M:%S}] No frame for {STALL_S:.0f} s, reconnecting ...")
+                    cap.release()
+                    cap = None
+                    time.sleep(1)
+                else:
+                    time.sleep(0.05)
                 continue
+            last_frame = time.monotonic()
             with self.lock:
                 self.frame, self.seq = img, self.seq + 1
+        if cap is not None:
+            cap.release()
 
     def get(self) -> tuple[int, np.ndarray | None]:
         with self.lock:
             return self.seq, self.frame
 
     def label(self) -> str:
-        return self._label
+        return ""
 
     def stop(self) -> None:
         self.running = False
-        self.cap.release()
 
 
 class RecordedVideo:
@@ -127,11 +217,17 @@ class RecordedVideo:
         video, label = self.player.info()
         return f"{video}  truth: {label}" if label else video
 
+    @property
+    def current(self) -> str:
+        return self.player.info()[0]
+
     def stop(self) -> None:
         self.player.stop()
 
 
-def open_source(source: str, speed: float):
+def open_source(source: str, speed: float, finder: CameraFinder | None = None):
+    if finder is not None:
+        return LatestFrame(finder)
     path = Path(source)
     if not path.is_absolute() and not path.exists():
         path = EDGE_DIR / source                     # allow paths relative to edge/
@@ -199,7 +295,7 @@ class StatePoster:
 
 
 def state_payload(r, d, params: PostureParams, distance: float, fps: float, source: str, truth: str,
-                  device: str = "edge-1") -> dict:
+                  device: str = "edge-1", relay_port: int | None = None) -> dict:
     kps = {}
     if r.landmarks:
         for name, i in KP_INDEX.items():
@@ -216,7 +312,7 @@ def state_payload(r, d, params: PostureParams, distance: float, fps: float, sour
         "calibrated": params.calibrated, "neck_limit_deg": round(params.neck_limit(), 1),
         "nose_limit": round(params.nose_limit(), 3), "keypoints": kps,
         "inference_ms": round(r.inference_ms, 1), "fps": round(fps, 1), "source": source[:200],
-        "truth_label": truth[:100], "device_key": device,
+        "truth_label": truth[:100], "device_key": device, "relay_port": relay_port,
     }
 
 
@@ -261,37 +357,52 @@ def put(img: np.ndarray, text: str, y: int, color=(255, 255, 255), scale: float 
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
-    ap.add_argument("--source", default="0", help="webcam index, stream URL, .mp4 file or folder of .mp4")
+    ap.add_argument("--source", default="auto",
+                    help="auto (ESP32-CAM found by the backend), webcam index, stream URL, .mp4 or folder")
     ap.add_argument("--speed", type=float, default=1.0, help="playback speed for recorded video")
     ap.add_argument("--model", choices=("lite", "full"), default="lite")
     ap.add_argument("--demo", action="store_true")
     ap.add_argument("--width", type=int, default=640)
-    ap.add_argument("--post", default=None, help="backend URL of POST /edge/state")
-    ap.add_argument("--token", default=None, help="EDGE_TOKEN of the backend")
+    ap.add_argument("--post", default=DEFAULT_POST, help=f"backend URL of POST /edge/state (default {DEFAULT_POST})")
+    ap.add_argument("--no-post", action="store_true", help="do not send anything to the backend (preview only)")
+    ap.add_argument("--token", default=None, help="EDGE_TOKEN of the backend (default: from backend/.env)")
     ap.add_argument("--headless", action="store_true", help="no preview window (edge worker)")
     ap.add_argument("--device", default="edge-1", help="device name sent to the backend (one per camera)")
     ap.add_argument("--serve", type=int, default=None, metavar="PORT",
-                    help="re-serve the camera frames at http://<this PC>:PORT/stream (use 81 with a real ESP32-CAM)")
+                    help="re-serve the camera at http://<this PC>:PORT/stream for the website "
+                         "(default 81 for auto / stream URLs, 0 = off)")
     ap.add_argument("--calibrate-at-start", action="store_true",
                     help="calibrate on the first 5 s (sit straight, or a video that starts with GOOD)")
     args = ap.parse_args()
+    if args.no_post:
+        args.post = None
     if args.post and not args.token:
-        ap.error("--post needs --token")
+        args.token = read_edge_token()
+        if not args.token:
+            ap.error("no EDGE_TOKEN: pass --token, set EDGE_TOKEN or create backend/.env (tools/make_dev_env.py)")
+    network = args.source == "auto" or args.source.startswith("http")
+    if args.serve is None:
+        args.serve = 81 if network else 0
+    finder = None
+    if args.source == "auto":
+        if not args.post:
+            ap.error("--source auto asks the backend for the camera; it needs --post (not --no-post)")
+        finder = CameraFinder(args.post.rsplit("/edge/state", 1)[0] + "/edge/cameras", args.token)
 
     params = load_params(args.model)
     est = PoseEstimator(params, variant=args.model)
     engine = AlertEngine(Thresholds(), speed=90.0 if args.demo else 1.0)
-    reader = open_source(args.source, args.speed)
+    reader = open_source(args.source, args.speed, finder)
     relay = server = None
-    if args.serve is not None:
+    if args.serve:
         relay = FrameRelay()
         try:
             server = start_relay(relay, args.serve, str(args.source))
         except OSError as exc:
             reader.stop()
-            sys.exit(f"Cannot serve on port {args.serve}: {exc} (is fake_esp32.py still running?)")
+            sys.exit(f"Cannot serve on port {args.serve}: {exc} (another live_posture.py still running? stop_dev.bat)")
         print(f"Relay: http://127.0.0.1:{args.serve}/stream (this PC), "
-              f"http://{lan_ip()}:{args.serve}/stream (LAN) -> website camera IP = this PC")
+              f"http://{lan_ip()}:{args.serve}/stream (LAN); the Live page opens it by itself")
     distance = 0.0                      # 0 = no sensor
     calib: dict[str, list[float]] | None = None
     calib_until = 0.0
@@ -345,8 +456,9 @@ def main() -> None:
             fps = (len(fps_t) - 1) / (fps_t[-1] - fps_t[0]) if len(fps_t) > 1 else 0
             if poster:
                 truth = reader.label()
-                poster.offer(state_payload(r, d, params, distance, fps, str(args.source),
-                                           truth.split("truth: ")[-1] if "truth: " in truth else "", args.device))
+                poster.offer(state_payload(r, d, params, distance, fps, str(reader.current or args.source),
+                                           truth.split("truth: ")[-1] if "truth: " in truth else "", args.device,
+                                           args.serve or None))
                 if d.sos:
                     poster.attach_once("sos", True)
 

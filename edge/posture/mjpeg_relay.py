@@ -155,7 +155,7 @@ def lan_ip() -> str:
 
 class _RelayServer(ThreadingHTTPServer):
     # On Windows SO_REUSEADDR lets a second program bind a port that is already in use
-    # (e.g. fake_esp32.py on 81) without any error; keep it only where it means "reuse after close".
+    # (e.g. a second worker on 81) without any error; keep it only where it means "reuse after close".
     allow_reuse_address = sys.platform != "win32"
     daemon_threads = True
 

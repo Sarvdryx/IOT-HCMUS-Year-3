@@ -83,7 +83,6 @@ def test_capture_and_status(relay_server):
     with urllib.request.urlopen(f"{base}/status", timeout=5) as resp:
         info = json.loads(resp.read())
     assert info["relay"] is True and info["frames"] > 0
-    assert "fake" not in info                    # live_posture.py must not treat it as fake_esp32
 
 
 def test_viewer_count_goes_back_to_zero(relay_server):

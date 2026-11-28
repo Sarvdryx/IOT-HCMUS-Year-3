@@ -28,6 +28,8 @@ export interface EdgeState {
   inference_ms: number
   fps: number
   source: string
+  /** The worker re-serves the camera at http://<backend host>:relay_port/stream (null = no relay). */
+  relay_port: number | null
   truth_label: string
 }
 

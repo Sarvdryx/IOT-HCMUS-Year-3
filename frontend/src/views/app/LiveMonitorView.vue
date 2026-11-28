@@ -10,10 +10,8 @@ import PanTiltControl from '@/components/iot/PanTiltControl.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import BentoCell from '@/components/ui/BentoCell.vue'
 import FormAlert from '@/components/ui/FormAlert.vue'
-import FormField from '@/components/ui/FormField.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
-import { useCameraDiscovery } from '@/composables/useCameraDiscovery'
 import { useLiveStream } from '@/composables/useLiveStream'
 import { DEFAULT_THRESHOLDS as T, mockDevice } from '@/mocks/iot'
 import { useToastStore } from '@/stores/toast'
@@ -21,82 +19,15 @@ import { fmtClock } from '@/utils/format'
 
 const toast = useToastStore()
 const device = mockDevice()
-const { reading: r, history, paused, source, device: liveDevice, resetSession } = useLiveStream({ historySize: 60 })
+const { reading: r, history, paused, source, device: liveDevice, relayPort, resetSession } = useLiveStream({ historySize: 60 })
 const isAi = computed(() => source.value === 'ai' && r.value?.source === 'ai')
 
-const { cameras, error: discoveryError, listening, port: discoveryPort, checked } = useCameraDiscovery()
-// Last camera IP typed on this browser (e.g. 127.0.0.1 for the local camera bridge)
-const IP_KEY = 'aiot.cameraIp'
-function loadIp(): string {
-  try {
-    return window.localStorage.getItem(IP_KEY) ?? ''
-  } catch {
-    return ''
-  }
-}
-function saveIp(ip: string): void {
-  try {
-    if (ip) window.localStorage.setItem(IP_KEY, ip)
-    else window.localStorage.removeItem(IP_KEY)
-  } catch {
-    /* storage unavailable: nothing to remember */
-  }
-}
-const savedIp = loadIp()
-const connectionMode = ref<'auto' | 'manual'>(savedIp ? 'manual' : 'auto')
-const autoConnect = ref(true)
-const selectedCameraId = ref('')
-const autoCamera = computed(() => {
-  if (!listening.value || discoveryError.value) return null
-  if (selectedCameraId.value) return cameras.value.find((camera) => camera.id === selectedCameraId.value) ?? null
-  return cameras.value.length === 1 ? cameras.value[0] ?? null : null
-})
-const cameraIp = ref(savedIp)
-const manualCameraIp = ref(savedIp)
-const activeCameraIp = computed(() => connectionMode.value === 'manual' ? manualCameraIp.value : autoConnect.value ? autoCamera.value?.ip ?? '' : '')
-const cameraError = ref('')
-const cameraAttempt = ref(0)
+// The edge worker keeps the only link to the ESP32-CAM (it serves one viewer at a time) and
+// re-serves the frames on the machine running the backend; the page opens that relay by itself.
 const isHttps = window.location.protocol === 'https:'
-const streamUrl = computed(() => activeCameraIp.value && !isHttps ? `http://${activeCameraIp.value}:81/stream` : null)
-const discoveryStatus = computed(() => {
-  if (!autoConnect.value) return 'Đã tắt tự kết nối camera.'
-  if (!checked.value) return 'Đang tìm camera…'
-  if (!listening.value) return 'Chưa nhận được thông báo camera.'
-  if (selectedCameraId.value && !autoCamera.value) return 'Camera đã chọn không còn gửi thông báo. Đang chờ thiết bị kết nối lại…'
-  if (autoCamera.value) return `Đã tìm thấy ESP32-CAM · ${autoCamera.value.ip} · ${autoCamera.value.mode}`
-  if (cameras.value.length > 1) return 'Tìm thấy nhiều camera. Chọn thiết bị muốn xem bên dưới.'
-  return 'Đang chờ ESP32-CAM. Thiết bị thường gửi thông báo mỗi 5 giây.'
-})
-
-function connectCamera(): void {
-  cameraError.value = ''
-  const ip = cameraIp.value.trim()
-  const octets = ip.split('.')
-  if (octets.length !== 4 || octets.some((part) => !/^(0|[1-9]\d{0,2})$/.test(part) || Number(part) > 255)) {
-    cameraError.value = 'Nhập địa chỉ IPv4, ví dụ 192.168.1.88 (không kèm http:// hoặc cổng).'
-    return
-  }
-  manualCameraIp.value = ip
-  cameraIp.value = ip
-  saveIp(ip)
-  cameraAttempt.value += 1
-  paused.value = false
-}
-
-function disconnectCamera(): void {
-  if (connectionMode.value === 'auto') autoConnect.value = false
-  else {
-    manualCameraIp.value = ''
-    saveIp('')
-  }
-  cameraError.value = ''
-}
-
-function reconnectCamera(): void {
-  autoConnect.value = true
-  cameraAttempt.value += 1
-  paused.value = false
-}
+const streamUrl = computed(() =>
+  relayPort.value && !isHttps ? `http://${window.location.hostname}:${relayPort.value}/stream` : null,
+)
 
 const pan = ref(device.servo.pan_deg)
 const tilt = ref(device.servo.tilt_deg)
@@ -157,7 +88,7 @@ function applyServo(): void {
 
 <template>
   <div class="space-y-10">
-    <PageHeader eyebrow="Thời gian thực" title="Giám sát trực tiếp" :description="streamUrl ? `Nguồn camera · ${activeCameraIp}` : 'Chưa mở luồng camera · Đang hiển thị dữ liệu mô phỏng'">
+    <PageHeader eyebrow="Thời gian thực" title="Giám sát trực tiếp" :description="streamUrl ? `Camera ESP32-CAM qua máy chạy AI · ${liveDevice?.name ?? ''}` : 'Đang chờ edge worker tìm thấy ESP32-CAM'">
       <template #actions>
         <span class="text-xs text-muted">Số đo tư thế: {{ isAi ? 'AI (MediaPipe)' : 'mô phỏng' }}</span>
         <button class="btn-secondary" @click="togglePause">
@@ -180,41 +111,8 @@ function applyServo(): void {
           <span v-if="isAi && r?.ai" class="num text-xs text-muted">AI · {{ Math.round(r.ai.fps) }} fps · {{ Math.round(r.ai.inference_ms) }} ms · tin cậy {{ Math.round(r.confidence * 100) }}%</span>
           <span v-else-if="!streamUrl" class="num text-xs text-muted">Độ tin cậy mô phỏng {{ r ? Math.round(r.confidence * 100) : '—' }}%</span>
         </template>
-        <div class="mb-6 space-y-4">
-          <div class="flex flex-wrap gap-4 text-sm" role="group" aria-label="Cách kết nối camera">
-            <label class="flex items-center gap-2"><input v-model="connectionMode" type="radio" value="auto" name="camera-mode" /> Tự tìm camera</label>
-            <label class="flex items-center gap-2"><input v-model="connectionMode" type="radio" value="manual" name="camera-mode" /> Nhập IP thủ công</label>
-          </div>
-          <div v-if="connectionMode === 'auto'" class="space-y-4">
-            <p class="text-sm text-muted" role="status">{{ discoveryStatus }}</p>
-            <div v-if="cameras.length > 1 || selectedCameraId" class="space-y-2">
-              <label for="discovered-camera" class="text-sm font-medium text-ink">Camera muốn xem</label>
-              <select id="discovered-camera" v-model="selectedCameraId" class="input">
-                <option value="">Tự chọn khi chỉ có một camera</option>
-                <option v-if="selectedCameraId && !cameras.some(camera => camera.id === selectedCameraId)" :value="selectedCameraId">{{ selectedCameraId }} · Đang chờ kết nối lại</option>
-                <option v-for="camera in cameras" :key="camera.id" :value="camera.id">{{ camera.id }} · {{ camera.ip }} · {{ camera.mode }}</option>
-              </select>
-            </div>
-            <FormAlert v-if="discoveryError">{{ discoveryError }}</FormAlert>
-            <p v-if="!cameras.length && checked" class="text-xs leading-relaxed text-muted">Máy backend cần cùng mạng với ESP32-CAM và nhận được thông báo UDP cổng {{ discoveryPort }}. Máy mở trình duyệt cũng cần truy cập được camera.</p>
-            <div class="flex flex-wrap gap-3">
-              <button type="button" class="btn-primary" @click="reconnectCamera">{{ autoConnect ? 'Kết nối lại camera' : 'Bật tự kết nối' }}</button>
-              <button v-if="autoConnect" type="button" class="btn-secondary" @click="disconnectCamera">Tắt tự kết nối</button>
-            </div>
-          </div>
-          <form v-if="connectionMode === 'manual'" class="space-y-4" @submit.prevent="connectCamera">
-            <FormField v-model="cameraIp" label="IP ESP32-CAM" placeholder="192.168.1.88" required hint="Máy đang mở trình duyệt cần cùng mạng với ESP32-CAM hoặc có đường mạng tới thiết bị." />
-            <div class="flex flex-wrap gap-3">
-              <button type="submit" class="btn-primary">{{ streamUrl ? 'Kết nối lại / Đổi IP' : 'Kết nối camera' }}</button>
-              <button v-if="streamUrl" type="button" class="btn-secondary" @click="disconnectCamera">Ngắt camera</button>
-            </div>
-            <FormAlert v-if="cameraError">{{ cameraError }}</FormAlert>
-          </form>
-          <FormAlert v-if="activeCameraIp && isHttps">Đã tìm thấy địa chỉ camera nhưng trang HTTPS không thể nhúng trực tiếp camera HTTP theo IP. Hãy dùng giao diện HTTP trong mạng nội bộ hoặc cấu hình proxy HTTPS cho camera.</FormAlert>
-          <a v-if="streamUrl" :href="streamUrl" target="_blank" rel="noopener noreferrer" class="block break-all text-xs text-muted underline underline-offset-4">Mở luồng riêng: {{ streamUrl }}</a>
-        </div>
+        <FormAlert v-if="relayPort && isHttps" class="mb-6">Trang HTTPS không nhúng được luồng camera HTTP của máy chạy AI. Hãy mở giao diện bằng HTTP trong mạng nội bộ.</FormAlert>
         <CameraFeed
-          :key="cameraAttempt"
           :stream-url="streamUrl"
           :keypoints="streamUrl && !isAi ? null : r?.keypoints ?? null"
           :status="r?.status ?? 'away'"
@@ -226,10 +124,10 @@ function applyServo(): void {
         <p v-if="isAi && r?.ai" class="mt-4 text-xs leading-relaxed text-muted">
           Khung xương, kết luận và số đo do AI (MediaPipe Pose) tính trên luồng camera{{ streamUrl ? ' này' : '' }}.
           <template v-if="r.ai.truth_label"> Nhãn thật của đoạn video đang phát: <span class="font-medium text-ink">{{ r.ai.truth_label }}</span>.</template>
-          <template v-if="!streamUrl"> Kết nối camera ở trên để xem hình.</template>
+          <template v-if="!streamUrl"> Worker đang chạy không kèm relay ảnh (--serve 0) nên chỉ hiện khung xương.</template>
         </p>
         <p v-else class="mt-4 text-xs leading-relaxed text-muted">
-          {{ streamUrl ? 'Ảnh được lấy trực tiếp từ ESP32-CAM. Chưa có AI phân tích ảnh thật; các kết luận, số đo, biểu đồ và điều khiển bên dưới vẫn là mô phỏng.' : 'Khung xương, kết luận và số đo hiện là dữ liệu mô phỏng. Camera thật sẽ hiển thị khi tìm thấy thiết bị hoặc khi bạn kết nối thủ công.' }}
+          Khung xương, kết luận và số đo hiện là dữ liệu mô phỏng. Camera và kết quả AI tự hiện khi edge worker tìm thấy ESP32-CAM (start_dev.bat).
         </p>
       </BentoCell>
 

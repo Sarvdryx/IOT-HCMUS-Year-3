@@ -46,6 +46,7 @@ class EdgeState(BaseModel):
     inference_ms: float = 0
     fps: float = 0
     source: str = Field(default="", max_length=200)
+    relay_port: int | None = Field(default=None, ge=1, le=65535)  # worker re-serves the camera here
     truth_label: str = Field(default="", max_length=100)   # only when replaying a labelled video
     device_key: str = Field(default="edge-1", min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
     sos: bool = False                       # rising edge: slumped longer than slump_sos_s

@@ -2,6 +2,7 @@
 
   POST /edge/state   edge worker, header X-Edge-Token: <EDGE_TOKEN from .env>
                      -> replies with the owner's settings (EdgeConfig) for the worker to apply
+  GET  /edge/cameras edge worker: ESP32-CAMs heard on UDP (the backend owns that port)
   GET  /live/state   signed-in user: their device, or an unclaimed one (to claim it)
 """
 
@@ -14,8 +15,10 @@ from app.api.deps import CurrentUser, DbSession
 from app.core.config import settings
 from app.schemas.live import EdgeState, LiveState
 from app.schemas.monitoring import EdgeConfig
+from app.schemas.wifi import CameraDiscovery
 from app.services import monitoring
 from app.services.live_state import live_store
+from app.services.wifi import monitor
 
 router = APIRouter(tags=["live"])
 
@@ -33,6 +36,13 @@ async def push_state(state: EdgeState, db: DbSession,
                      x_edge_token: Annotated[str | None, Header()] = None) -> EdgeConfig:
     _check_edge_token(x_edge_token)
     return await monitoring.ingest(db, state)
+
+
+@router.get("/edge/cameras", response_model=CameraDiscovery)
+async def edge_cameras(x_edge_token: Annotated[str | None, Header()] = None) -> CameraDiscovery:
+    """Lets the worker find the ESP32-CAM by itself (live_posture.py --source auto)."""
+    _check_edge_token(x_edge_token)
+    return monitor.camera_snapshot()
 
 
 @router.get("/live/state", response_model=LiveState)
