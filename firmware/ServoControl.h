@@ -1,7 +1,15 @@
 #pragma once
 
 namespace ServoControl {
+    enum class Direction { Left, Right, Up, Down };
+
+    struct Angles {
+        int pan;
+        int tilt;
+    };
+
     bool begin();
-    void update();
-    void setAngles(int pan, int tilt);
+    bool isReady();
+    Angles targetAngles();
+    void move(Direction direction);
 }

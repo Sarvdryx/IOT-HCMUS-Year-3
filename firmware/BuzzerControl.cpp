@@ -16,6 +16,7 @@ namespace BuzzerControl {
     {
         off();
         lastToggle = millis();
+        Serial.println("Buzzer module initialized");
     }
 
     void on()

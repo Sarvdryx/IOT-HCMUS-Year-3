@@ -5,6 +5,7 @@
 
 #include "WiFiControl.h"
 #include "Config.h"
+#include "ServoControl.h"
 #include "WirelessSerial.h"
 
 namespace
@@ -90,7 +91,43 @@ namespace
     return true;
   }
 
+  void sendServoAngles() {
+    auto angles = ServoControl::targetAngles();
+    char body[48];
+    snprintf(body, sizeof(body), "{\"pan_deg\":%d,\"tilt_deg\":%d}", angles.pan, angles.tilt);
+    wifiServer.send(200, "application/json", body);
+  }
+
   void startWiFiAPI() {
+    wifiServer.on("/servo", HTTP_GET, []() {
+      if (!requireAdmin()) return;
+      if (!ServoControl::isReady()) {
+        wifiServer.send(503, "text/plain", "Servo unavailable");
+        return;
+      }
+      sendServoAngles();
+    });
+
+    wifiServer.on("/servo", HTTP_POST, []() {
+      if (!requireAdmin()) return;
+      if (!ServoControl::isReady()) {
+        wifiServer.send(503, "text/plain", "Servo unavailable");
+        return;
+      }
+
+      using ServoControl::Direction;
+      const String direction = wifiServer.arg("direction");
+      if (direction == "left") ServoControl::move(Direction::Left);
+      else if (direction == "right") ServoControl::move(Direction::Right);
+      else if (direction == "up") ServoControl::move(Direction::Up);
+      else if (direction == "down") ServoControl::move(Direction::Down);
+      else {
+        wifiServer.send(400, "text/plain", "Invalid direction");
+        return;
+      }
+      sendServoAngles();
+    });
+
     wifiServer.on("/wifi", HTTP_POST, []() {
       if (!requireAdmin()) return;
       if (!wifiServer.hasArg("ssid") || !wifiServer.hasArg("password")) {

@@ -43,3 +43,10 @@ vẫn được tìm theo IP. Xem [hướng dẫn tự tìm camera](../docs/esp32
 
 Không cần nạp lại ESP32 cho những lần đổi SSID/mật khẩu tiếp theo trên web.
 Máy backend vẫn phải truy cập được mạng ESP32 và nhận UDP broadcast cổng 4210.
+
+## Điều khiển pan/tilt từ Thiết bị của tôi
+
+1. Nạp bản firmware mới cho **AI Thinker ESP32-CAM** theo các bước ở trên.
+2. Đặt `ESP32_API_PASSWORD` trong file `.env` của backend bằng giá trị `CONFIG_PASSWORD` trong [Config.h](Config.h), rồi khởi động lại backend. Docker Compose dùng `.env` ở thư mục gốc. Backend chạy trực tiếp dùng `backend/.env` khi khởi động từ thư mục `backend`.
+3. Chạy edge worker với `--source http://<IP-ESP32-CAM>:81/stream` và cấu hình gửi trạng thái về backend như hiện tại. Máy chạy backend cần truy cập được ESP32-CAM qua cổng 8080.
+4. Vào **Thiết bị của tôi**, gắn thiết bị vào tài khoản rồi dùng bốn nút ở ô **Servo Pan / Tilt**. Mỗi lần bấm thay đổi góc đặt 5° theo chiều ngang hoặc 3° theo chiều dọc. Firmware giới hạn pan trong 30–150° và tilt trong 0–50°.

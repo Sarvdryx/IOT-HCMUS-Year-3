@@ -66,6 +66,18 @@ class EdgeConfig(BaseModel):
 
 
 # ------------------------------------------------------------------ read models (types/iot.ts)
+ServoDirection = Literal["up", "down", "left", "right"]
+
+
+class ServoMove(BaseModel):
+    direction: ServoDirection
+
+
+class ServoAngles(BaseModel):
+    pan_deg: int = Field(strict=True, ge=30, le=150)
+    tilt_deg: int = Field(strict=True, ge=0, le=50)
+
+
 class DeviceRead(BaseModel):
     id: str
     name: str

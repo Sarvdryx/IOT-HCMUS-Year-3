@@ -44,9 +44,9 @@ namespace CameraControl
     config.pin_reset = RESET_GPIO_NUM;
     
     config.xclk_freq_hz = 20000000;
-    config.frame_size = FRAMESIZE_VGA;
+    config.frame_size = FRAMESIZE_QVGA;
     config.pixel_format = PIXFORMAT_JPEG;
-    config.jpeg_quality = 12;
+    config.jpeg_quality = 20;
     config.fb_count = 1;
     config.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
     config.fb_location = psramFound() ? CAMERA_FB_IN_PSRAM

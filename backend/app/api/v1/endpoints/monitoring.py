@@ -20,8 +20,10 @@ from app.schemas.monitoring import (
     MonitorSettingsRead,
     MonitorSettingsUpdate,
     PostureAlertRead,
+    ServoAngles,
+    ServoMove,
 )
-from app.services import monitoring, notify
+from app.services import monitoring, notify, servo
 from app.services.live_state import live_store
 
 router = APIRouter(tags=["monitoring"])
@@ -58,6 +60,16 @@ async def rename(device_id: uuid.UUID, body: DeviceRename, user: CurrentUser, db
     if not await monitoring.rename_device(db, user, str(device_id), body.name.strip()):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy thiết bị của bạn")
     return MessageOut(message="Đã đổi tên thiết bị")
+
+
+@router.get("/devices/{device_id}/servo", response_model=ServoAngles)
+async def servo_angles(device_id: uuid.UUID, user: CurrentUser, db: DbSession) -> ServoAngles:
+    return await servo.control(db, user.id, str(device_id))
+
+
+@router.post("/devices/{device_id}/servo", response_model=ServoAngles)
+async def move_servo(device_id: uuid.UUID, body: ServoMove, user: CurrentUser, db: DbSession) -> ServoAngles:
+    return await servo.control(db, user.id, str(device_id), body.direction)
 
 
 # ---------------------------------------------------------------- statistics

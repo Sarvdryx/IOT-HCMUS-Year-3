@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { getErrorMessage } from '@/api/http'
 import { iotApi } from '@/api/iot'
+import DeviceServoControl from '@/components/iot/DeviceServoControl.vue'
 import WifiSetup from '@/components/iot/WifiSetup.vue'
 import LedIndicator from '@/components/iot/LedIndicator.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -116,11 +117,8 @@ const STEPS = [
         <div class="mt-6 border-t border-line pt-6"><LedIndicator :color="d.led" /></div>
       </BentoCell>
       <BentoCell eyebrow="Góc camera" title="Servo Pan / Tilt">
-        <div class="grid grid-cols-2 gap-px border border-line bg-line">
-          <div class="bg-surface p-5"><p class="eyebrow">Pan</p><p class="num mt-2 text-2xl font-semibold">{{ d.servo.pan_deg }}°</p></div>
-          <div class="bg-surface p-5"><p class="eyebrow">Tilt</p><p class="num mt-2 text-2xl font-semibold">{{ d.servo.tilt_deg }}°</p></div>
-        </div>
-        <RouterLink :to="{ name: 'live' }" class="btn-secondary mt-6">Điều chỉnh trong Giám sát trực tiếp</RouterLink>
+        <DeviceServoControl v-if="d.owned_by_me" :device-id="d.id" />
+        <p v-else class="text-sm text-muted">Gắn thiết bị vào tài khoản để điều khiển góc camera.</p>
       </BentoCell>
     </section>
 

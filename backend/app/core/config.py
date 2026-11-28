@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 from urllib.parse import parse_qsl, quote_plus, urlencode, urlsplit, urlunsplit
 from uuid import uuid4
 
-from pydantic import Field, computed_field, field_validator, model_validator
+from pydantic import Field, SecretStr, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 SslMode = Literal["disable", "require", "verify-full"]
@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     # Public URL of the web app, used to build links in e-mails (password reset...).
     PUBLIC_APP_URL: str = "http://localhost"
     WIFI_LOG_PORT: int = Field(default=4210, ge=1, le=65535)
+    ESP32_API_PASSWORD: SecretStr | None = None
     # Shared secret of the edge AI worker (POST /edge/state). Empty = endpoint disabled.
     EDGE_TOKEN: str | None = None
     # Day boundaries for the dashboard / history (PostgreSQL time zone name).

@@ -6,6 +6,7 @@ import { http } from './http'
 import type { DailySummary, DashboardData, Device, MonitorSettings, PostureAlert } from '@/types/iot'
 
 export type HistoryRange = 'week' | 'month' | 'quarter'
+export type ServoDirection = 'up' | 'down' | 'left' | 'right'
 export type MonitorSettingsInput = Omit<
   MonitorSettings,
   'baseline_neck_deg' | 'baseline_nose_rel' | 'calibrated_at' | 'calibration_pending' | 'telegram_enabled' | 'email_enabled'
@@ -32,6 +33,10 @@ export const iotApi = {
   renameDevice: async (id: string, name: string): Promise<void> => {
     await http.patch(`/devices/${id}`, { name })
   },
+  servoAngles: async (id: string, signal: AbortSignal): Promise<Device['servo']> =>
+    (await http.get<Device['servo']>(`/devices/${id}/servo`, { signal })).data,
+  moveServo: async (id: string, direction: ServoDirection, signal: AbortSignal): Promise<Device['servo']> =>
+    (await http.post<Device['servo']>(`/devices/${id}/servo`, { direction }, { signal })).data,
 
   settings: async (): Promise<MonitorSettings> => (await http.get<MonitorSettings>('/settings/monitoring')).data,
   saveSettings: async (s: MonitorSettingsInput): Promise<MonitorSettings> =>

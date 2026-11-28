@@ -28,11 +28,10 @@ void setup()
     LEDControl::begin();
     BuzzerControl::begin();
 
-    // Release UART pins for HC-SR04
-    RemoteSerial.stopUART();
-
-    UltrasonicControl::begin();
     ServoControl::begin();
+
+    RemoteSerial.stopUART();
+    UltrasonicControl::begin();
 
 }
 
@@ -40,6 +39,5 @@ void loop()
 {
     WiFiControl::update();
     UltrasonicControl::update();
-    ServoControl::update();
     delay(2);
 }
