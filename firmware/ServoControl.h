@@ -8,7 +8,7 @@ namespace ServoControl {
         int tilt;
     };
 
-    bool begin();
+    bool begin();   // optional: attach and drive now (setup() no longer calls it)
     bool isReady();
     Angles targetAngles();
     void move(Direction direction);

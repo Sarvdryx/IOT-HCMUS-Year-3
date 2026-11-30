@@ -34,6 +34,7 @@ namespace {
     constexpr unsigned long HOLD_MS = 700;
 
     bool initialized = false;
+    bool attachFailed = false;
     bool pulsing = false;
     unsigned long lastMove = 0;
 
@@ -52,8 +53,13 @@ namespace {
         return (pulseUs * 65536UL) / 20000UL;
     }
 
+    bool attach();
+
     void drive()
     {
+        // Lazy start: the servos get no PWM until the first command from the website. Starting
+        // them in setup() (right as Wi-Fi powers up) pulled the 5V rail down and reset the board.
+        if (!initialized && !attach()) return;
         ledcWrite(PAN_PIN, angleToDuty(target.pan));
         ledcWrite(TILT_PIN, angleToDuty(target.tilt));
         lastMove = millis();
@@ -61,40 +67,38 @@ namespace {
     }
 }
 
-namespace ServoControl {
-
-    bool begin()
+namespace {
+    bool attach()
     {
-        bool panReady = ledcAttachChannel(
-            PAN_PIN, PWM_FREQ,
-            PWM_RESOLUTION, PAN_CHANNEL
-        );
-
-        bool tiltReady = ledcAttachChannel(
-            TILT_PIN, PWM_FREQ,
-            PWM_RESOLUTION, TILT_CHANNEL
-        );
+        bool panReady = ledcAttachChannel(PAN_PIN, PWM_FREQ, PWM_RESOLUTION, PAN_CHANNEL);
+        bool tiltReady = ledcAttachChannel(TILT_PIN, PWM_FREQ, PWM_RESOLUTION, TILT_CHANNEL);
 
         if (!panReady || !tiltReady) {
             Serial.println("ERROR: Servo PWM initialization failed");
-
             if (panReady) ledcDetach(PAN_PIN);
             if (tiltReady) ledcDetach(TILT_PIN);
-
+            attachFailed = true;
             return false;
         }
 
         initialized = true;
+        Serial.println("Pan-Tilt servos attached");
+        return true;
+    }
+}
 
+namespace ServoControl {
+
+    bool begin()
+    {
+        if (!initialized && !attach()) return false;
         drive();
-
-        Serial.println("Pan-Tilt servos initialized");
         return true;
     }
 
     bool isReady()
     {
-        return initialized;
+        return !attachFailed;   // not attached yet still counts: the first command attaches
     }
 
     Angles targetAngles()

@@ -30,7 +30,8 @@ void setup()
     BuzzerControl::begin();
     OutputControl::begin();   // LED + buzzer follow the edge AI worker (POST /output)
 
-    ServoControl::begin();
+    // Servos are NOT started here: their first PWM pulses, right after Wi-Fi powers up, pulled the
+    // 5V rail down and reset the board. They attach on the first /servo command instead.
 
     RemoteSerial.stopUART();
     UltrasonicControl::begin();
