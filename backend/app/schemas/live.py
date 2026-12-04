@@ -50,6 +50,7 @@ class EdgeState(BaseModel):
     truth_label: str = Field(default="", max_length=100)   # only when replaying a labelled video
     device_key: str = Field(default="edge-1", min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
     sos: bool = False                       # rising edge: slumped longer than slump_sos_s
+    board_output: bool = False              # worker reached the board's /output lately (LED + buzzer work)
     calibration: Calibration | None = None  # set once when a calibration window finishes
 
 

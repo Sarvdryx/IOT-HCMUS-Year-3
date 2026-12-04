@@ -1,6 +1,5 @@
 import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import type { UserRole } from '@/types/auth'
 import { homeFor } from './helpers'
 
 declare module 'vue-router' {
@@ -9,8 +8,6 @@ declare module 'vue-router' {
     requiresAuth?: boolean
     /** Only for signed-out visitors (login/register). */
     guestOnly?: boolean
-    /** Allowed roles; implies requiresAuth. */
-    roles?: UserRole[]
     title?: string
   }
 }
@@ -46,7 +43,6 @@ const router = createRouter({
 
       ],
     },
-    { path: '/403', name: 'forbidden', component: () => import('@/views/ForbiddenView.vue'), meta: { title: 'Không có quyền' } },
     { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue'), meta: { title: 'Không tìm thấy' } },
   ],
   scrollBehavior: () => ({ top: 0 }),
@@ -56,17 +52,11 @@ router.beforeEach(async (to: RouteLocationNormalized) => {
   const auth = useAuthStore()
   await auth.init() // restores session from refresh cookie on first load
 
-  const roles = to.meta.roles
-  const needsAuth = to.meta.requiresAuth || (roles && roles.length > 0)
-
-  if (needsAuth && !auth.isAuthenticated) {
+  if (to.meta.requiresAuth && !auth.isAuthenticated) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
-  if (roles && auth.user && !roles.includes(auth.user.role)) {
-    return { name: 'forbidden' }
-  }
   if (to.meta.guestOnly && auth.isAuthenticated) {
-    return homeFor(auth.user?.role)
+    return homeFor()
   }
   return true
 })

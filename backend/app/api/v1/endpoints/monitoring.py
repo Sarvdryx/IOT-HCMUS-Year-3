@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from app.api.deps import CurrentUser, DbSession
+from app.schemas.analytics import AnalyticsData
 from app.schemas.monitoring import (
     DailySummary,
     DashboardData,
@@ -23,7 +24,7 @@ from app.schemas.monitoring import (
     ServoAngles,
     ServoMove,
 )
-from app.services import monitoring, notify, servo
+from app.services import analytics, monitoring, notify, servo
 from app.services.live_state import live_store
 
 router = APIRouter(tags=["monitoring"])
@@ -82,6 +83,13 @@ async def dashboard(user: CurrentUser, db: DbSession) -> DashboardData:
 async def history(user: CurrentUser, db: DbSession,
                   range: Annotated[Literal["week", "month", "quarter"], Query()] = "week") -> list[DailySummary]:  # noqa: A002
     return await monitoring.history(db, user.id, RANGE_DAYS[range])
+
+
+@router.get("/posture/analytics", response_model=AnalyticsData)
+async def posture_analytics(user: CurrentUser, db: DbSession,
+                            range: Annotated[Literal["week", "month", "quarter"], Query()] = "week",  # noqa: A002
+                            ) -> AnalyticsData:
+    return await analytics.analytics(db, user.id, RANGE_DAYS[range])
 
 
 # ---------------------------------------------------------------- alerts

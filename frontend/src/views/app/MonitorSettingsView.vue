@@ -173,7 +173,7 @@ async function sosTest(): Promise<void> {
 
 <template>
   <div class="space-y-10">
-    <PageHeader eyebrow="Tài khoản" title="Cài đặt giám sát" description="Ngưỡng cảnh báo cho thiết bị của bạn. Mặc định theo bảng ngưỡng trong báo cáo; thiết bị áp dụng gần như ngay lập tức.">
+    <PageHeader eyebrow="Thiết bị" title="Cài đặt giám sát" description="Ngưỡng cảnh báo cho thiết bị của bạn. Mặc định theo bảng ngưỡng trong báo cáo; thiết bị áp dụng gần như ngay lập tức.">
       <template #actions>
         <button class="btn-ghost" @click="reset"><AppIcon name="refresh" :size="16" /> Mặc định</button>
         <button class="btn-secondary" :disabled="!dirty" @click="discard">Hủy</button>

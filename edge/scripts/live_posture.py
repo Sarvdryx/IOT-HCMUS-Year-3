@@ -155,6 +155,7 @@ class BoardOutput:
         self._pause_until = 0.0
         self.distance: float | None = None
         self.distance_at = 0.0
+        self.ok_at = 0.0                  # last time the board accepted a command
         threading.Thread(target=self._run, daemon=True).start()
 
     def _say(self, msg: str) -> None:
@@ -167,6 +168,10 @@ class BoardOutput:
             if (ip, led, buzzer) != self._want:
                 self._want = (ip, led, buzzer)
                 self._cond.notify()
+
+    def reachable(self, max_age: float = 10.0) -> bool:
+        """The board answered /output lately: its LED and buzzer follow the AI."""
+        return time.monotonic() - self.ok_at < max_age
 
     def fresh_distance(self, max_age: float = 2.0) -> float | None:
         return self.distance if time.monotonic() - self.distance_at < max_age else None
@@ -189,6 +194,7 @@ class BoardOutput:
                 with _direct.open(req, timeout=2) as resp:
                     info = json.loads(resp.read() or b"{}")
                 self._sent, self._sent_at = want, now
+                self.ok_at = now
                 dist = info.get("distance_cm")
                 self.distance = float(dist) if isinstance(dist, (int, float)) else None
                 self.distance_at = now
@@ -458,7 +464,7 @@ class StatePoster:
 
 
 def state_payload(r, d, params: PostureParams, distance: float, fps: float, source: str, truth: str,
-                  device: str = "edge-1", relay_port: int | None = None) -> dict:
+                  device: str = "edge-1", relay_port: int | None = None, board_ok: bool = False) -> dict:
     kps = {}
     if r.landmarks:
         for name, i in KP_INDEX.items():
@@ -477,6 +483,7 @@ def state_payload(r, d, params: PostureParams, distance: float, fps: float, sour
         "nose_limit": round(params.nose_limit(), 3), "keypoints": kps,
         "inference_ms": round(r.inference_ms, 1), "fps": round(fps, 1), "source": source[:200],
         "truth_label": truth[:100], "device_key": device, "relay_port": relay_port,
+        "board_output": board_ok,
     }
 
 
@@ -648,7 +655,7 @@ def main() -> None:
                 truth = reader.label()
                 poster.offer(state_payload(r, d, params, dist, fps, str(reader.current or args.source),
                                            truth.split("truth: ")[-1] if "truth: " in truth else "", args.device,
-                                           args.serve or None))
+                                           args.serve or None, board is not None and board.reachable()))
                 if d.sos:
                     poster.attach_once("sos", True)
 

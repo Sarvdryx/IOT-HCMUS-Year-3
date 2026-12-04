@@ -150,22 +150,28 @@ def _refresh_owner(device: Device) -> None:
 async def list_devices(db: AsyncSession, user: User) -> list[DeviceRead]:
     rows = (await db.execute(
         select(Device, User.username).outerjoin(User, User.id == Device.owner_id)
-        .where((Device.owner_id == user.id) | (Device.owner_id.is_(None))).order_by(Device.id)
+        .where((Device.owner_id == user.id)
+               # unclaimed devices can be claimed; sample-data devices (seed_demo) never are
+               | (Device.owner_id.is_(None) & ~Device.edge_key.startswith("demo-seed-")))
+        .order_by(Device.id)
     )).all()
     out = []
     for dev, owner_name in rows:
         rt = live_store.devices.get(dev.edge_key)
         age = live_store.age(rt) if rt else None
         st = rt.state if rt else None
+        online = st is not None and age is not None and age < ONLINE_S
         ms = await db.get(MonitorSettings, user.id) if dev.owner_id == user.id else None
         out.append(DeviceRead(
             id=str(dev.uuid), name=dev.name, owner_username=owner_name or "",
-            status="online" if age is not None and age < ONLINE_S else "offline",
+            status="online" if online else "offline",
             last_seen=(dev.last_seen_at or dev.created_at).isoformat(),
             camera={"resolution": "", "fps": round(st.fps) if st else 0},
-            led=st.led if st and age is not None and age < ONLINE_S else "off",
+            led=st.led if online else "off",
             buzzer_enabled=ms.buzzer_enabled if ms else True,
-            sensors={"ultrasonic": bool(st and st.distance_cm is not None), "camera": True, "led": False, "buzzer": False},
+            # what the edge worker actually gets from the board right now
+            sensors={"ultrasonic": online and st.distance_cm is not None, "camera": online,
+                     "led": online and st.board_output, "buzzer": online and st.board_output},
             claimable=dev.owner_id is None, owned_by_me=dev.owner_id == user.id,
         ))
     return out
@@ -378,6 +384,7 @@ async def ack_alerts(db: AsyncSession, user_id: int, alert_uuid: str | None) -> 
 async def dashboard(db: AsyncSession, user: User) -> DashboardData:
     week = await _daily(db, user.id, 7)
     devices = [d for d in await list_devices(db, user) if d.owned_by_me]
+    devices.sort(key=lambda d: d.status != "online")     # the live one first (not the sample-data device)
     return DashboardData(
         today=week[-1], week=week, timeline=await _timeline(db, user.id),
         hourly_neck_angle=await _hourly_neck(db, user.id),

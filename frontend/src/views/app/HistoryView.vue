@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { iotApi, type HistoryRange } from '@/api/iot'
+import AnalyticsPanel from '@/components/analytics/AnalyticsPanel.vue'
 import ColumnChart from '@/components/charts/ColumnChart.vue'
 import LineChart from '@/components/charts/LineChart.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -57,7 +58,7 @@ function exportCsv(): void {
 
 <template>
   <div class="space-y-10">
-    <PageHeader eyebrow="Báo cáo" title="Lịch sử & báo cáo" description="Xu hướng tư thế theo ngày. Dùng để xem thói quen thay đổi thế nào qua thời gian.">
+    <PageHeader eyebrow="Báo cáo" title="Lịch sử & báo cáo" description="Xu hướng tư thế theo ngày và phân tích thói quen ngồi: khi nào hay ngồi sai, phản ứng với cảnh báo nhanh hay chậm.">
       <template #actions>
         <SegmentedControl
           v-model="range"
@@ -124,5 +125,7 @@ function exportCsv(): void {
         <LineChart v-else :points="scorePoints" :threshold="80" threshold-label="Mục tiêu" summary="Điểm tư thế theo ngày" />
       </BentoCell>
     </section>
+
+    <AnalyticsPanel :range="range" />
   </div>
 </template>

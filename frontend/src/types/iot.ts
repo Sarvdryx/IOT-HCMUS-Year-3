@@ -202,3 +202,40 @@ export interface SystemOverview {
   avg_latency_ms: number
   readings_per_hour: { hour: number; value: number }[]
 }
+
+/** History -> Phân tích (GET /posture/analytics), mirrors backend/app/schemas/analytics.py. */
+export interface AlertTypeStat {
+  type: AlertType
+  count: number
+  prev_count: number
+  total_s: number
+  avg_s: number | null
+  max_s: number | null
+  ack_rate: number | null
+}
+
+export interface AnalyticsData {
+  days: number
+  start: string
+  alerts_by_type: AlertTypeStat[]
+  /** Time from the red LED to sitting properly again (bad posture, too close). */
+  fix_time: {
+    avg_s: number | null
+    median_s: number | null
+    prev_avg_s: number | null
+    samples: number
+    by_day: { date: string; avg_s: number | null }[]
+  }
+  heatmap: { weekday: number; hour: number; bad_ratio: number; minutes: number }[]
+  sessions: {
+    count: number
+    per_day: number | null
+    avg_min: number | null
+    longest_min: number | null
+    over_limit: number
+    limit_min: number
+    breaks_per_day: number | null
+  }
+  fatigue: { label: string; bad_ratio: number | null; minutes: number }[]
+  insights: { tone: 'good' | 'bad' | 'neutral'; text: string }[]
+}

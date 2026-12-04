@@ -67,15 +67,18 @@ const groups = computed<NavGroup[]>(() => {
         { to: 'live', label: 'Giám sát trực tiếp', icon: 'activity' },
         { to: 'history', label: 'Lịch sử & báo cáo', icon: 'clock' },
         { to: 'alerts', label: 'Cảnh báo', icon: 'bell', badge: unread.value || undefined },
+      ],
+    },
+    {
+      title: 'Thiết bị',
+      items: [
         { to: 'devices', label: 'Thiết bị của tôi', icon: 'cpu' },
+        { to: 'monitoring', label: 'Cài đặt giám sát', icon: 'sliders' },
       ],
     },
     {
       title: 'Tài khoản',
-      items: [
-        { to: 'monitoring', label: 'Cài đặt giám sát', icon: 'sliders' },
-        { to: 'settings', label: 'Hồ sơ & bảo mật', icon: 'key' },
-      ],
+      items: [{ to: 'settings', label: 'Hồ sơ & bảo mật', icon: 'key' }],
     },
   ]
   return g
@@ -152,12 +155,18 @@ async function onLogout(): Promise<void> {
       </nav>
 
       <div class="border-t border-line p-4">
-        <div class="flex items-center gap-3 rounded-md p-2">
-          <div class="grid size-9 shrink-0 place-items-center rounded-md bg-ink text-xs font-semibold text-white">{{ initials }}</div>
-          <div class="min-w-0 flex-1 leading-tight">
-            <p class="truncate text-sm font-medium text-ink">{{ auth.displayName }}</p>
-            <p class="truncate text-xs text-muted">{{ auth.user?.email }}</p>
-          </div>
+        <div class="flex items-center gap-1">
+          <RouterLink
+            :to="{ name: 'settings' }"
+            class="flex min-w-0 flex-1 items-center gap-3 rounded-md p-2 transition-colors hover:bg-subtle"
+            title="Hồ sơ & bảo mật"
+          >
+            <div class="grid size-9 shrink-0 place-items-center rounded-md bg-ink text-xs font-semibold text-white">{{ initials }}</div>
+            <div class="min-w-0 flex-1 leading-tight">
+              <p class="truncate text-sm font-medium text-ink">{{ auth.displayName }}</p>
+              <p class="truncate text-xs text-muted">{{ auth.user?.email }}</p>
+            </div>
+          </RouterLink>
           <button class="btn-ghost h-9 w-9 shrink-0 px-0 hover:text-alert" title="Đăng xuất" aria-label="Đăng xuất" @click="onLogout">
             <AppIcon name="logout" :size="18" />
           </button>

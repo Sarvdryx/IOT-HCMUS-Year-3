@@ -3,7 +3,7 @@ import axios from 'axios'
 /** Backend messages stay in English (stable API contract); the UI shows Vietnamese. */
 const MESSAGES: Record<string, string> = {
   'Incorrect username/email or password': 'Sai tên đăng nhập/email hoặc mật khẩu.',
-  'Account is disabled': 'Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.',
+  'Account is disabled': 'Tài khoản đã bị khóa.',
   'Email is already registered': 'Email này đã được đăng ký.',
   'Username is already taken': 'Tên đăng nhập đã có người dùng.',
   'Email or username already exists': 'Email hoặc tên đăng nhập đã tồn tại.',
@@ -14,8 +14,6 @@ const MESSAGES: Record<string, string> = {
   'This reset link has expired': 'Liên kết đã hết hạn. Hãy yêu cầu liên kết mới.',
   'Session expired, please sign in again': 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.',
   'Insufficient permissions': 'Bạn không có quyền thực hiện thao tác này.',
-  'You cannot demote or deactivate your own admin account': 'Bạn không thể tự hạ quyền hoặc khóa tài khoản của chính mình.',
-  'At least one active admin must remain': 'Hệ thống phải còn ít nhất một quản trị viên đang hoạt động.',
   'User not found': 'Không tìm thấy người dùng.',
   'Password must be at most 72 bytes': 'Mật khẩu tối đa 72 byte.',
   'Password must contain at least one letter and one digit': 'Mật khẩu cần ít nhất 1 chữ cái và 1 chữ số.',

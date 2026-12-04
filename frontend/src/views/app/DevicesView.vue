@@ -65,7 +65,7 @@ const HARDWARE = [
 const SENSOR_LABEL: Record<string, string> = {
   ultrasonic: 'Cảm biến siêu âm',
   camera: 'Camera',
-  led: 'LED RGB',
+  led: 'LED xanh / vàng / đỏ',
   buzzer: 'Còi chíp',
 }
 const STEPS = [

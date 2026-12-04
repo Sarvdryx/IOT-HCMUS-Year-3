@@ -41,14 +41,14 @@ async function onSubmit(): Promise<void> {
   }
   loading.value = true
   try {
-    const user = await auth.register({
+    await auth.register({
       email: form.email.trim(),
       username: form.username.trim(),
       full_name: form.full_name.trim() || null,
       password: form.password,
     })
     const r = route.query.redirect
-    await router.replace(typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') ? r : homeFor(user.role))
+    await router.replace(typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') ? r : homeFor())
   } catch (err) {
     serverError.value = getErrorMessage(err, 'Đăng ký thất bại')
     shakeKey.value++

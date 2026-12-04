@@ -18,7 +18,6 @@ export const useAuthStore = defineStore('auth', () => {
   let initPromise: Promise<void> | null = null
 
   const isAuthenticated = computed(() => !!accessToken.value && !!user.value)
-  const isAdmin = computed(() => user.value?.role === 'admin')
   const displayName = computed(() => user.value?.full_name || user.value?.username || '')
 
   function setSession(res: AccessTokenResponse): void {
@@ -90,7 +89,6 @@ export const useAuthStore = defineStore('auth', () => {
     initialized,
     endedByUser,
     isAuthenticated,
-    isAdmin,
     displayName,
     init,
     login,

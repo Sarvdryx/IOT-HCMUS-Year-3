@@ -3,7 +3,7 @@
  * Every call is scoped to the signed-in user: their own device, readings, alerts, settings.
  */
 import { http } from './http'
-import type { DailySummary, DashboardData, Device, MonitorSettings, PostureAlert } from '@/types/iot'
+import type { AnalyticsData, DailySummary, DashboardData, Device, MonitorSettings, PostureAlert } from '@/types/iot'
 
 export type HistoryRange = 'week' | 'month' | 'quarter'
 export type ServoDirection = 'up' | 'down' | 'left' | 'right'
@@ -16,6 +16,8 @@ export const iotApi = {
   dashboard: async (): Promise<DashboardData> => (await http.get<DashboardData>('/posture/dashboard')).data,
   history: async (range: HistoryRange): Promise<DailySummary[]> =>
     (await http.get<DailySummary[]>('/posture/history', { params: { range } })).data,
+  analytics: async (range: HistoryRange): Promise<AnalyticsData> =>
+    (await http.get<AnalyticsData>('/posture/analytics', { params: { range } })).data,
 
   alerts: async (): Promise<PostureAlert[]> => (await http.get<PostureAlert[]>('/alerts')).data,
   ackAlert: async (id: string): Promise<void> => {

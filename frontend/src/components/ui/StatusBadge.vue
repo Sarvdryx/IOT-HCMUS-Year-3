@@ -4,7 +4,7 @@ import AppIcon from './AppIcon.vue'
 
 /** State is never colour-only: every badge pairs an icon + text label with its colour. */
 const props = defineProps<{
-  kind: 'good' | 'bad' | 'away' | 'online' | 'offline' | 'poor' | 'ok' | 'admin' | 'user' | 'active' | 'disabled'
+  kind: 'good' | 'bad' | 'away' | 'online' | 'offline' | 'poor' | 'ok'
 }>()
 
 const map = {
@@ -15,10 +15,6 @@ const map = {
   offline: { text: 'Mất kết nối', icon: 'wifiOff', cls: 'border-alert/30 text-alert' },
   poor: { text: 'Môi trường kém', icon: 'sun', cls: 'border-ink/30 text-ink' },
   ok: { text: 'Môi trường tốt', icon: 'sun', cls: 'border-line text-muted' },
-  admin: { text: 'Admin', icon: 'shield', cls: 'border-ink bg-ink text-white' },
-  user: { text: 'User', icon: 'user', cls: 'border-line text-ink' },
-  active: { text: 'Hoạt động', icon: 'check', cls: 'border-safe/30 text-safe' },
-  disabled: { text: 'Đã khóa', icon: 'lock', cls: 'border-alert/30 text-alert' },
 } as const
 
 const cfg = computed(() => map[props.kind])

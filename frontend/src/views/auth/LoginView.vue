@@ -42,8 +42,8 @@ async function onSubmit(): Promise<void> {
   if (!validate()) return
   loading.value = true
   try {
-    const user = await auth.login({ identifier: form.identifier.trim(), password: form.password })
-    await router.replace(safeRedirect() ?? homeFor(user.role))
+    await auth.login({ identifier: form.identifier.trim(), password: form.password })
+    await router.replace(safeRedirect() ?? homeFor())
   } catch (err) {
     serverError.value = getErrorMessage(err, 'Đăng nhập thất bại')
     form.password = ''
