@@ -63,6 +63,7 @@ class EdgeConfig(BaseModel):
     baseline_neck_deg: float | None = None
     baseline_nose_rel: float | None = None
     calibrate_id: int = 0               # > last handled id -> worker starts a 5 s calibration
+    buzzer_test_id: int = 0             # > last handled id -> worker beeps the board's buzzer for 2 s
 
 
 # ------------------------------------------------------------------ read models (types/iot.ts)

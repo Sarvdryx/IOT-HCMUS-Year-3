@@ -34,6 +34,9 @@ MODEL_URLS = {
 # MediaPipe landmark indices used by the features
 NOSE, L_EAR, R_EAR, L_SHOULDER, R_SHOULDER = 0, 7, 8, 11, 12
 KEY_POINTS = (NOSE, L_EAR, R_EAR, L_SHOULDER, R_SHOULDER)
+UPPER_BODY = (NOSE, L_EAR, R_EAR, L_SHOULDER, R_SHOULDER, 13, 14, 15, 16)   # + elbows, wrists
+MOTION_SIZE = (80, 60)        # motion is measured on a tiny gray copy: cheap and ignores JPEG noise
+MOTION_PIXEL_DIFF = 15        # gray levels; a pixel that changed more than this counts as "moved"
 # Skeleton lines drawn on the preview (upper body only)
 SKELETON = [(0, 7), (0, 8), (7, 11), (8, 12), (11, 12), (11, 13), (13, 15), (12, 14), (14, 16)]
 
@@ -96,6 +99,8 @@ class FrameResult:
     vis: dict[str, float] = field(default_factory=dict)   # visibility per key point
     landmarks: list[tuple[float, float, float]] | None = None  # normalized x, y, visibility
     inference_ms: float = 0.0
+    motion: float | None = None         # share of pixels that changed since the previous frame,
+                                        # around where the user was last seen (0..1)
 
     def row(self) -> dict:
         """Flat dict for CSV (no landmarks)."""
@@ -167,6 +172,35 @@ class PoseEstimator:
         self._landmarker = vision.PoseLandmarker.create_from_options(options)
         self.params = params or PostureParams()
         self._last_ts = -1
+        self._prev_small: np.ndarray | None = None
+        self._roi: tuple[float, float, float, float] | None = None   # last user box, normalized
+
+    def _motion(self, gray: np.ndarray) -> float | None:
+        """Share of changed pixels inside the last known user box (whole image before that).
+
+        Kept when the camera loses the user, so it still covers someone lying on the desk.
+        """
+        small = cv2.resize(gray, MOTION_SIZE, interpolation=cv2.INTER_AREA)
+        prev, self._prev_small = self._prev_small, small
+        if prev is None:
+            return None
+        moved = cv2.absdiff(small, prev) > MOTION_PIXEL_DIFF
+        if self._roi is not None:
+            w, h = MOTION_SIZE
+            x0, y0, x1, y1 = self._roi
+            moved = moved[int(y0 * h):max(int(y1 * h), int(y0 * h) + 1),
+                          int(x0 * w):max(int(x1 * w), int(x0 * w) + 1)]
+        return float(moved.mean()) if moved.size else None
+
+    def _remember_roi(self, lm) -> None:
+        pts = [(lm[i].x, lm[i].y) for i in UPPER_BODY if lm[i].visibility > 0.5]
+        if len(pts) < 3:
+            return
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        bw, bh = max(xs) - min(xs), max(ys) - min(ys)
+        # wider than the points, and lower: a head going down ends up on the desk below them
+        self._roi = (max(0.0, min(xs) - 0.25 * bw), max(0.0, min(ys) - 0.25 * bh),
+                     min(1.0, max(xs) + 0.25 * bw), min(1.0, max(ys) + 0.75 * bh))
 
     def close(self) -> None:
         self._landmarker.close()
@@ -180,7 +214,9 @@ class PoseEstimator:
     def process(self, bgr: np.ndarray, timestamp_ms: int) -> FrameResult:
         t0 = time.perf_counter()
         h, w = bgr.shape[:2]
-        brightness = float(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).mean())
+        gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+        brightness = float(gray.mean())
+        motion = self._motion(gray)
 
         # VIDEO mode requires strictly increasing timestamps
         timestamp_ms = max(int(timestamp_ms), self._last_ts + 1)
@@ -192,7 +228,7 @@ class PoseEstimator:
 
         if not result.pose_landmarks:
             r = FrameResult(PostureStatus.NO_PERSON, None, None, None, None,
-                            brightness, 0.0, None, inference_ms=ms)
+                            brightness, 0.0, None, inference_ms=ms, motion=motion)
             return r
 
         lm = result.pose_landmarks[0]
@@ -232,8 +268,11 @@ class PoseEstimator:
                  "l_shoulder": v(L_SHOULDER), "r_shoulder": v(R_SHOULDER)},
             landmarks=[(p.x, p.y, p.visibility) for p in lm],
             inference_ms=ms,
+            motion=motion,
         )
         r.status = classify(r, self.params)
+        if r.status in (PostureStatus.GOOD, PostureStatus.BAD):
+            self._remember_roi(lm)
         return r
 
 

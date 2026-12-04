@@ -31,12 +31,22 @@ class LiveStore:
     def __init__(self) -> None:
         self.devices: dict[str, DeviceRuntime] = {}          # by edge_key
         self.calibrate_req: dict[int, int] = {}              # user_id -> pending request id
-        self._calib_counter = 0
+        self.buzzer_test_req: dict[int, int] = {}            # user_id -> latest "test buzzer" id
+        # Request ids only grow, also across a backend restart (the worker ignores ids it has
+        # already passed), so start from the clock instead of 0.
+        self._req_counter = int(time.time() * 1000)
+
+    def _next_id(self) -> int:
+        self._req_counter += 1
+        return self._req_counter
 
     def request_calibration(self, user_id: int) -> int:
-        self._calib_counter += 1
-        self.calibrate_req[user_id] = self._calib_counter
-        return self._calib_counter
+        self.calibrate_req[user_id] = req_id = self._next_id()
+        return req_id
+
+    def request_buzzer_test(self, user_id: int) -> int:
+        self.buzzer_test_req[user_id] = req_id = self._next_id()
+        return req_id
 
     def put(self, rt: DeviceRuntime, state: EdgeState) -> None:
         rt.state = state

@@ -99,7 +99,14 @@ export interface Device {
   owned_by_me?: boolean
 }
 
-export type AlertType = 'bad_posture' | 'long_sitting' | 'too_close' | 'poor_environment' | 'slumped' | 'device_offline'
+export type AlertType =
+  | 'bad_posture'
+  | 'long_sitting'
+  | 'too_close'
+  | 'poor_environment'
+  | 'slumped'
+  | 'drowsy'
+  | 'device_offline'
 
 export interface PostureAlert {
   id: string

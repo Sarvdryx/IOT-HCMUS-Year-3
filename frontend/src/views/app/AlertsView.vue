@@ -30,6 +30,7 @@ const ICON: Record<AlertType, string> = {
   too_close: 'ruler',
   poor_environment: 'sun',
   slumped: 'alert',
+  drowsy: 'clock',
   device_offline: 'wifiOff',
 }
 async function ack(a: PostureAlert): Promise<void> {
@@ -69,6 +70,7 @@ async function ackAll(): Promise<void> {
         { value: 'too_close', label: 'Quá gần' },
         { value: 'poor_environment', label: 'Môi trường' },
         { value: 'slumped', label: 'Gục bàn' },
+        { value: 'drowsy', label: 'Buồn ngủ' },
       ]"
     />
 
@@ -79,7 +81,7 @@ async function ackAll(): Promise<void> {
         <li v-for="a in list" :key="a.id" class="flex items-center gap-5 px-8 py-5" :class="isAcked(a) ? '' : 'bg-subtle/50'">
           <span
             class="grid size-9 shrink-0 place-items-center rounded-md border"
-            :class="a.type === 'device_offline' || a.type === 'poor_environment' ? 'border-line text-ink' : 'border-alert/30 text-alert'"
+            :class="a.type === 'device_offline' || a.type === 'poor_environment' || a.type === 'drowsy' ? 'border-line text-ink' : 'border-alert/30 text-alert'"
           >
             <AppIcon :name="ICON[a.type]" :size="18" />
           </span>

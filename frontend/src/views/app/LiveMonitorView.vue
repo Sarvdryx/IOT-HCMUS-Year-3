@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { getErrorMessage } from '@/api/http'
 import { iotApi } from '@/api/iot'
 import LineChart from '@/components/charts/LineChart.vue'
@@ -13,12 +13,12 @@ import FormAlert from '@/components/ui/FormAlert.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 import { useLiveStream } from '@/composables/useLiveStream'
-import { DEFAULT_THRESHOLDS as T, mockDevice } from '@/mocks/iot'
+import { ALERT_LABEL, DEFAULT_THRESHOLDS } from '@/mocks/iot'
 import { useToastStore } from '@/stores/toast'
+import type { AlertType, MonitorSettings } from '@/types/iot'
 import { fmtClock } from '@/utils/format'
 
 const toast = useToastStore()
-const device = mockDevice()
 const { reading: r, history, paused, source, device: liveDevice, relayPort, resetSession } = useLiveStream({ historySize: 60 })
 const isAi = computed(() => source.value === 'ai' && r.value?.source === 'ai')
 
@@ -29,10 +29,53 @@ const streamUrl = computed(() =>
   relayPort.value && !isHttps ? `http://${window.location.hostname}:${relayPort.value}/stream` : null,
 )
 
-const buzzer = ref(device.buzzer_enabled)
+// The user's own thresholds (Settings page); the report defaults until they are loaded.
+const settings = ref<MonitorSettings | null>(null)
+const T = computed(() => {
+  const s = settings.value
+  return {
+    neck_angle_max_deg: s?.neck_max_deg ?? DEFAULT_THRESHOLDS.neck_angle_max_deg,
+    shoulder_tilt_max_deg: DEFAULT_THRESHOLDS.shoulder_tilt_max_deg,
+    distance_min_cm: s?.too_close_cm ?? DEFAULT_THRESHOLDS.distance_min_cm,
+    sitting_max_minutes: s?.sit_max_min ?? DEFAULT_THRESHOLDS.sitting_max_minutes,
+    brightness_min: s?.dark_brightness ?? DEFAULT_THRESHOLDS.brightness_min,
+  }
+})
+// After calibration the worker's own limit (baseline + delta) is the one that counts.
+const neckLimit = computed(() => r.value?.ai?.neck_limit_deg ?? T.value.neck_angle_max_deg)
 
-const sittingPct = computed(() => (r.value ? Math.min(100, (r.value.sitting_seconds / (T.sitting_max_minutes * 60)) * 100) : 0))
-const sittingOver = computed(() => (r.value?.sitting_seconds ?? 0) > T.sitting_max_minutes * 60)
+async function loadSettings(): Promise<void> {
+  try {
+    settings.value = await iotApi.settings()
+  } catch {
+    // keep the defaults; the page still works without them
+  }
+}
+onMounted(loadSettings)
+
+const savingBuzzer = ref(false)
+const buzzer = computed({
+  get: () => settings.value?.buzzer_enabled ?? true,
+  set: (on: boolean) => void saveBuzzer(on),
+})
+async function saveBuzzer(on: boolean): Promise<void> {
+  const prev = settings.value
+  if (!prev) return
+  savingBuzzer.value = true
+  settings.value = { ...prev, buzzer_enabled: on }
+  try {
+    settings.value = await iotApi.saveSettings({ ...prev, buzzer_enabled: on })
+    toast.success(on ? 'Đã bật còi chíp.' : 'Đã tắt còi chíp. Đèn vẫn báo bình thường.')
+  } catch (err) {
+    settings.value = prev
+    toast.error(getErrorMessage(err))
+  } finally {
+    savingBuzzer.value = false
+  }
+}
+
+const sittingPct = computed(() => (r.value ? Math.min(100, (r.value.sitting_seconds / (T.value.sitting_max_minutes * 60)) * 100) : 0))
+const sittingOver = computed(() => (r.value?.sitting_seconds ?? 0) > T.value.sitting_max_minutes * 60)
 const neckSeries = computed(() =>
   history.value.map((h, i) => ({ label: i === history.value.length - 1 ? 'bây giờ' : `-${history.value.length - 1 - i}s`, value: h.neck_angle_deg })),
 )
@@ -43,15 +86,16 @@ const verdict = computed(() => {
     const s = v.ai.status
     if (s === 'no_person') return { title: 'Không thấy người dùng', text: 'Hãy ngồi vào giữa khung hình camera.' }
     if (s === 'unknown') return { title: 'Chưa nhìn rõ', text: 'Camera chưa thấy rõ mũi và hai vai. Chỉnh lại góc camera hoặc ánh sáng.' }
-    if (s === 'slumped') return { title: 'Nghi gục xuống bàn', text: 'Đầu thấp hơn vai bất thường. Nếu kéo dài 30 giây, hệ thống báo khẩn cấp.' }
+    if (s === 'slumped') return { title: 'Nghi gục xuống bàn', text: `Đầu thấp hơn vai hoặc úp xuống bàn. Nếu kéo dài ${settings.value?.slump_sos_s ?? 30} giây, hệ thống báo khẩn cấp.` }
     if (s === 'bad') return { title: 'Bạn đang cúi đầu hoặc gù lưng', text: 'Ngồi thẳng lưng, đưa đầu về sau, nâng màn hình ngang tầm mắt.' }
+    if (v.ai.active_alerts.includes('drowsy')) return { title: 'Có vẻ bạn đang buồn ngủ', text: 'Đầu gật gù nhiều lần trong một phút. Đứng dậy, rửa mặt hoặc nghỉ vài phút.' }
   }
   if (v.status === 'away') return { title: 'Không thấy người dùng', text: 'Hãy ngồi vào giữa khung hình camera.' }
   if (v.status === 'bad') {
-    if (v.neck_angle_deg > T.neck_angle_max_deg) return { title: 'Bạn đang cúi đầu', text: 'Nâng màn hình ngang tầm mắt, kéo cằm về sau.' }
+    if (v.neck_angle_deg > neckLimit.value) return { title: 'Bạn đang cúi đầu', text: 'Nâng màn hình ngang tầm mắt, kéo cằm về sau.' }
     return { title: 'Vai đang lệch', text: 'Thả lỏng vai, giữ hai vai ngang nhau.' }
   }
-  if (sittingOver.value) return { title: 'Đến lúc đứng dậy', text: `Bạn đã ngồi hơn ${T.sitting_max_minutes} phút. Vận động 3–5 phút.` }
+  if (sittingOver.value) return { title: 'Đến lúc đứng dậy', text: `Bạn đã ngồi hơn ${T.value.sitting_max_minutes} phút. Vận động 3–5 phút.` }
   if (v.environment === 'poor') return { title: 'Thiếu ánh sáng', text: 'Bật thêm đèn để camera nhận diện chính xác.' }
   return { title: 'Tư thế tốt', text: 'Giữ nguyên nhé.' }
 })
@@ -76,8 +120,16 @@ async function calibrateNow(): Promise<void> {
 function togglePause(): void {
   paused.value = !paused.value
 }
-function testBuzzer(): void {
-  toast.info('Đã gửi lệnh “kêu thử” tới còi chíp (mô phỏng).')
+const testingBuzzer = ref(false)
+async function testBuzzer(): Promise<void> {
+  testingBuzzer.value = true
+  try {
+    toast.info(await iotApi.buzzerTest())
+  } catch (err) {
+    toast.error(getErrorMessage(err))
+  } finally {
+    window.setTimeout(() => (testingBuzzer.value = false), 2000)
+  }
 }
 </script>
 
@@ -113,8 +165,7 @@ function testBuzzer(): void {
           :status="r?.status ?? 'away'"
           :neck-angle="streamUrl && !isAi ? null : isAi && !r?.ai?.ear_in_frame ? null : r?.neck_angle_deg ?? null"
           :paused="paused"
-          :resolution="device.camera.resolution"
-          :fps="device.camera.fps"
+          :fps="isAi && r?.ai ? Math.round(r.ai.fps) : undefined"
         />
         <p v-if="isAi && r?.ai" class="mt-4 text-xs leading-relaxed text-muted">
           Khung xương, kết luận và số đo do AI (MediaPipe Pose) tính trên luồng camera{{ streamUrl ? ' này' : '' }}.
@@ -184,7 +235,7 @@ function testBuzzer(): void {
           :value="isAi && !r?.ai?.ear_in_frame ? null : r?.neck_angle_deg ?? null"
           unit="°"
           :max="isAi ? 90 : 45"
-          :threshold="r?.ai?.neck_limit_deg ?? T.neck_angle_max_deg"
+          :threshold="neckLimit"
           :hint="isAi && !r?.ai?.ear_in_frame ? 'Không thấy tai trong khung hình' : 'Camera'"
         />
       </div>
@@ -197,7 +248,7 @@ function testBuzzer(): void {
 
     <section class="bento grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <BentoCell eyebrow="60 giây gần nhất" title="Góc cổ theo thời gian">
-        <LineChart :points="neckSeries" unit="°" :threshold="T.neck_angle_max_deg" :height="200" summary="Góc cổ trong 60 giây gần nhất" />
+        <LineChart :points="neckSeries" unit="°" :threshold="neckLimit" :height="200" summary="Góc cổ trong 60 giây gần nhất" />
       </BentoCell>
 
       <div class="grid content-start gap-px bg-line">
@@ -210,7 +261,7 @@ function testBuzzer(): void {
         <dt class="text-muted">Hiệu chỉnh</dt>
         <dd class="text-right text-ink">{{ r.ai.calibrated ? 'Đã hiệu chỉnh' : 'Chưa (dùng ngưỡng mặc định)' }}</dd>
         <dt class="text-muted">Cảnh báo đang bật</dt>
-        <dd class="text-right" :class="r.ai.active_alerts.length ? 'text-alert' : 'text-ink'">{{ r.ai.active_alerts.length ? r.ai.active_alerts.join(', ') : 'Không' }}</dd>
+        <dd class="text-right" :class="r.ai.active_alerts.length ? 'text-alert' : 'text-ink'">{{ r.ai.active_alerts.length ? r.ai.active_alerts.map((a) => ALERT_LABEL[a as AlertType] ?? a).join(', ') : 'Không' }}</dd>
         <dt class="text-muted">Còi</dt>
         <dd class="text-right text-ink">{{ r.ai.buzzer === 'off' ? 'Tắt' : r.ai.buzzer === 'beep' ? 'Bíp ngắt quãng' : 'Kêu liên tục' }}</dd>
       </dl>
@@ -220,12 +271,12 @@ function testBuzzer(): void {
           <div class="flex items-center justify-between gap-4">
             <div>
               <p class="text-sm font-medium text-ink">Còi chíp nhắc nhở</p>
-              <p class="text-xs text-muted">Kêu khi LED chuyển đỏ</p>
+              <p class="text-xs text-muted">Bíp khi đèn đỏ quá {{ settings?.buzzer_after_s ?? 15 }} giây</p>
             </div>
-            <ToggleSwitch v-model="buzzer" label="Bật còi chíp" />
+            <ToggleSwitch v-model="buzzer" label="Bật còi chíp" :disabled="!settings || savingBuzzer" />
           </div>
           <div class="mt-6 flex flex-wrap gap-3">
-            <button class="btn-secondary" :disabled="!buzzer" @click="testBuzzer"><AppIcon name="volume" :size="16" /> Thử còi</button>
+            <button class="btn-secondary" :disabled="!buzzer || !liveDevice?.owned || testingBuzzer" @click="testBuzzer"><AppIcon name="volume" :size="16" /> Thử còi</button>
           </div>
         </BentoCell>
       </div>

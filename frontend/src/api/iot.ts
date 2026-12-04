@@ -48,5 +48,7 @@ export const iotApi = {
   setDemo: async (demo_mode: boolean): Promise<MonitorSettings> =>
     (await http.put<MonitorSettings>('/settings/monitoring/demo', { demo_mode })).data,
   calibrate: async (): Promise<string> => (await http.post<{ message: string }>('/settings/monitoring/calibrate')).data.message,
+  buzzerTest: async (): Promise<string> =>
+    (await http.post<{ message: string }>('/settings/monitoring/buzzer-test')).data.message,
   sosTest: async (): Promise<string> => (await http.post<{ message: string }>('/settings/monitoring/sos-test')).data.message,
 }

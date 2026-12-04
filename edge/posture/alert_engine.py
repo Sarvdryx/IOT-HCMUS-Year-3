@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from .drowsiness import HiddenSlump, NodCounter
 from .features import FrameResult, PostureStatus
 
 
@@ -27,6 +28,19 @@ class Thresholds:                      # defaults; each user can override them
     gap_tolerance_s: float = 1.5       # short dropouts inside a condition don't restart its timer
     dark_presence_s: float = 120.0     # no HC-SR04: a dark frame within this time of the last
                                        # sighting still counts as "someone is there" (-> yellow)
+    # slumped with the face hidden (head on the desk), see drowsiness.HiddenSlump
+    head_down_nose_rel: float = 0.0    # last tracked nose at the shoulder line or lower ...
+    head_drop: float = 0.3             # ... or dropped this much (shoulder widths) ...
+    head_down_lookback_s: float = 6.0  # ... within this time before the camera lost the user
+    still_motion: float = 0.03         # share of changed pixels around the user; below = lying still
+    move_cancel_s: float = 3.0         # moving this long ends the episode (picking something up)
+    leave_cm: float = 25.0             # HC-SR04 distance grows this much -> leaned back / left
+    # nodding off, see drowsiness.NodCounter
+    nod_amp: float = 0.25              # nose dips this far (shoulder widths) below the usual level
+    nod_max_s: float = 3.0             # ... and comes back within this time
+    nod_window_s: float = 60.0
+    nod_count: int = 3                 # nods within the window -> "drowsy" (yellow LED)
+    nod_baseline_s: float = 20.0       # usual level = median nose position over this time
 
 
 @dataclass
@@ -37,6 +51,8 @@ class Decision:
     active: list[str] = field(default_factory=list)
     sos: bool = False
     sitting_s: float = 0.0
+    hidden_slump: bool = False         # slumped while the camera cannot see the face (status -> slumped)
+    nods: int = 0                      # nods in the last nod_window_s
 
 
 class _Timer:
@@ -77,6 +93,8 @@ class AlertEngine:
         self.last_seen: float | None = None      # last time the camera or the distance sensor saw someone
         self.active: set[str] = set()
         self._sos_sent = False
+        self.hidden = HiddenSlump(self.th)
+        self.nodding = NodCounter(self.th)
 
     def reset_sitting(self) -> None:
         self.sit_start = None
@@ -97,7 +115,9 @@ class AlertEngine:
         # for a while so the dark room gives the yellow LED instead of switching the LED off.
         still_there = (not has_dist and dark_now and self.last_seen is not None
                        and now - self.last_seen <= th.dark_presence_s)
-        present = seen or still_there
+        hidden = self.hidden.update(now, frame, distance_cm)
+        nods = self.nodding.update(now, frame)
+        present = seen or still_there or hidden
 
         # Sitting time: short breaks keep the session, long ones reset it
         if present:
@@ -110,10 +130,11 @@ class AlertEngine:
 
         bad_for = self.bad.update(present and frame.status == PostureStatus.BAD, now)
         # "Too close" is about the user: only while the camera sees someone
-        close_for = self.close.update(camera_sees and has_dist and distance_cm < th.too_close_cm, now)
+        close_for = self.close.update(camera_sees and not hidden and has_dist
+                                      and distance_cm < th.too_close_cm, now)
         dark = frame.brightness < th.dark_brightness or frame.status == PostureStatus.UNKNOWN
-        poor_for = self.poor.update(present and dark, now)
-        slump_for = self.slump.update(frame.status == PostureStatus.SLUMPED, now)
+        poor_for = self.poor.update(present and dark and not hidden, now)
+        slump_for = self.slump.update(frame.status == PostureStatus.SLUMPED or hidden, now)
 
         conditions = {
             "bad_posture": bad_for >= th.bad_hold_s,
@@ -121,6 +142,7 @@ class AlertEngine:
             "long_sitting": present and sitting_s >= th.sit_max_min * 60,
             "poor_environment": poor_for >= th.poor_env_hold_s,
             "slumped": slump_for >= th.bad_hold_s,
+            "drowsy": present and nods >= th.nod_count,
         }
         # Report an alert once, when it starts (rising edge)
         new_alerts = [k for k, on in conditions.items() if on and k not in self.active]
@@ -139,7 +161,7 @@ class AlertEngine:
             led = "off"
         elif red:
             led = "red"
-        elif conditions["poor_environment"]:
+        elif conditions["poor_environment"] or conditions["drowsy"]:
             led = "yellow"
         else:
             led = "green"
@@ -150,4 +172,5 @@ class AlertEngine:
                 buzzer = "continuous"
             elif red and red_for >= th.buzzer_after_s:
                 buzzer = "beep"
-        return Decision(led, buzzer, new_alerts, sorted(self.active), sos, sitting_s)
+        return Decision(led, buzzer, new_alerts, sorted(self.active), sos, sitting_s,
+                        hidden_slump=hidden and frame.status != PostureStatus.SLUMPED, nods=nods)

@@ -96,7 +96,7 @@ const GROUPS: { title: string; eyebrow: string; fields: FieldDef[] }[] = [
     fields: [
       { key: 'sit_max_min', label: 'Ngồi liên tục tối đa', unit: 'phút', min: 1, max: 240, step: 1, help: 'Sau đó LED đỏ nhắc đứng dậy. Báo cáo: 45 phút' },
       { key: 'buzzer_after_s', label: 'LED đỏ bao lâu thì bật còi', unit: 'giây', min: 3, max: 120, step: 1, help: 'Báo cáo: 15 giây' },
-      { key: 'slump_sos_s', label: 'Gục bao lâu thì báo khẩn cấp', unit: 'giây', min: 10, max: 300, step: 5, help: 'Còi liên tục + Telegram/Email. Báo cáo: 30 giây' },
+      { key: 'slump_sos_s', label: 'Gục bao lâu thì báo khẩn cấp', unit: 'giây', min: 10, max: 300, step: 5, help: 'Còi liên tục + email. Báo cáo: 30 giây' },
     ],
   },
 ]
@@ -112,7 +112,7 @@ async function save(): Promise<void> {
   saving.value = true
   error.value = ''
   try {
-    const body = { ...form.value, sos_email: form.value.sos_email?.trim() || null, sos_telegram_chat_id: form.value.sos_telegram_chat_id?.trim() || null }
+    const body = { ...form.value, sos_email: form.value.sos_email?.trim() || null, sos_telegram_chat_id: null }
     load(await iotApi.saveSettings(body))
     toast.success('Đã lưu. Thiết bị áp dụng trong khoảng 1 giây.')
   } catch (err) {
@@ -243,20 +243,12 @@ async function sosTest(): Promise<void> {
       </section>
 
       <BentoCell eyebrow="Khẩn cấp (SOS)" title="Người nhận khi nghi gục xuống bàn">
-        <div class="grid gap-6 md:grid-cols-2">
-          <div>
-            <label for="sos-tg" class="text-sm font-medium text-ink">Telegram chat ID</label>
-            <input id="sos-tg" v-model="form.sos_telegram_chat_id" class="input num mt-2" placeholder="ví dụ 123456789" inputmode="numeric" />
-            <p class="mt-1.5 text-xs text-muted">
-              Người nhận nhắn /start cho bot của nhóm, rồi lấy chat ID (ví dụ qua @userinfobot).
-              <span v-if="!full.telegram_enabled" class="text-alert">Máy chủ chưa đặt TELEGRAM_BOT_TOKEN.</span>
-            </p>
-          </div>
+        <div class="max-w-md">
           <div>
             <label for="sos-email" class="text-sm font-medium text-ink">Email</label>
             <input id="sos-email" v-model="form.sos_email" type="email" class="input mt-2" placeholder="nguoithan@example.com" />
             <p class="mt-1.5 text-xs text-muted">
-              Gửi kèm Telegram.
+              Gửi email khi gục quá thời gian đặt ở trên.
               <span v-if="!full.email_enabled" class="text-alert">Máy chủ chưa cấu hình SMTP: email chỉ ghi vào log.</span>
             </p>
           </div>

@@ -52,6 +52,7 @@ export const ALERT_LABEL: Record<AlertType, string> = {
   too_close: 'Ngồi quá gần',
   poor_environment: 'Môi trường kém',
   slumped: 'Nghi gục xuống bàn',
+  drowsy: 'Có dấu hiệu buồn ngủ',
   device_offline: 'Thiết bị mất kết nối',
 }
 
@@ -61,6 +62,7 @@ const ALERT_MESSAGE: Record<AlertType, string> = {
   too_close: 'Khoảng cách tới màn hình dưới 45 cm',
   poor_environment: 'Ánh sáng yếu, camera khó nhận diện',
   slumped: 'Đầu thấp hơn vai bất thường',
+  drowsy: 'Gật gù nhiều lần trong một phút',
   device_offline: 'Không nhận dữ liệu trong 5 phút',
 }
 

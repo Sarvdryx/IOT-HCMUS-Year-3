@@ -147,7 +147,7 @@ const worstHour = computed(() => {
         <p v-if="data && data.recent_alerts.length === 0" class="border-t border-line px-8 py-6 text-[13px] text-muted">Chưa có cảnh báo nào.</p>
         <ul v-else-if="data" class="divide-y divide-line border-t border-line">
           <li v-for="a in data.recent_alerts" :key="a.id" class="flex items-center gap-4 px-8 py-4">
-            <span class="size-2 shrink-0 rounded-md" :class="a.type === 'device_offline' || a.type === 'poor_environment' ? 'bg-ink' : 'bg-alert'" />
+            <span class="size-2 shrink-0 rounded-md" :class="a.type === 'device_offline' || a.type === 'poor_environment' || a.type === 'drowsy' ? 'bg-ink' : 'bg-alert'" />
             <div class="min-w-0 flex-1">
               <p class="text-sm font-medium text-ink">{{ ALERT_LABEL[a.type] }}</p>
               <p class="truncate text-[13px] text-muted">{{ a.message }}</p>

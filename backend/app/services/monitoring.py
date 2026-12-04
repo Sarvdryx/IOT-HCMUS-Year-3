@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 SAVE_EVERY_S = 5.0          # report 2.5: one history row every 5 s
 ONLINE_S = 10.0             # device counts as online if it sent something in the last 10 s
 SEGMENT_GAP_S = 20.0        # timeline: a gap longer than this splits a segment
-TRACKED_ALERTS = {"bad_posture", "too_close", "long_sitting", "poor_environment", "slumped"}
+TRACKED_ALERTS = {"bad_posture", "too_close", "long_sitting", "poor_environment", "slumped", "drowsy"}
 
 ALERT_MESSAGE = {
     "bad_posture": "Ngồi sai tư thế (cúi đầu / gù lưng) quá 10 giây",
@@ -49,6 +49,7 @@ ALERT_MESSAGE = {
     "long_sitting": "Ngồi liên tục quá lâu, nên đứng dậy vận động",
     "poor_environment": "Môi trường kém: thiếu sáng hoặc camera nhìn không rõ",
     "slumped": "Nghi gục xuống bàn",
+    "drowsy": "Có dấu hiệu buồn ngủ: gật gù nhiều lần trong một phút",
     "device_offline": "Mất kết nối thiết bị",
 }
 SETTING_FIELDS = list(MonitorSettingsUpdate.model_fields)
@@ -118,7 +119,8 @@ def edge_config(ms: MonitorSettings | None) -> EdgeConfig:
     if ms is None:
         return EdgeConfig(owned=False)
     data = {f: getattr(ms, f) for f in EdgeConfig.model_fields if hasattr(ms, f)}
-    return EdgeConfig(owned=True, **data, calibrate_id=live_store.calibrate_req.get(ms.user_id, 0))
+    return EdgeConfig(owned=True, **data, calibrate_id=live_store.calibrate_req.get(ms.user_id, 0),
+                      buzzer_test_id=live_store.buzzer_test_req.get(ms.user_id, 0))
 
 
 # ------------------------------------------------------------------ devices

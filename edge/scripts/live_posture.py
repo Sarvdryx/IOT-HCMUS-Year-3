@@ -61,6 +61,7 @@ from posture.video_source import VideoPlayer  # noqa: E402
 EDGE_DIR = Path(__file__).resolve().parents[1]
 LED_BGR = {"green": (105, 150, 5), "yellow": (0, 200, 250), "red": (38, 38, 220), "off": (90, 90, 90)}
 CALIB_S = 5.0
+BUZZER_TEST_S = 2.0                   # "Thử còi" on the Live page: beep this long
 DEFAULT_POST = "http://127.0.0.1:8000/api/v1/edge/state"
 STALL_S = 3.0           # no frame for this long -> reopen the stream (board restarted, Wi-Fi dropped)
 FIND_EVERY_S = 3.0      # how often --source auto asks the backend for cameras
@@ -466,7 +467,8 @@ def state_payload(r, d, params: PostureParams, distance: float, fps: float, sour
                          "v": round(min(max(vis, 0), 1), 3)}
     rnd = lambda v, n=2: None if v is None else round(v, n)  # noqa: E731
     return {
-        "status": r.status.value, "neck_angle_deg": rnd(r.neck_angle_deg, 1), "ear_in_frame": r.ear_in_frame,
+        # head on the desk: the camera lost the face, the engine still knows the user slumped
+        "status": "slumped" if d.hidden_slump else r.status.value, "neck_angle_deg": rnd(r.neck_angle_deg, 1), "ear_in_frame": r.ear_in_frame,
         "shoulder_tilt_deg": rnd(r.shoulder_tilt_deg, 1), "nose_rel": rnd(r.nose_rel, 3),
         "shoulder_width": rnd(r.shoulder_width, 3), "brightness": round(min(max(r.brightness, 0), 255), 1),
         "confidence": round(min(max(r.confidence, 0), 1), 3), "distance_cm": distance or None,
@@ -589,6 +591,8 @@ def main() -> None:
     calib_pending = args.calibrate_at_start
     calib_id = 0                      # 0 = started here (key C / --calibrate-at-start), > 0 = asked by the website
     last_calib_req = None             # first reply only records the current id (no stale request replay)
+    last_buzz_req = None              # same for "test buzzer" requests
+    buzz_test_until = 0.0
     applied_cfg: str | None = None
     cal_done_at = -1e9
     last_status_print = 0.0
@@ -613,7 +617,8 @@ def main() -> None:
             dist = sensed if sensed is not None else distance
             d = engine.update(now, r, dist or None)
             if board is not None:
-                board.set(board_ip(reader.current), d.led, d.buzzer)
+                test_beep = now < buzz_test_until and d.buzzer == "off"
+                board.set(board_ip(reader.current), d.led, "beep" if test_beep else d.buzzer)
             if calib_pending and r.status in (PostureStatus.GOOD, PostureStatus.BAD):
                 calib, calib_until, calib_pending, calib_id = {"neck": [], "nose": []}, now + CALIB_S, False, 0
                 print("Calibrating on the next 5 s ...")
@@ -632,6 +637,12 @@ def main() -> None:
                     calib, calib_until, calib_id = {"neck": [], "nose": []}, now + CALIB_S, req_id
                     print(f"[{datetime.now():%H:%M:%S}] calibration requested from the website: sit straight 5 s")
                 last_calib_req = req_id if last_calib_req is None else max(last_calib_req, req_id)
+                buzz_id = int(cfg.get("buzzer_test_id") or 0)
+                if last_buzz_req is not None and buzz_id > last_buzz_req:
+                    buzz_test_until = now + BUZZER_TEST_S
+                    print(f"[{datetime.now():%H:%M:%S}] buzzer test requested from the website"
+                          + ("" if board is not None else " (board output is off: nothing to beep)"))
+                last_buzz_req = buzz_id if last_buzz_req is None else max(last_buzz_req, buzz_id)
             fps = (len(fps_t) - 1) / (fps_t[-1] - fps_t[0]) if len(fps_t) > 1 else 0
             if poster:
                 truth = reader.label()
@@ -680,7 +691,8 @@ def main() -> None:
                 if now - last_status_print > 10:
                     last_status_print = now
                     board_cm = board.fresh_distance() if board is not None else None
-                    print(f"[{datetime.now():%H:%M:%S}] {fps:.0f} fps, {r.status.value}, led {d.led}, "
+                    print(f"[{datetime.now():%H:%M:%S}] {fps:.0f} fps, {r.status.value}"
+                          f"{' (head on desk)' if d.hidden_slump else ''}, nods/min {d.nods}, led {d.led}, "
                           f"buzzer {d.buzzer}, HC-SR04 "
                           + (f"{board_cm:.0f} cm" if board_cm is not None else "-")
                           + (" (ignored)" if args.ignore_distance else "")
@@ -696,11 +708,14 @@ def main() -> None:
             tilt = "-" if r.shoulder_tilt_deg is None else f"{r.shoulder_tilt_deg:.1f}"
             st_color = {"good": (105, 150, 5), "bad": (38, 38, 220), "slumped": (38, 38, 220)}.get(
                 r.status.value, (200, 200, 200))
-            put(img, f"{r.status.value.upper()}", 24, st_color, 0.7)
+            put(img, f"{r.status.value.upper()}{'  -> SLUMPED (face hidden)' if d.hidden_slump else ''}",
+                24, (38, 38, 220) if d.hidden_slump else st_color, 0.7)
             nose = "-" if r.nose_rel is None else f"{r.nose_rel:.2f}"
             put(img, f"neck {neck}{'' if r.ear_in_frame else ' (no ear)'} / {params.neck_limit():.0f}  "
                      f"nose {nose} / {params.nose_limit():.2f}{'  CAL' if params.calibrated else ''}", 46)
-            put(img, f"tilt {tilt} deg  conf {r.confidence:.2f}  light {r.brightness:.0f}", 66)
+            motion = "-" if r.motion is None else f"{r.motion:.3f}"
+            put(img, f"tilt {tilt} deg  conf {r.confidence:.2f}  light {r.brightness:.0f}  "
+                     f"motion {motion}  nods/min {d.nods}", 66)
             dist_txt = f"  dist {dist:.0f} cm" if dist else "  dist -"
             put(img, f"sitting {d.sitting_s / 60:.1f} min{'  DEMO x90' if args.demo else ''}{dist_txt}", 86)
             put(img, f"{fps:.0f} fps  infer {r.inference_ms:.0f} ms  {reader.label()}", h - 12, (200, 200, 200), 0.45)

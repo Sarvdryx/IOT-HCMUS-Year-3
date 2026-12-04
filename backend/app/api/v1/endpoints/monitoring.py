@@ -135,6 +135,20 @@ async def calibrate(user: CurrentUser, db: DbSession) -> MessageOut:
     return MessageOut(message="Ngồi thẳng trong 5 giây để hiệu chỉnh")
 
 
+@router.post("/settings/monitoring/buzzer-test", response_model=MessageOut, status_code=status.HTTP_202_ACCEPTED)
+async def buzzer_test(user: CurrentUser, db: DbSession) -> MessageOut:
+    """The edge worker drives the board's buzzer, so the request goes to it with the next config."""
+    rt = live_store.for_user(user.id)
+    if rt is None or rt.owner_id != user.id or live_store.age(rt) is None or live_store.age(rt) > 5:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Thiết bị của bạn chưa trực tuyến, không thử còi được")
+    ms = await monitoring.get_settings(db, user.id)
+    await db.commit()
+    if not ms.buzzer_enabled:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Còi chíp đang tắt. Bật còi rồi thử lại")
+    live_store.request_buzzer_test(user.id)
+    return MessageOut(message="Đã gửi lệnh thử còi, còi sẽ bíp trong 2 giây")
+
+
 @router.post("/settings/monitoring/sos-test", response_model=MessageOut)
 async def sos_test(user: CurrentUser, db: DbSession) -> MessageOut:
     ms = await monitoring.get_settings(db, user.id)
