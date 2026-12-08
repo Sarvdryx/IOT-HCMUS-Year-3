@@ -152,7 +152,7 @@ const TONE = {
 
     <!-- 3. heatmap -->
     <div class="bento grid-cols-1">
-      <BentoCell eyebrow="Theo giờ và thứ" title="Khi nào bạn hay ngồi sai">
+      <BentoCell eyebrow="Theo thời gian trong tuần" title="Khi nào bạn hay ngồi sai">
         <SkeletonBlock v-if="!data" height="240px" />
         <p v-else-if="!data.heatmap.length" class="text-sm text-muted">Chưa có dữ liệu tư thế trong kỳ này.</p>
         <HeatmapGrid v-else :cells="data.heatmap" summary="Bản đồ nhiệt tỉ lệ ngồi sai theo thứ trong tuần và giờ trong ngày" />
