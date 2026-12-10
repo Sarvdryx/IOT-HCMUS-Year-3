@@ -1,3 +1,4 @@
+<!-- Form gửi Wi-Fi mới cho ESP32-CAM và theo dõi nhật ký kết nối. -->
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import axios from 'axios'
@@ -24,18 +25,18 @@ let cursor = 0
 let timer: ReturnType<typeof setTimeout> | undefined
 let disposed = false
 
+// Thông báo lỗi dễ hiểu.
 function describeError(err: unknown): string {
-  // Device connection errors carry actionable details; shared error helper masks 5xx.
   if (axios.isAxiosError(err) && typeof err.response?.data?.detail === 'string') return err.response.data.detail
   return getErrorMessage(err)
 }
 
+// Đọc nhật ký UDP định kỳ.
 async function poll(): Promise<void> {
   try {
     if (!paused.value) {
       const response = await wifiApi.logs(cursor)
       if (disposed) return
-      // A backend restart resets the sequence.
       if (response.cursor < cursor) logs.value = []
       cursor = response.cursor
       logs.value = [...logs.value, ...response.entries].slice(-500)
@@ -50,10 +51,12 @@ async function poll(): Promise<void> {
   }
 }
 
+// Kiểm tra và gửi Wi-Fi mới.
 async function submit(): Promise<void> {
   if (busy.value) return
   error.value = ''
   result.value = ''
+  // Số byte UTF-8 của chuỗi.
   const bytes = (value: string) => new TextEncoder().encode(value).length
   if (!ssid.value.trim() || bytes(ssid.value) > 32) {
     error.value = 'Tên Wi-Fi cần từ 1 đến 32 byte UTF-8.'

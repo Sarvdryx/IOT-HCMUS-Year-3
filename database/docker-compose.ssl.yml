@@ -1,7 +1,4 @@
-# Optional overlay: enable TLS on the self-hosted database (recommended when the app
-# reaches it over the public internet). See database/README.md, section "Bật SSL".
-#
-#   docker compose -f docker-compose.yml -f docker-compose.ssl.yml up -d
+# Lớp bổ sung bật TLS cho database tự host.
 services:
   db:
     command:

@@ -1,25 +1,4 @@
-"""Analyse features from extract_features.py and choose posture thresholds.
-
-Reads  edge/datasets/features/*__<model>.csv
-Writes edge/runs/analysis_<model>/report.md, *.png, thresholds.json
-
-What it answers:
-  1. How often does MediaPipe find the person / the key points, per label and session?
-  2. Which feature / threshold separates GOOD from NECK_FORWARD + SLOUCH?
-     - neck angle (only frames where the ear is inside the image)
-     - nose_rel: nose height relative to the shoulder line
-     each absolute (no calibration) and minus the user's baseline
-     (calibration = first 5 s of sitting straight)
-     Threshold chosen on the other sessions, tested on the held-out one
-     (leave-one-session-out), so the accuracy is not measured on the training data.
-  3. Shoulder tilt for LEAN_LEFT/RIGHT, shoulder width for TOO_CLOSE (descriptive).
-  4. Replay every session through AlertEngine (10 s hold) -> red LED time and
-     number of alerts per label: real false alarms vs. real detections.
-
-    python scripts/analyze.py            # lite model
-    python scripts/analyze.py --model full
-"""
-
+# Phân tích đặc trưng đã trích từ video quay, chọn ngưỡng tốt nhất và viết báo cáo.
 from __future__ import annotations
 
 import argparse
@@ -34,24 +13,24 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from posture.alert_engine import AlertEngine, Thresholds  # noqa: E402
 from posture.features import FrameResult, PostureParams, PostureStatus, classify  # noqa: E402
 
-EDGE_DIR = Path(__file__).resolve().parents[1]
+EDGE_DIR = Path(__file__).resolve().parents[2]
 LABEL_ORDER = ["GOOD", "NECK_FORWARD", "SLOUCH", "LEAN_LEFT", "LEAN_RIGHT", "TOO_CLOSE", "HARD", "NO_PERSON"]
 BAD_LABELS = ["NECK_FORWARD", "SLOUCH"]
-CALIB_S = 5.0                      # calibration = first 5 s of sitting straight
+CALIB_S = 5.0
 COLORS = {"GOOD": "#059669", "BAD": "#DC2626"}
 
 
-# ---------------------------------------------------------------- helpers
+# Đổi bảng pandas thành bảng Markdown.
 def md_table(df: pd.DataFrame, floatfmt: str = "{:.1f}") -> str:
     cols = [str(c) for c in df.columns]
     lines = ["| " + " | ".join([str(df.index.name or "")] + cols) + " |",
              "|" + "---|" * (len(cols) + 1)]
     is_int = [pd.api.types.is_integer_dtype(t) or pd.api.types.is_bool_dtype(t) for t in df.dtypes]
-    for idx, *vals in df.itertuples(name=None):     # itertuples keeps each column's dtype
+    for idx, *vals in df.itertuples(name=None):
         idx = " / ".join(map(str, idx)) if isinstance(idx, tuple) else str(idx)
         cells = []
         for v, as_int in zip(vals, is_int):
@@ -65,12 +44,13 @@ def md_table(df: pd.DataFrame, floatfmt: str = "{:.1f}") -> str:
     return "\n".join(lines)
 
 
+# Định dạng số, trả gạch ngang nếu None.
 def fmt(v: float | None, spec: str) -> str:
     return "—" if v is None else spec.format(v)
 
 
+# Ngưỡng cho độ chính xác cân bằng cao nhất.
 def best_threshold(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
-    """Threshold t (predict positive if x > t) maximising balanced accuracy."""
     cands = np.unique(np.quantile(x, np.linspace(0.01, 0.99, 197)))
     best = (float(cands[0]), -1.0)
     for t in cands:
@@ -80,12 +60,14 @@ def best_threshold(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     return best
 
 
+# Độ chính xác cân bằng.
 def balanced_acc(pred: np.ndarray, y: np.ndarray) -> float:
     tpr = (pred & y).sum() / max(y.sum(), 1)
     tnr = (~pred & ~y).sum() / max((~y).sum(), 1)
     return float((tpr + tnr) / 2)
 
 
+# Các chỉ số đánh giá phân loại.
 def scores(pred: np.ndarray, y: np.ndarray) -> dict:
     tp, tn = int((pred & y).sum()), int((~pred & ~y).sum())
     fp, fn = int((pred & ~y).sum()), int((~pred & y).sum())
@@ -94,6 +76,7 @@ def scores(pred: np.ndarray, y: np.ndarray) -> dict:
             "tp": tp, "fn": fn, "fp": fp, "tn": tn}
 
 
+# Đổi một dòng CSV thành FrameResult.
 def row_to_result(r) -> FrameResult:
     nan = lambda v: None if pd.isna(v) else float(v)  # noqa: E731
     return FrameResult(PostureStatus(r.status), nan(r.neck_angle_deg), nan(r.shoulder_tilt_deg),
@@ -102,9 +85,8 @@ def row_to_result(r) -> FrameResult:
                        ear_in_frame=bool(r.ear_in_frame))
 
 
-
+# Mốc hiệu chỉnh của từng phiên quay.
 def session_baselines(g: pd.DataFrame, min_conf: float) -> dict[str, float | None]:
-    """Calibration: medians over the first CALIB_S seconds of the first usable GOOD segment."""
     good = g[(g.label == "GOOD") & (g.usable == 1)].sort_values("t_s")
     if good.empty:
         return {"neck": None, "nose": None}
@@ -116,7 +98,7 @@ def session_baselines(g: pd.DataFrame, min_conf: float) -> dict[str, float | Non
             "nose": float(nose.median()) if len(nose) >= 5 else None}
 
 
-FEATURES = [  # column, description, report default, needs ear in frame
+FEATURES = [
     ("neck_angle_deg", "Góc cổ tuyệt đối (°)", 30.0, True),
     ("neck_delta", "Góc cổ − góc chuẩn (°)", 15.0, True),
     ("nose_rel", "Mũi so với vai, tuyệt đối", -0.18, False),
@@ -124,6 +106,7 @@ FEATURES = [  # column, description, report default, needs ear in frame
 ]
 
 
+# Chọn ngưỡng cho từng đặc trưng.
 def fit_thresholds(gb: pd.DataFrame) -> dict[str, float]:
     out = {}
     for feat, _, default, needs_ear in FEATURES:
@@ -133,13 +116,14 @@ def fit_thresholds(gb: pd.DataFrame) -> dict[str, float]:
     return out
 
 
+# Tạo PostureParams từ ngưỡng và mốc.
 def make_params(th: dict[str, float], base: dict[str, float | None], min_conf: float) -> PostureParams:
     return PostureParams(neck_max_deg=th["neck_angle_deg"], neck_delta_deg=th["neck_delta"],
                          nose_rel_max=th["nose_rel"], nose_delta=th["nose_delta"], min_confidence=min_conf,
                          baseline_neck_deg=base["neck"], baseline_nose_rel=base["nose"])
 
 
-# ---------------------------------------------------------------- main
+# Đọc dữ liệu, chọn ngưỡng, vẽ biểu đồ và ghi báo cáo.
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
@@ -163,7 +147,6 @@ def main() -> None:
                       f"Phiên: {', '.join(sessions)}. Chỉ dùng khung hình hợp lệ "
                       f"(đoạn `bad=0`, sau `usable_from_s`). Ngưỡng tin cậy: {args.min_conf}.", ""]
 
-    # 1. detection coverage -------------------------------------------------
     cov = (u.groupby(["label"]).agg(frames=("frame_idx", "size"),
                                     detected_pct=("detected", "mean"),
                                     reliable_pct=("reliable", "mean"),
@@ -182,7 +165,6 @@ def main() -> None:
             "được tai (cần để tính góc cổ).", "",
             md_table(cov), "", "% khung hình đủ tin cậy, theo phiên:", "", md_table(by_sess), ""]
 
-    # 2. features per label -------------------------------------------------
     r = u[u.reliable]
     desc = (r.groupby("label").agg(neck_med=("neck_angle_deg", "median"),
                                    neck_p25=("neck_angle_deg", lambda s: s.quantile(.25)),
@@ -217,8 +199,6 @@ def main() -> None:
     plt.close(fig)
     rep += ["![Đặc trưng theo nhãn](features_by_label.png)", ""]
 
-
-    # 3. GOOD vs BAD: which feature, leave-one-session-out --------------------
     base = {s: session_baselines(df[df.video == s], args.min_conf) for s in sessions}
     gb = r[r.label.isin(["GOOD"] + BAD_LABELS)].copy()
     gb["y"] = gb.label.isin(BAD_LABELS)
@@ -273,7 +253,6 @@ def main() -> None:
     plt.close(fig)
     rep += ["![GOOD và ngồi sai](good_vs_bad.png)", ""]
 
-    # 4. lean / too close / no person ---------------------------------------
     rep += ["## 4. Các nhãn khác", ""]
     lean = r[r.label.isin(["GOOD", "LEAN_LEFT", "LEAN_RIGHT"])]
     t_lean = None
@@ -293,7 +272,6 @@ def main() -> None:
                    "khung hình có người được tìm thấy.")
     rep += ["", ""]
 
-    # 5. replay through AlertEngine, thresholds fitted on the OTHER sessions ---
     sim_rows = []
     for s in sessions:
         params = make_params(fit_thresholds(gb[gb.video != s]), base[s], args.min_conf)

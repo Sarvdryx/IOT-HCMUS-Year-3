@@ -1,5 +1,4 @@
-"""/users — endpoints for any authenticated user (own profile & password)."""
-
+# Endpoint tài khoản: xem, sửa hồ sơ và đổi mật khẩu.
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Response
 
 from app.api.cookies import token_response
@@ -15,11 +14,13 @@ from app.services.auth import AuthError
 router = APIRouter(prefix="/users", tags=["users"])
 
 
+# Thông tin tài khoản đang đăng nhập.
 @router.get("/me", response_model=UserRead)
 async def read_me(user: CurrentUser) -> UserRead:
     return UserRead.model_validate(user)
 
 
+# Cập nhật hồ sơ của chính mình.
 @router.patch("/me", response_model=UserRead)
 async def update_me(data: UserProfileUpdate, user: CurrentUser, db: DbSession) -> UserRead:
     for field, value in data.model_dump(exclude_unset=True).items():
@@ -27,6 +28,7 @@ async def update_me(data: UserProfileUpdate, user: CurrentUser, db: DbSession) -
     return UserRead.model_validate(await user_crud.save(db, user))
 
 
+# Đổi mật khẩu, đăng xuất các phiên khác và cấp token mới cho phiên này.
 @router.post("/me/password", response_model=AccessTokenResponse)
 async def change_password(
     data: PasswordChange,
@@ -35,7 +37,6 @@ async def change_password(
     response: Response,
     background: BackgroundTasks,
 ) -> AccessTokenResponse:
-    """Change password. Every other session is signed out; this one receives fresh tokens."""
     try:
         user = await password_service.change_password(db, user, data.current_password, data.new_password)
     except AuthError as exc:

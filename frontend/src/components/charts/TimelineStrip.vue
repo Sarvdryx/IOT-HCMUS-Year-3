@@ -1,5 +1,5 @@
+<!-- Dải dòng thời gian trạng thái tư thế trong ngày. -->
 <script setup lang="ts">
-/** Today's posture as one horizontal strip: each segment = a run of one status. */
 import { computed, ref } from 'vue'
 import type { PostureStatus, StatusSegment } from '@/types/iot'
 
@@ -16,7 +16,9 @@ const KEYS: PostureStatus[] = ['good', 'bad', 'away']
 const t0 = computed(() => new Date(props.segments[0]?.start ?? Date.now()).getTime())
 const t1 = computed(() => new Date(props.segments[props.segments.length - 1]?.end ?? Date.now()).getTime())
 const span = computed(() => Math.max(1, t1.value - t0.value))
+// Định dạng giờ phút.
 const hm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+// Độ dài đoạn tính bằng phút.
 const mins = (s: StatusSegment) => Math.round((new Date(s.end).getTime() - new Date(s.start).getTime()) / 60000)
 
 const parts = computed(() =>

@@ -1,5 +1,4 @@
-"""Forward servo controls to the ESP32-CAM used by an owned device's edge worker."""
-
+# Gửi lệnh xoay servo tới ESP32-CAM.
 from ipaddress import IPv4Address
 from urllib.parse import urlsplit
 
@@ -16,6 +15,7 @@ from app.services.live_state import live_store
 from app.services.monitoring import ONLINE_S
 
 
+# Lấy IP board từ trạng thái trực tiếp của thiết bị.
 def _stream_ip(source: str) -> IPv4Address | None:
     try:
         url = urlsplit(source)
@@ -27,6 +27,7 @@ def _stream_ip(source: str) -> IPv4Address | None:
     return ip if any(ip in network for network in LAN_NETWORKS) else None
 
 
+# Gửi POST /servo tới board và trả về góc mới.
 async def control(
     db: AsyncSession, user_id: int, device_uuid: str, move: ServoMove | None = None,
 ) -> ServoAngles:

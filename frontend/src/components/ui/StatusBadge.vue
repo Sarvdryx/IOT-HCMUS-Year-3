@@ -1,8 +1,8 @@
+<!-- Nhãn trạng thái tư thế có màu. -->
 <script setup lang="ts">
 import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
 
-/** State is never colour-only: every badge pairs an icon + text label with its colour. */
 const props = defineProps<{
   kind: 'good' | 'bad' | 'away' | 'online' | 'offline' | 'poor' | 'ok'
 }>()

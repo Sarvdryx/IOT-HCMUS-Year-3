@@ -1,20 +1,4 @@
-"""Run MediaPipe Pose on recorded sessions and save per-frame features + labels.
-
-Input  (from record_session.py): edge/datasets/raw/<base>.mp4, <base>_frames.csv, <base>_segments.csv
-Output: edge/datasets/features/<base>__<model>.csv   one row per video frame
-        edge/runs/samples/<base>__<model>.jpg        one annotated frame per segment (contact sheet)
-
-Labels come from the frame index (_frames.csv), NOT from the mp4 clock: the ESP32-CAM
-frame rate varies, so the container timestamps drift from real time.
-Every frame is processed in order (MediaPipe VIDEO mode tracks between frames);
-`usable` = 1 only inside a good segment (bad = 0, usable_from_s <= t_s <= end_s).
-
-Examples:
-    python scripts/extract_features.py
-    python scripts/extract_features.py --model full --overwrite
-    python scripts/extract_features.py --videos "p01_s02*.mp4"
-"""
-
+# Chạy MediaPipe trên video đã quay và ghi đặc trưng từng khung hình ra CSV.
 from __future__ import annotations
 
 import argparse
@@ -27,19 +11,21 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from posture.features import PoseEstimator, PostureParams, draw_skeleton  # noqa: E402
 
-EDGE_DIR = Path(__file__).resolve().parents[1]
+EDGE_DIR = Path(__file__).resolve().parents[2]
 DATASETS = EDGE_DIR / "datasets"
 NAME_RE = re.compile(r"(?P<person>p\d{2})_(?P<session>s\d{2})_(?P<angle>\d+)_(?P<light>\w+)")
 
 
+# Đọc CSV thành danh sách dict.
 def read_csv(path: Path) -> list[dict]:
     with open(path, newline="", encoding="utf-8-sig") as f:
         return list(csv.DictReader(f))
 
 
+# Ghép nhiều ảnh mẫu thành một ảnh lưới.
 def contact_sheet(tiles: list[np.ndarray], cols: int = 4) -> np.ndarray:
     h, w = tiles[0].shape[:2]
     while len(tiles) % cols:
@@ -48,12 +34,12 @@ def contact_sheet(tiles: list[np.ndarray], cols: int = 4) -> np.ndarray:
     return np.vstack(rows)
 
 
+# Trích đặc trưng một video.
 def process_video(mp4: Path, out_csv: Path, sample_path: Path, model: str) -> None:
     base = mp4.stem
     meta = NAME_RE.match(base)
     frames = read_csv(mp4.with_name(f"{base}_frames.csv"))
     segs = {int(s["segment_id"]): s for s in read_csv(mp4.with_name(f"{base}_segments.csv"))}
-    # middle of each usable window -> sample frame for the contact sheet
     sample_t = {sid: (float(s["usable_from_s"]) + float(s["end_s"])) / 2 for sid, s in segs.items()}
     samples: dict[int, np.ndarray] = {}
 
@@ -106,6 +92,7 @@ def process_video(mp4: Path, out_csv: Path, sample_path: Path, model: str) -> No
     print(f"  -> {out_csv.name}: {len(rows)} rows, {ms:.1f} ms/frame on average")
 
 
+# Đọc tham số và xử lý các video.
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description="Extract MediaPipe pose features from recorded sessions.")

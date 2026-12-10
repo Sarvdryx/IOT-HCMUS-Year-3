@@ -1,3 +1,4 @@
+<!-- Trang Dashboard: điểm tư thế hôm nay, dòng thời gian, góc cổ theo giờ, cảnh báo gần đây. -->
 <script setup lang="ts">
 import { computed } from 'vue'
 import { iotApi } from '@/api/iot'
@@ -61,7 +62,6 @@ const worstHour = computed(() => {
       {{ error }} <button class="ml-2 font-medium underline underline-offset-4" @click="run">Thử lại</button>
     </FormAlert>
 
-    <!-- Headline numbers -->
     <section class="bento grid-cols-1 sm:grid-cols-2 xl:grid-cols-4" aria-label="Chỉ số hôm nay">
       <StatTile
         label="Điểm tư thế"
@@ -75,7 +75,6 @@ const worstHour = computed(() => {
       <StatTile label="Cảnh báo" :value="t?.alerts ?? null" :caption="t ? `Vắng mặt ${fmtMinutes(t.away_minutes)}` : undefined" />
     </section>
 
-    <!-- Timeline + device -->
     <section class="bento grid-cols-1 xl:grid-cols-4">
       <BentoCell eyebrow="Hôm nay" title="Dòng thời gian tư thế" class="xl:col-span-3">
         <SkeletonBlock v-if="loading && !data" height="2.5rem" />
@@ -106,7 +105,6 @@ const worstHour = computed(() => {
       </BentoCell>
     </section>
 
-    <!-- Charts -->
     <section class="bento grid-cols-1 xl:grid-cols-2">
       <BentoCell eyebrow="7 ngày qua" title="Thời gian ngồi đúng / sai (phút)">
         <SkeletonBlock v-if="!data" height="220px" />
@@ -140,7 +138,6 @@ const worstHour = computed(() => {
       </BentoCell>
     </section>
 
-    <!-- Alerts + guidance -->
     <section class="bento grid-cols-1 xl:grid-cols-[2fr_1fr]">
       <BentoCell eyebrow="Gần đây" title="Cảnh báo mới nhất" flush>
         <template #actions><RouterLink :to="{ name: 'alerts' }" class="btn-ghost">Tất cả</RouterLink></template>

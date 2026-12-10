@@ -1,6 +1,6 @@
+// Đổi lỗi từ API thành thông báo tiếng Việt.
 import axios from 'axios'
 
-/** Backend messages stay in English (stable API contract); the UI shows Vietnamese. */
 const MESSAGES: Record<string, string> = {
   'Incorrect username/email or password': 'Sai tên đăng nhập/email hoặc mật khẩu.',
   'Account is disabled': 'Tài khoản đã bị khóa.',
@@ -29,6 +29,7 @@ const FIELD: Record<string, string> = {
   token: 'Liên kết',
 }
 
+// Dịch thông báo lỗi tiếng Anh quen thuộc sang tiếng Việt.
 function translate(msg: string): string {
   const clean = msg.replace(/^Value error, /, '')
   if (MESSAGES[clean]) return MESSAGES[clean]
@@ -37,6 +38,7 @@ function translate(msg: string): string {
   return clean
 }
 
+// Lấy thông báo lỗi dễ đọc từ một lỗi bất kỳ.
 export function getErrorMessage(err: unknown, fallback = 'Đã có lỗi xảy ra. Vui lòng thử lại.'): string {
   if (!axios.isAxiosError(err)) return fallback
   if (!err.response) return 'Không thể kết nối tới máy chủ. Kiểm tra mạng rồi thử lại.'
@@ -44,7 +46,6 @@ export function getErrorMessage(err: unknown, fallback = 'Đã có lỗi xảy r
   const detail = (err.response.data as { detail?: unknown } | undefined)?.detail
   if (typeof detail === 'string') return translate(detail)
   if (Array.isArray(detail) && detail.length > 0) {
-    // FastAPI / Pydantic 422 validation errors
     const first = detail[0] as { msg?: string; loc?: unknown[] }
     const key = Array.isArray(first.loc) ? String(first.loc[first.loc.length - 1]) : ''
     const msg = translate(first.msg ?? '')

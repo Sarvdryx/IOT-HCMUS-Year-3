@@ -1,5 +1,4 @@
-"""User ORM model — mirrors the `users` table / `user_role` enum from the agreed schema."""
-
+# Model bảng users.
 import enum
 from datetime import datetime
 from uuid import UUID
@@ -11,16 +10,17 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base, TimestampMixin
 
 
+# Vai trò người dùng.
 class UserRole(str, enum.Enum):
     USER = "user"
     ADMIN = "admin"
 
 
+# Tài khoản người dùng.
 class User(TimestampMixin, Base):
     __tablename__ = "users"
 
-    id: Mapped[int] = mapped_column(primary_key=True)  # SERIAL
-    # Public identifier: exposed in the API & JWT `sub` instead of the sequential id.
+    id: Mapped[int] = mapped_column(primary_key=True)
     uuid: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
         unique=True,
@@ -35,15 +35,13 @@ class User(TimestampMixin, Base):
         Enum(
             UserRole,
             name="user_role",
-            values_callable=lambda e: [m.value for m in e],  # store 'user'/'admin', not 'USER'/'ADMIN'
+            values_callable=lambda e: [m.value for m in e],
         ),
         nullable=False,
         default=UserRole.USER,
         server_default=UserRole.USER.value,
     )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
-    # Incremented on password change/reset: every JWT carries it as `ver`, so bumping it
-    # instantly invalidates all previously issued access & refresh tokens (= "log out everywhere").
     token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -52,5 +50,6 @@ class User(TimestampMixin, Base):
         Index("idx_users_username", "username"),
     )
 
+    # Chuỗi mô tả ngắn khi in.
     def __repr__(self) -> str:
         return f"<User id={self.id} username={self.username!r} role={self.role.value}>"

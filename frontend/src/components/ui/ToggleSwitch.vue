@@ -1,3 +1,4 @@
+<!-- Công tắc bật tắt. -->
 <script setup lang="ts">
 const model = defineModel<boolean>({ required: true })
 withDefaults(defineProps<{ label: string; disabled?: boolean }>(), { disabled: false })

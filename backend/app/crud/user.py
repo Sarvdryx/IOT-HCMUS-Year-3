@@ -1,5 +1,4 @@
-"""Data-access layer for User. Pure DB operations, no business rules."""
-
+# Truy vấn bảng users.
 import uuid
 
 from sqlalchemy import func, or_, select
@@ -8,28 +7,33 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.user import User, UserRole
 
 
+# Tìm người dùng theo uuid.
 async def get_by_uuid(db: AsyncSession, user_uuid: uuid.UUID) -> User | None:
     return await db.scalar(select(User).where(User.uuid == user_uuid))
 
 
+# Tìm người dùng theo id.
 async def get_by_id(db: AsyncSession, user_id: int) -> User | None:
     return await db.get(User, user_id)
 
 
+# Tìm người dùng theo email.
 async def get_by_email(db: AsyncSession, email: str) -> User | None:
     return await db.scalar(select(User).where(User.email == email.lower()))
 
 
+# Tìm người dùng theo username.
 async def get_by_username(db: AsyncSession, username: str) -> User | None:
     return await db.scalar(select(User).where(User.username == username.lower()))
 
 
+# Tìm người dùng theo email hoặc username.
 async def get_by_login(db: AsyncSession, identifier: str) -> User | None:
-    """Look up by email OR username (login form accepts either)."""
     ident = identifier.strip().lower()
     return await db.scalar(select(User).where(or_(User.email == ident, User.username == ident)))
 
 
+# Tạo người dùng mới.
 async def create(
     db: AsyncSession,
     *,
@@ -52,6 +56,7 @@ async def create(
     return user
 
 
+# Danh sách người dùng có phân trang.
 async def list_users(
     db: AsyncSession, *, skip: int = 0, limit: int = 50, search: str | None = None
 ) -> tuple[list[User], int]:
@@ -67,6 +72,7 @@ async def list_users(
     return list(rows), total
 
 
+# Đếm số admin đang hoạt động.
 async def count_active_admins(db: AsyncSession) -> int:
     return (
         await db.scalar(
@@ -76,6 +82,7 @@ async def count_active_admins(db: AsyncSession) -> int:
     )
 
 
+# Lưu thay đổi của người dùng.
 async def save(db: AsyncSession, user: User) -> User:
     db.add(user)
     await db.commit()

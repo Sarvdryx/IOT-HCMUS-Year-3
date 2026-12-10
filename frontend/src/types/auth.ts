@@ -1,5 +1,9 @@
+// Kiểu dữ liệu tài khoản và xác thực.
+
+// Vai trò người dùng.
 export type UserRole = 'user' | 'admin'
 
+// Thông tin người dùng.
 export interface User {
   uuid: string
   email: string
@@ -12,6 +16,7 @@ export interface User {
   updated_at: string
 }
 
+// Phản hồi chứa access token.
 export interface AccessTokenResponse {
   access_token: string
   token_type: 'bearer'
@@ -19,11 +24,13 @@ export interface AccessTokenResponse {
   user: User
 }
 
+// Dữ liệu đăng nhập.
 export interface LoginPayload {
-  identifier: string // username or email
+  identifier: string
   password: string
 }
 
+// Dữ liệu đăng ký.
 export interface RegisterPayload {
   email: string
   username: string
@@ -31,17 +38,20 @@ export interface RegisterPayload {
   password: string
 }
 
+// Danh sách người dùng.
 export interface UserListResponse {
   items: User[]
   total: number
 }
 
+// Thống kê cho admin.
 export interface AdminStats {
   total_users: number
   active_users: number
   admins: number
 }
 
+// Dữ liệu admin sửa tài khoản.
 export interface UserAdminUpdate {
   role?: UserRole
   is_active?: boolean

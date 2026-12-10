@@ -1,15 +1,4 @@
-"""Pose features for posture monitoring - Smart Posture Monitor, Nhom 06.
-
-One PoseEstimator per camera/video: BGR frame -> FrameResult (features + status).
-Model: MediaPipe Pose Landmarker (lite by default, 33 landmarks), pre-trained by
-Google. The team does not retrain it; thresholds are chosen on recorded sessions
-(see scripts/extract_features.py and scripts/analyze.py).
-
-Same logic as report/code/edge_inference.py (branch docs), plus:
-  * calibration: compare the neck angle with the user's own baseline (+15 deg)
-  * extra features for analysis: nose vs shoulders, shoulder width, visibilities
-"""
-
+# Trích đặc trưng tư thế bằng MediaPipe Pose và phân loại ngồi đúng, ngồi sai, gục.
 from __future__ import annotations
 
 import math
@@ -31,96 +20,82 @@ MODEL_URLS = {
             "pose_landmarker_full/float16/latest/pose_landmarker_full.task",
 }
 
-# MediaPipe landmark indices used by the features
 NOSE, L_EAR, R_EAR, L_SHOULDER, R_SHOULDER = 0, 7, 8, 11, 12
 KEY_POINTS = (NOSE, L_EAR, R_EAR, L_SHOULDER, R_SHOULDER)
-UPPER_BODY = (NOSE, L_EAR, R_EAR, L_SHOULDER, R_SHOULDER, 13, 14, 15, 16)   # + elbows, wrists
-MOTION_SIZE = (80, 60)        # motion is measured on a tiny gray copy: cheap and ignores JPEG noise
-MOTION_PIXEL_DIFF = 15        # gray levels; a pixel that changed more than this counts as "moved"
-# Side view / far away: the two shoulders almost overlap and the shoulder width stops being a
-# usable scale (nose_rel would explode and a slight lean would read as "slumped"). The scale is
-# then at least this share of the image height.
+UPPER_BODY = (NOSE, L_EAR, R_EAR, L_SHOULDER, R_SHOULDER, 13, 14, 15, 16)
+MOTION_SIZE = (80, 60)
+MOTION_PIXEL_DIFF = 15
 MIN_SCALE_FRAC = 0.15
-# Dark frames: denoise, then brighten with a gamma curve before the model. In the dark the
-# OV2640 raises its gain and the picture gets grainy; gamma alone amplified that grain and made
-# MediaPipe lose the user even sooner (scripts/bench_model.py), the blur first keeps it usable.
-# Only the model's input changes; `brightness` (dark-room alert) is measured on the raw frame.
-LOW_LIGHT = 45.0              # mean gray level below which the frame is enhanced
-LOW_LIGHT_TARGET = 0.35       # target mean after the gamma curve, 0..1
-LOW_LIGHT_BLUR = 7            # Gaussian kernel (px) applied before the gamma curve
-# Hysteresis: once BAD, the posture is GOOD again only this far below the limit, so a value
-# sitting on the limit does not flicker between the two on every frame.
+LOW_LIGHT = 45.0
+LOW_LIGHT_TARGET = 0.35
+LOW_LIGHT_BLUR = 7
 HYST_NECK_DEG = 2.0
 HYST_NOSE = 0.02
-# Skeleton lines drawn on the preview (upper body only)
 SKELETON = [(0, 7), (0, 8), (7, 11), (8, 12), (11, 12), (11, 13), (13, 15), (12, 14), (14, 16)]
 
 
+# Các trạng thái tư thế.
 class PostureStatus(str, Enum):
     GOOD = "good"
-    BAD = "bad"              # forward head / hunched back
-    SLUMPED = "slumped"      # head lower than shoulders (possible collapse)
+    BAD = "bad"
+    SLUMPED = "slumped"
     NO_PERSON = "no_person"
-    UNKNOWN = "unknown"      # person found but key points not reliable
+    UNKNOWN = "unknown"
 
 
+# Ngưỡng phân loại tư thế và mốc hiệu chỉnh riêng.
 @dataclass
 class PostureParams:
-    """Classification thresholds. Neck-angle defaults = report table tab:nguong.
-
-    Two signals for "bad posture" (forward head / hunched back):
-      * neck angle (ear -> shoulder vs vertical), only when an ear is inside the image
-      * nose_rel: how far the nose has dropped towards the shoulder line, in shoulder
-        widths. Works even when the top of the head is cut off by a low camera.
-    After calibration both are compared with the user's own baseline.
-    """
-    neck_max_deg: float = 30.0          # absolute limit when not calibrated
-    neck_delta_deg: float = 15.0        # limit above the calibrated baseline
-    nose_rel_max: float = -0.18         # absolute limit when not calibrated (chosen on p01 sessions)
-    nose_delta: float = 0.15            # limit above the calibrated baseline
+    neck_max_deg: float = 30.0
+    neck_delta_deg: float = 15.0
+    nose_rel_max: float = -0.18
+    nose_delta: float = 0.15
     min_confidence: float = 0.5
-    slump_nose_rel: float = 0.35        # nose this far BELOW the shoulder line -> slumped
+    slump_nose_rel: float = 0.35
     use_neck: bool = True
     use_nose: bool = True
-    baseline_neck_deg: float | None = None   # set by calibration
-    baseline_nose_rel: float | None = None   # set by calibration
+    baseline_neck_deg: float | None = None
+    baseline_nose_rel: float | None = None
 
+    # Đã hiệu chỉnh tư thế chuẩn chưa.
     @property
     def calibrated(self) -> bool:
         return self.baseline_neck_deg is not None or self.baseline_nose_rel is not None
 
+    # Ngưỡng góc cổ đang áp dụng.
     def neck_limit(self) -> float:
         if self.baseline_neck_deg is None:
             return self.neck_max_deg
         return self.baseline_neck_deg + self.neck_delta_deg
 
+    # Ngưỡng vị trí mũi đang áp dụng.
     def nose_limit(self) -> float:
         if self.baseline_nose_rel is None:
             return self.nose_rel_max
         return self.baseline_nose_rel + self.nose_delta
 
 
+# Kết quả phân tích một khung hình.
 @dataclass
 class FrameResult:
     status: PostureStatus
     neck_angle_deg: float | None
     shoulder_tilt_deg: float | None
-    nose_rel: float | None              # (nose_y - shoulder_mid_y) / shoulder_width; > 0: nose below shoulders
-    shoulder_width: float | None        # shoulder distance / image width (bigger = closer)
-    brightness: float                   # mean gray level, 0..255
-    confidence: float                   # mean visibility of the key points used, 0..1
-    side: str | None                    # "L" / "R": ear-shoulder pair used for the neck angle
-    ear_in_frame: bool = False          # neck angle is only trusted when the ear is inside the image
-    vis: dict[str, float] = field(default_factory=dict)   # visibility per key point
-    landmarks: list[tuple[float, float, float]] | None = None  # normalized x, y, visibility
+    nose_rel: float | None
+    shoulder_width: float | None
+    brightness: float
+    confidence: float
+    side: str | None
+    ear_in_frame: bool = False
+    vis: dict[str, float] = field(default_factory=dict)
+    landmarks: list[tuple[float, float, float]] | None = None
     inference_ms: float = 0.0
-    motion: float | None = None         # share of pixels that changed since the previous frame,
-                                        # around where the user was last seen (0..1)
-    side_view: bool = False             # shoulders overlap (camera at the side): scale floored
-    enhanced: bool = False              # frame was brightened for the model (dark room)
+    motion: float | None = None
+    side_view: bool = False
+    enhanced: bool = False
 
+    # Dữ liệu phẳng để ghi CSV.
     def row(self) -> dict:
-        """Flat dict for CSV (no landmarks)."""
         d = asdict(self)
         d.pop("landmarks")
         vis = d.pop("vis")
@@ -130,8 +105,8 @@ class FrameResult:
         return d
 
 
+# Tải file model MediaPipe về edge/models nếu chưa có.
 def ensure_model(variant: str = "lite") -> Path:
-    """Download the .task model once into edge/models/."""
     path = MODEL_DIR / f"pose_landmarker_{variant}.task"
     if not path.exists():
         MODEL_DIR.mkdir(parents=True, exist_ok=True)
@@ -142,24 +117,20 @@ def ensure_model(variant: str = "lite") -> Path:
     return path
 
 
+# Góc giữa đoạn vai tới tai và phương thẳng đứng, đơn vị độ.
 def neck_angle(ear: tuple[float, float], shoulder: tuple[float, float]) -> float:
-    """Angle between the shoulder->ear segment and the vertical, in degrees.
-
-    0 deg = ear right above the shoulder; grows as the head moves forward/down.
-    Above 90 deg means the ear is below the shoulder.
-    """
     dx = ear[0] - shoulder[0]
-    dy = shoulder[1] - ear[1]            # > 0 when the ear is above the shoulder
+    dy = shoulder[1] - ear[1]
     return math.degrees(math.atan2(abs(dx), dy))
 
 
+# Góc nghiêng của đường nối hai vai so với phương ngang.
 def shoulder_tilt(ls: tuple[float, float], rs: tuple[float, float]) -> float:
-    """Angle of the shoulder line against the horizontal, in degrees (0..90)."""
     return math.degrees(math.atan2(abs(ls[1] - rs[1]), abs(ls[0] - rs[0]) + 1e-6))
 
 
+# Phân loại tư thế từ đặc trưng, có trễ ngưỡng để không nhấp nháy.
 def classify(r: FrameResult, p: PostureParams, prev: PostureStatus | None = None) -> PostureStatus:
-    """prev = status of the previous frame: after BAD the limits are lowered a little (hysteresis)."""
     if r.shoulder_width is None:
         return PostureStatus.NO_PERSON
     if r.confidence < p.min_confidence or r.nose_rel is None:
@@ -178,17 +149,19 @@ def classify(r: FrameResult, p: PostureParams, prev: PostureStatus | None = None
 _gamma_luts: dict[int, np.ndarray] = {}
 
 
+# Khử nhiễu và tăng sáng ảnh tối trước khi đưa vào model.
 def brighten(bgr: np.ndarray, mean_gray: float) -> np.ndarray:
-    """Denoise + gamma curve that lifts the mean gray level to LOW_LIGHT_TARGET (dark frames only)."""
     g = math.log(LOW_LIGHT_TARGET) / math.log(max(mean_gray, 1.0) / 255.0)
-    key = int(round(min(max(g, 0.25), 1.0) * 50))          # 0.02 steps -> at most ~40 LUTs
+    key = int(round(min(max(g, 0.25), 1.0) * 50))
     lut = _gamma_luts.get(key)
     if lut is None:
         lut = _gamma_luts[key] = np.array([((i / 255.0) ** (key / 50)) * 255 for i in range(256)], np.uint8)
     return cv2.LUT(cv2.GaussianBlur(bgr, (LOW_LIGHT_BLUR, LOW_LIGHT_BLUR), 0), lut)
 
 
+# Chạy MediaPipe trên từng khung hình và trả về FrameResult.
 class PoseEstimator:
+    # Nạp model và khởi tạo trạng thái.
     def __init__(self, params: PostureParams | None = None, variant: str = "lite"):
         import mediapipe as mp
         from mediapipe.tasks import python as mp_tasks
@@ -197,7 +170,7 @@ class PoseEstimator:
         self._mp = mp
         options = vision.PoseLandmarkerOptions(
             base_options=mp_tasks.BaseOptions(model_asset_path=str(ensure_model(variant))),
-            running_mode=vision.RunningMode.VIDEO,   # tracking between frames
+            running_mode=vision.RunningMode.VIDEO,
             num_poses=1,
             min_pose_detection_confidence=0.5,
             min_pose_presence_confidence=0.5,
@@ -208,13 +181,10 @@ class PoseEstimator:
         self._last_ts = -1
         self._prev_small: np.ndarray | None = None
         self._prev_status: PostureStatus | None = None
-        self._roi: tuple[float, float, float, float] | None = None   # last user box, normalized
+        self._roi: tuple[float, float, float, float] | None = None
 
+    # Tỷ lệ điểm ảnh thay đổi quanh vùng người dùng.
     def _motion(self, gray: np.ndarray) -> float | None:
-        """Share of changed pixels inside the last known user box (whole image before that).
-
-        Kept when the camera loses the user, so it still covers someone lying on the desk.
-        """
         small = cv2.resize(gray, MOTION_SIZE, interpolation=cv2.INTER_AREA)
         prev, self._prev_small = self._prev_small, small
         if prev is None:
@@ -227,25 +197,29 @@ class PoseEstimator:
                           int(x0 * w):max(int(x1 * w), int(x0 * w) + 1)]
         return float(moved.mean()) if moved.size else None
 
+    # Lưu khung bao quanh người dùng để đo chuyển động.
     def _remember_roi(self, lm) -> None:
         pts = [(lm[i].x, lm[i].y) for i in UPPER_BODY if lm[i].visibility > 0.5]
         if len(pts) < 3:
             return
         xs, ys = [p[0] for p in pts], [p[1] for p in pts]
         bw, bh = max(xs) - min(xs), max(ys) - min(ys)
-        # wider than the points, and lower: a head going down ends up on the desk below them
         self._roi = (max(0.0, min(xs) - 0.25 * bw), max(0.0, min(ys) - 0.25 * bh),
                      min(1.0, max(xs) + 0.25 * bw), min(1.0, max(ys) + 0.75 * bh))
 
+    # Giải phóng model.
     def close(self) -> None:
         self._landmarker.close()
 
+    # Dùng được với câu lệnh with.
     def __enter__(self) -> PoseEstimator:
         return self
 
+    # Đóng model khi ra khỏi with.
     def __exit__(self, *_exc) -> None:
         self.close()
 
+    # Phân tích một khung hình BGR.
     def process(self, bgr: np.ndarray, timestamp_ms: int) -> FrameResult:
         t0 = time.perf_counter()
         h, w = bgr.shape[:2]
@@ -253,7 +227,6 @@ class PoseEstimator:
         brightness = float(gray.mean())
         motion = self._motion(gray)
 
-        # VIDEO mode requires strictly increasing timestamps
         timestamp_ms = max(int(timestamp_ms), self._last_ts + 1)
         self._last_ts = timestamp_ms
         enhanced = brightness < LOW_LIGHT
@@ -269,27 +242,26 @@ class PoseEstimator:
 
         lm = result.pose_landmarks[0]
 
-        def px(i: int) -> tuple[float, float]:   # pixels keep the real aspect ratio
+        # Đổi tọa độ chuẩn hóa sang điểm ảnh.
+        def px(i: int) -> tuple[float, float]:
             return lm[i].x * w, lm[i].y * h
 
+        # Điểm có nằm trong ảnh không.
         def inside(i: int, margin: float = 0.01) -> bool:
             return margin <= lm[i].x <= 1 - margin and margin <= lm[i].y <= 1 - margin
 
+        # Độ tin cậy của một điểm mốc.
         def v(i: int) -> float:
-            # MediaPipe also "guesses" points outside the image with high visibility:
-            # a point that is not inside the frame counts as not seen.
             return float(lm[i].visibility) if inside(i) else 0.0
 
-        # Use the side (left/right) that the camera sees better
         left = v(L_EAR) + v(L_SHOULDER)
         right = v(R_EAR) + v(R_SHOULDER)
         side, ear, sh = ("L", L_EAR, L_SHOULDER) if left >= right else ("R", R_EAR, R_SHOULDER)
-        # confidence: nose + both shoulders (the ear is optional, see ear_in_frame)
         confidence = float(np.mean([v(NOSE), v(L_SHOULDER), v(R_SHOULDER)]))
 
         ls, rs = px(L_SHOULDER), px(R_SHOULDER)
         sw_px = math.dist(ls, rs) + 1e-6
-        scale = max(sw_px, MIN_SCALE_FRAC * h)          # see MIN_SCALE_FRAC (side view)
+        scale = max(sw_px, MIN_SCALE_FRAC * h)
         mid_y = (ls[1] + rs[1]) / 2
         r = FrameResult(
             status=PostureStatus.UNKNOWN,
@@ -316,8 +288,8 @@ class PoseEstimator:
         return r
 
 
+# Vẽ khung xương nửa thân trên lên ảnh.
 def draw_skeleton(img: np.ndarray, r: FrameResult, color=(233, 165, 14)) -> None:
-    """Draw upper-body skeleton (color BGR, default Cyber Blue #0EA5E9)."""
     if not r.landmarks:
         return
     h, w = img.shape[:2]

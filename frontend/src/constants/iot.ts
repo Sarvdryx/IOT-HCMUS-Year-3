@@ -1,6 +1,6 @@
+// Hằng số dùng chung: ngưỡng mặc định và nhãn tiếng Việt của cảnh báo.
 import type { AlertThresholds, AlertType } from '@/types/iot'
 
-/** Fallback thresholds while the user's monitoring settings are still loading. */
 export const DEFAULT_THRESHOLDS: AlertThresholds = {
   neck_angle_max_deg: 30,
   shoulder_tilt_max_deg: 8,

@@ -1,6 +1,7 @@
+// Theo dõi độ rộng phần tử để biểu đồ SVG vẽ đúng pixel.
 import { onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
 
-/** Track an element's content width so SVG charts draw in real pixels (crisp text, no stretching). */
+// Trả về độ rộng hiện tại của phần tử.
 export function useElementWidth(el: Ref<HTMLElement | null>, fallback = 600): Ref<number> {
   const width = ref(fallback)
   let ro: ResizeObserver | null = null

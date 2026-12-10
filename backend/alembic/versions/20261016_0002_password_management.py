@@ -1,9 +1,4 @@
-"""password management: token_version, password_changed_at, password_reset_tokens
-
-Revision ID: 0002
-Revises: 0001
-Create Date: 2026-10-16
-"""
+# Migration 0002: thêm bảng password_reset_tokens cho chức năng quên mật khẩu.
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -15,6 +10,7 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
+# Tạo bảng password_reset_tokens.
 def upgrade() -> None:
     op.add_column("users", sa.Column("token_version", sa.Integer(), nullable=False, server_default=sa.text("0")))
     op.add_column("users", sa.Column("password_changed_at", sa.DateTime(timezone=True), nullable=True))
@@ -37,6 +33,7 @@ def upgrade() -> None:
     op.create_index("idx_password_reset_tokens_user_id", "password_reset_tokens", ["user_id"])
 
 
+# Xóa bảng password_reset_tokens.
 def downgrade() -> None:
     op.drop_index("idx_password_reset_tokens_user_id", table_name="password_reset_tokens")
     op.drop_table("password_reset_tokens")

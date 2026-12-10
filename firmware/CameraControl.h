@@ -1,3 +1,4 @@
+// Khai báo module camera.
 #pragma once
 
 namespace CameraControl {

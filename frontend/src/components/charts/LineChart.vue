@@ -1,8 +1,5 @@
+<!-- Biểu đồ đường SVG có tooltip theo vị trí chuột. -->
 <script setup lang="ts">
-/**
- * Single-series line (2px, data blue) with an optional threshold reference line,
- * crosshair + tooltip on hover. `null` values break the line (no data = no ink).
- */
 import { computed, ref } from 'vue'
 import { useElementWidth } from '@/composables/useElementWidth'
 import { niceTicks } from './chartUtils'
@@ -14,7 +11,6 @@ const props = withDefaults(
     threshold?: number | null
     thresholdLabel?: string
     height?: number
-    /** Accessible description of the chart (screen readers). */
     summary: string
   }>(),
   { unit: '', threshold: null, thresholdLabel: 'Ngưỡng', height: 220 },
@@ -31,7 +27,9 @@ const yMax = computed(() => ticks.value[ticks.value.length - 1] ?? 1)
 const plotW = computed(() => Math.max(0, width.value - PAD.left - PAD.right))
 const plotH = computed(() => props.height - PAD.top - PAD.bottom)
 const step = computed(() => plotW.value / Math.max(1, props.points.length - 1))
+// Đổi chỉ số sang tọa độ ngang.
 const x = (i: number) => PAD.left + i * step.value
+// Đổi giá trị sang tọa độ dọc.
 const y = (v: number) => PAD.top + plotH.value - (v / yMax.value) * plotH.value
 
 const path = computed(() => {
@@ -54,12 +52,14 @@ const lastIdx = computed(() => {
 })
 const labelEvery = computed(() => Math.max(1, Math.ceil(props.points.length / Math.max(2, Math.floor(plotW.value / 48)))))
 
+// Chọn điểm gần chuột nhất.
 function onMove(e: MouseEvent): void {
   const rect = (e.currentTarget as SVGRectElement).getBoundingClientRect()
   const i = Math.round((e.clientX - rect.left) / step.value)
   hover.value = Math.min(Math.max(i, 0), props.points.length - 1)
 }
 const hp = computed(() => (hover.value === null ? null : props.points[hover.value] ?? null))
+// Định dạng giá trị kèm đơn vị.
 const fmt = (v: number | null) => (v === null ? 'Không có dữ liệu' : `${v}${props.unit}`)
 </script>
 
@@ -80,7 +80,6 @@ const fmt = (v: number | null) => (v === null ? 'Không có dữ liệu' : `${v}
 
       <path :d="path" fill="none" stroke="var(--color-data)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
 
-      <!-- end marker + direct label (selective: last point only) -->
       <g v-if="lastIdx >= 0 && hover === null">
         <circle :cx="x(lastIdx)" :cy="y(points[lastIdx]?.value ?? 0)" r="6" fill="var(--color-surface)" />
         <circle :cx="x(lastIdx)" :cy="y(points[lastIdx]?.value ?? 0)" r="4" fill="var(--color-data)" />
@@ -93,7 +92,6 @@ const fmt = (v: number | null) => (v === null ? 'Không có dữ liệu' : `${v}
         <text v-if="i % labelEvery === 0" :x="x(i)" :y="height - 8" text-anchor="middle" class="fill-muted text-[11px]">{{ p.label }}</text>
       </template>
 
-      <!-- crosshair -->
       <g v-if="hover !== null && hp">
         <line :x1="x(hover)" :x2="x(hover)" :y1="PAD.top" :y2="PAD.top + plotH" stroke="var(--color-ink)" stroke-opacity="0.25" stroke-width="1" />
         <template v-if="hp.value !== null">

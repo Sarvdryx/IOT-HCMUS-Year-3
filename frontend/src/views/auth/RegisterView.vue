@@ -1,3 +1,4 @@
+<!-- Trang Đăng ký. -->
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -15,6 +16,7 @@ const router = useRouter()
 const route = useRoute()
 
 const form = reactive({ full_name: '', email: '', username: '', password: '', confirm: '' })
+// Tên các trường form.
 type Field = keyof typeof form
 const errors = reactive<Record<Field, string | null>>({ full_name: null, email: null, username: null, password: null, confirm: null })
 const agreed = ref(false)
@@ -22,6 +24,7 @@ const serverError = ref<string | null>(null)
 const loading = ref(false)
 const shakeKey = ref(0)
 
+// Kiểm tra form.
 function validate(): boolean {
   errors.full_name = form.full_name.length > 255 ? 'Tối đa 255 ký tự' : null
   errors.email = EMAIL_RE.test(form.email.trim()) ? null : 'Email không hợp lệ'
@@ -31,6 +34,7 @@ function validate(): boolean {
   return Object.values(errors).every((e) => e === null)
 }
 
+// Đăng ký.
 async function onSubmit(): Promise<void> {
   serverError.value = null
   if (!validate()) return

@@ -1,3 +1,4 @@
+<!-- Trang Tài khoản: sửa hồ sơ và đổi mật khẩu. -->
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { getErrorMessage } from '@/api/errors'
@@ -15,10 +16,10 @@ import { passwordError } from '@/utils/validation'
 const auth = useAuthStore()
 const toast = useToastStore()
 
-// ---------- Profile ----------
 const fullName = ref(auth.user?.full_name ?? '')
 const savingProfile = ref(false)
 const profileDirty = computed(() => (fullName.value.trim() || null) !== (auth.user?.full_name ?? null))
+// Lưu hồ sơ.
 async function saveProfile(): Promise<void> {
   if (fullName.value.length > 255) return toast.error('Họ tên tối đa 255 ký tự.')
   savingProfile.value = true
@@ -32,7 +33,6 @@ async function saveProfile(): Promise<void> {
   }
 }
 
-// ---------- Password ----------
 const pw = reactive({ current: '', next: '', confirm: '' })
 const pwErr = reactive<{ current: string | null; next: string | null; confirm: string | null }>({ current: null, next: null, confirm: null })
 const pwServerError = ref<string | null>(null)
@@ -40,6 +40,7 @@ const pwDone = ref(false)
 const savingPw = ref(false)
 const shakeKey = ref(0)
 
+// Kiểm tra form đổi mật khẩu.
 function validatePw(): boolean {
   pwErr.current = pw.current ? null : 'Nhập mật khẩu hiện tại'
   pwErr.next = passwordError(pw.next) ?? (pw.next === pw.current ? 'Mật khẩu mới phải khác mật khẩu hiện tại' : null)
@@ -47,6 +48,7 @@ function validatePw(): boolean {
   return !pwErr.current && !pwErr.next && !pwErr.confirm
 }
 
+// Đổi mật khẩu.
 async function changePassword(): Promise<void> {
   pwServerError.value = null
   pwDone.value = false
@@ -97,7 +99,6 @@ const lastChanged = computed(() => (auth.user?.password_changed_at ? fmtDate(aut
         <form class="mt-6 max-w-md space-y-5" novalidate @submit.prevent="changePassword">
           <FormAlert v-if="pwDone" kind="success">Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất.</FormAlert>
           <FormAlert v-if="pwServerError" :key="shakeKey">{{ pwServerError }}</FormAlert>
-          <!-- hidden username helps password managers update the right entry -->
           <input type="text" name="username" autocomplete="username" :value="auth.user?.username" class="hidden" readonly />
           <FormField v-model="pw.current" label="Mật khẩu hiện tại" type="password" autocomplete="current-password" :error="pwErr.current" required />
           <FormField v-model="pw.next" label="Mật khẩu mới" type="password" autocomplete="new-password" :error="pwErr.next" required>

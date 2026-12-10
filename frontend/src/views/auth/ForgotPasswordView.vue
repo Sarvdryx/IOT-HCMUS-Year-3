@@ -1,3 +1,4 @@
+<!-- Trang Quên mật khẩu. -->
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
 import { useRoute } from 'vue-router'
@@ -15,10 +16,10 @@ const serverError = ref<string | null>(null)
 const loading = ref(false)
 const sentTo = ref<string | null>(null)
 
-// Prevent hammering the button; server also rate-limits (per IP and per account).
 const COOLDOWN = 60
 const cooldown = ref(0)
 let timer: number | undefined
+// Đếm ngược trước khi được gửi lại.
 function startCooldown(): void {
   cooldown.value = COOLDOWN
   window.clearInterval(timer)
@@ -29,6 +30,7 @@ function startCooldown(): void {
 }
 onBeforeUnmount(() => window.clearInterval(timer))
 
+// Gửi yêu cầu đặt lại mật khẩu.
 async function onSubmit(): Promise<void> {
   serverError.value = null
   error.value = EMAIL_RE.test(email.value.trim()) ? null : 'Email không hợp lệ'
@@ -36,7 +38,6 @@ async function onSubmit(): Promise<void> {
   loading.value = true
   try {
     await authApi.forgotPassword(email.value.trim())
-    // Same screen whether or not the account exists (the server answers identically too).
     sentTo.value = email.value.trim()
     startCooldown()
   } catch (err) {

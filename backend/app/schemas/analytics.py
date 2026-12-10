@@ -1,30 +1,28 @@
-"""Analytics page (History -> Phân tích). Mirrors AnalyticsData in frontend/src/types/iot.ts."""
-
+# Schema dữ liệu trang Phân tích.
 from typing import Literal
 
 from pydantic import BaseModel
 
 
+# Thống kê một loại cảnh báo, so với kỳ trước.
 class AlertTypeStat(BaseModel):
-    """One row of the alert summary table: this period vs the period before it."""
-
     type: str
     count: int
     prev_count: int
     total_s: int
     avg_s: float | None
     max_s: int | None
-    ack_rate: float | None          # 0..1, share of alerts the user opened
+    ack_rate: float | None
 
 
+# Thời gian sửa tư thế trung bình của một ngày.
 class FixTimePoint(BaseModel):
     date: str
     avg_s: float | None
 
 
+# Thời gian người dùng ngồi lại đúng sau khi đèn đỏ.
 class FixTime(BaseModel):
-    """How long the user takes to sit properly again after the red LED (bad posture, too close)."""
-
     avg_s: float | None
     median_s: float | None
     prev_avg_s: float | None
@@ -32,39 +30,42 @@ class FixTime(BaseModel):
     by_day: list[FixTimePoint]
 
 
+# Một ô bản đồ nhiệt theo thứ và giờ.
 class HeatCell(BaseModel):
-    weekday: int                    # 0 = Monday
-    hour: int                       # 0..23, local time
-    bad_ratio: float                # 0..1 of the time seated
-    minutes: float                  # time seated in this cell over the period
+    weekday: int
+    hour: int
+    bad_ratio: float
+    minutes: float
 
 
+# Thống kê các phiên ngồi liên tục.
 class Sessions(BaseModel):
-    """A session = seated without a break longer than 2 minutes."""
-
     count: int
-    per_day: float | None           # over the days that have at least one session
+    per_day: float | None
     avg_min: float | None
     longest_min: float | None
-    over_limit: int                 # longer than the user's sitting limit
+    over_limit: int
     limit_min: float
     breaks_per_day: float | None
 
 
+# Tỷ lệ ngồi sai theo phút thứ bao nhiêu của phiên.
 class FatigueBucket(BaseModel):
-    label: str                      # "0–15 phút", ...
+    label: str
     bad_ratio: float | None
     minutes: float
 
 
+# Một nhận xét rút ra từ số liệu.
 class Insight(BaseModel):
     tone: Literal["good", "bad", "neutral"]
     text: str
 
 
+# Toàn bộ dữ liệu trả về cho trang Phân tích.
 class AnalyticsData(BaseModel):
     days: int
-    start: str                      # first day of the period (local date)
+    start: str
     alerts_by_type: list[AlertTypeStat]
     fix_time: FixTime
     heatmap: list[HeatCell]

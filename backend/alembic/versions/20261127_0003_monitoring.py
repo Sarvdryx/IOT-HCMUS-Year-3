@@ -1,9 +1,4 @@
-"""monitoring: devices, monitor_settings, posture_readings, alerts
-
-Revision ID: 0003
-Revises: 0002
-Create Date: 2026-11-27
-"""
+# Migration 0003: thêm các bảng giám sát devices, monitor_settings, posture_readings, alerts.
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -18,6 +13,7 @@ depends_on: str | Sequence[str] | None = None
 NOW = sa.func.now()
 
 
+# Tạo bốn bảng giám sát tư thế.
 def upgrade() -> None:
     op.create_table(
         "devices",
@@ -101,6 +97,7 @@ def upgrade() -> None:
     op.create_index("idx_alerts_user_started", "alerts", ["user_id", "started_at"])
 
 
+# Xóa bốn bảng giám sát tư thế.
 def downgrade() -> None:
     op.drop_index("idx_alerts_user_started", table_name="alerts")
     op.drop_table("alerts")

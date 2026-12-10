@@ -1,3 +1,4 @@
+<!-- Trang Live: video camera, khung xương AI, chỉ số tư thế, servo, hiệu chỉnh và thử còi. -->
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { getErrorMessage } from '@/api/http'
@@ -22,14 +23,11 @@ const toast = useToastStore()
 const { reading: r, history, paused, source, device: liveDevice, relayPort, resetSession } = useLiveStream({ historySize: 60 })
 const isAi = computed(() => source.value === 'ai' && r.value?.source === 'ai')
 
-// The edge worker keeps the only link to the ESP32-CAM (it serves one viewer at a time) and
-// re-serves the frames on the machine running the backend; the page opens that relay by itself.
 const isHttps = window.location.protocol === 'https:'
 const streamUrl = computed(() =>
   relayPort.value && !isHttps ? `http://${window.location.hostname}:${relayPort.value}/stream` : null,
 )
 
-// The user's own thresholds (Settings page); the report defaults until they are loaded.
 const settings = ref<MonitorSettings | null>(null)
 const T = computed(() => {
   const s = settings.value
@@ -41,14 +39,13 @@ const T = computed(() => {
     brightness_min: s?.dark_brightness ?? DEFAULT_THRESHOLDS.brightness_min,
   }
 })
-// After calibration the worker's own limit (baseline + delta) is the one that counts.
 const neckLimit = computed(() => r.value?.ai?.neck_limit_deg ?? T.value.neck_angle_max_deg)
 
+// Tải ngưỡng của người dùng.
 async function loadSettings(): Promise<void> {
   try {
     settings.value = await iotApi.settings()
   } catch {
-    // keep the defaults; the page still works without them
   }
 }
 onMounted(loadSettings)
@@ -58,6 +55,7 @@ const buzzer = computed({
   get: () => settings.value?.buzzer_enabled ?? true,
   set: (on: boolean) => void saveBuzzer(on),
 })
+// Lưu bật tắt còi.
 async function saveBuzzer(on: boolean): Promise<void> {
   const prev = settings.value
   if (!prev) return
@@ -101,6 +99,7 @@ const verdict = computed(() => {
   return { title: 'Tư thế tốt', text: 'Giữ nguyên nhé.' }
 })
 
+// Nhận thiết bị đang phát trực tiếp.
 async function claimLive(): Promise<void> {
   if (!liveDevice.value) return
   try {
@@ -110,6 +109,7 @@ async function claimLive(): Promise<void> {
     toast.error(getErrorMessage(err))
   }
 }
+// Yêu cầu hiệu chỉnh tư thế chuẩn.
 async function calibrateNow(): Promise<void> {
   try {
     toast.info(await iotApi.calibrate())
@@ -118,10 +118,12 @@ async function calibrateNow(): Promise<void> {
   }
 }
 
+// Tạm dừng hoặc tiếp tục video.
 function togglePause(): void {
   paused.value = !paused.value
 }
 const testingBuzzer = ref(false)
+// Cho còi kêu thử.
 async function testBuzzer(): Promise<void> {
   testingBuzzer.value = true
   try {
@@ -153,7 +155,6 @@ async function testBuzzer(): Promise<void> {
     </div>
 
     <section class="bento grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-      <!-- Camera -->
       <BentoCell eyebrow="ESP32-CAM" :title="streamUrl ? 'Camera trực tiếp' : 'Khung xương tư thế · Mô phỏng'">
         <template #actions>
           <span v-if="isAi && r?.ai" class="num text-xs text-muted"><template v-if="r.ai.camera_fps">Camera {{ Math.round(r.ai.camera_fps) }} fps · </template>AI · {{ Math.round(r.ai.fps) }} fps · {{ Math.round(r.ai.inference_ms) }} ms · tin cậy {{ Math.round(r.confidence * 100) }}%</span>
@@ -178,7 +179,6 @@ async function testBuzzer(): Promise<void> {
         </p>
       </BentoCell>
 
-      <!-- Verdict · LED · sitting time · camera aiming -->
       <div class="grid content-start gap-px bg-line">
         <div class="bg-surface p-8">
           <div class="flex items-baseline justify-between gap-4">
@@ -228,7 +228,6 @@ async function testBuzzer(): Promise<void> {
       </div>
     </section>
 
-    <!-- Measurements -->
     <section class="bento grid-cols-1 sm:grid-cols-2 xl:grid-cols-4" aria-label="Số đo hiện tại">
       <div class="p-8">
         <MetricBar

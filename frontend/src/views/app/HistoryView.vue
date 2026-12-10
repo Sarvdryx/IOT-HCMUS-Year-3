@@ -1,3 +1,4 @@
+<!-- Trang Lịch sử: thống kê theo ngày, xuất CSV và phân tích chuyên sâu. -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { iotApi, type HistoryRange } from '@/api/iot'
@@ -20,6 +21,7 @@ const rows = ref<DailySummary[] | null>(null)
 const loading = ref(false)
 const showTable = ref(false)
 
+// Tải dữ liệu theo khoảng ngày.
 async function load(): Promise<void> {
   loading.value = true
   try {
@@ -32,6 +34,7 @@ async function load(): Promise<void> {
 }
 watch(range, load, { immediate: true })
 
+// Trung bình của một cột.
 const avg = (f: (d: DailySummary) => number) => (rows.value?.length ? Math.round((rows.value.reduce((s, d) => s + f(d), 0) / rows.value.length) * 10) / 10 : null)
 const avgScore = computed(() => avg((d) => d.score))
 const avgGood = computed(() => avg((d) => d.good_minutes))
@@ -43,6 +46,7 @@ const labels = computed(() => rows.value?.map((d) => (range.value === 'week' ? f
 const values = computed(() => ({ good: rows.value?.map((d) => d.good_minutes) ?? [], bad: rows.value?.map((d) => d.bad_minutes) ?? [] }))
 const scorePoints = computed(() => rows.value?.map((d) => ({ label: fmtDayShort(d.date), value: d.score })) ?? [])
 
+// Xuất bảng ra file CSV.
 function exportCsv(): void {
   if (!rows.value) return
   const head = 'date,score,good_minutes,bad_minutes,away_minutes,alerts,avg_neck_angle_deg'

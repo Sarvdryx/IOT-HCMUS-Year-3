@@ -1,10 +1,4 @@
-"""In-memory runtime state of the edge workers (one API worker only).
-
-Kept in memory on purpose: it changes several times per second. What must survive a
-restart (history, alerts, settings, calibration) is written to PostgreSQL by
-app.services.monitoring.
-"""
-
+# Lưu trạng thái trực tiếp của từng thiết bị trong bộ nhớ.
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -12,6 +6,7 @@ from datetime import datetime, timezone
 from app.schemas.live import EdgeState
 
 
+# Trạng thái trực tiếp và yêu cầu đang chờ của một thiết bị.
 @dataclass
 class DeviceRuntime:
     device_id: int
@@ -21,43 +16,48 @@ class DeviceRuntime:
     state: EdgeState | None = None
     received_at: datetime | None = None
     mono: float = 0.0
-    active_alerts: set[str] = field(default_factory=set)   # to detect alert start / end
+    active_alerts: set[str] = field(default_factory=set)
     open_alert_ids: dict[str, int] = field(default_factory=dict)
     last_saved: float = 0.0
     last_seen_written: float = 0.0
 
 
+# Kho trạng thái trực tiếp của mọi thiết bị.
 class LiveStore:
+    # Khởi tạo kho rỗng.
     def __init__(self) -> None:
-        self.devices: dict[str, DeviceRuntime] = {}          # by edge_key
-        self.calibrate_req: dict[int, int] = {}              # user_id -> pending request id
-        self.buzzer_test_req: dict[int, int] = {}            # user_id -> latest "test buzzer" id
-        # Request ids only grow, also across a backend restart (the worker ignores ids it has
-        # already passed), so start from the clock instead of 0.
+        self.devices: dict[str, DeviceRuntime] = {}
+        self.calibrate_req: dict[int, int] = {}
+        self.buzzer_test_req: dict[int, int] = {}
         self._req_counter = int(time.time() * 1000)
 
+    # Tạo id tăng dần cho yêu cầu mới.
     def _next_id(self) -> int:
         self._req_counter += 1
         return self._req_counter
 
+    # Ghi yêu cầu hiệu chỉnh cho thiết bị.
     def request_calibration(self, user_id: int) -> int:
         self.calibrate_req[user_id] = req_id = self._next_id()
         return req_id
 
+    # Ghi yêu cầu thử còi cho thiết bị.
     def request_buzzer_test(self, user_id: int) -> int:
         self.buzzer_test_req[user_id] = req_id = self._next_id()
         return req_id
 
+    # Lưu trạng thái mới nhất của thiết bị.
     def put(self, rt: DeviceRuntime, state: EdgeState) -> None:
         rt.state = state
         rt.received_at = datetime.now(timezone.utc)
         rt.mono = time.monotonic()
 
+    # Số giây từ lần cập nhật cuối của thiết bị.
     def age(self, rt: DeviceRuntime) -> float | None:
         return None if rt.state is None else round(time.monotonic() - rt.mono, 2)
 
+    # Thiết bị trực tiếp của người dùng, không có thì lấy thiết bị chưa có chủ.
     def for_user(self, user_id: int) -> DeviceRuntime | None:
-        """The user's own device if it is live, else an unclaimed live device (so it can be claimed)."""
         mine = [d for d in self.devices.values() if d.owner_id == user_id]
         if mine:
             return max(mine, key=lambda d: d.mono)

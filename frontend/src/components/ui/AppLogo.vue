@@ -1,3 +1,4 @@
+<!-- Logo của app. -->
 <script setup lang="ts">
 withDefaults(defineProps<{ compact?: boolean; inverted?: boolean }>(), { compact: false, inverted: false })
 </script>

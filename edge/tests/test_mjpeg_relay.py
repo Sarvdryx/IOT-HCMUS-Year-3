@@ -1,9 +1,4 @@
-"""Tests for the MJPEG relay of the edge worker (no camera, no MediaPipe).
-
-    cd edge
-    python -m pytest tests -q
-"""
-
+# Kiểm thử relay video nhiều người xem.
 from __future__ import annotations
 
 import json
@@ -20,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from posture.mjpeg_relay import BOUNDARY, FrameRelay, start_relay  # noqa: E402
 
 
+# Chạy relay và luồng đẩy khung hình mẫu.
 @pytest.fixture()
 def relay_server():
     relay = FrameRelay()
@@ -27,7 +23,8 @@ def relay_server():
     base = f"http://127.0.0.1:{server.server_address[1]}"
     stop = threading.Event()
 
-    def feed() -> None:                      # the worker publishing camera frames
+    # Đẩy khung hình liên tục.
+    def feed() -> None:
         i = 0
         while not stop.is_set():
             frame = np.full((240, 320, 3), i % 256, dtype=np.uint8)
@@ -42,8 +39,8 @@ def relay_server():
     server.shutdown()
 
 
+# Đọc n phần JPEG từ luồng multipart.
 def read_jpeg_parts(url: str, n: int) -> list[bytes]:
-    """Read `n` JPEG parts from a multipart/x-mixed-replace stream."""
     parts: list[bytes] = []
     with urllib.request.urlopen(url, timeout=5) as resp:
         assert resp.headers["Content-Type"] == f"multipart/x-mixed-replace;boundary={BOUNDARY}"
@@ -51,15 +48,17 @@ def read_jpeg_parts(url: str, n: int) -> list[bytes]:
             line = resp.readline()
             if line.startswith(b"Content-Length:"):
                 length = int(line.split(b":")[1])
-                resp.readline()                  # blank line before the JPEG
+                resp.readline()
                 parts.append(resp.read(length))
     return parts
 
 
+# Hai người xem cùng nhận khung hình.
 def test_two_viewers_get_frames_at_the_same_time(relay_server):
     relay, base = relay_server
     results: dict[int, list[bytes]] = {}
 
+    # Một người xem đọc luồng.
     def viewer(k: int) -> None:
         results[k] = read_jpeg_parts(f"{base}/stream", 3)
 
@@ -71,9 +70,10 @@ def test_two_viewers_get_frames_at_the_same_time(relay_server):
     assert sorted(results) == [0, 1]
     for parts in results.values():
         assert len(parts) == 3
-        assert all(p.startswith(b"\xff\xd8") and p.endswith(b"\xff\xd9") for p in parts)   # whole JPEGs
+        assert all(p.startswith(b"\xff\xd8") and p.endswith(b"\xff\xd9") for p in parts)
 
 
+# Đường dẫn capture và status hoạt động.
 def test_capture_and_status(relay_server):
     relay, base = relay_server
     time.sleep(0.1)
@@ -85,6 +85,7 @@ def test_capture_and_status(relay_server):
     assert info["relay"] is True and info["frames"] > 0
 
 
+# Số người xem về 0 khi đóng.
 def test_viewer_count_goes_back_to_zero(relay_server):
     relay, base = relay_server
     read_jpeg_parts(f"{base}/stream", 1)
@@ -95,8 +96,9 @@ def test_viewer_count_goes_back_to_zero(relay_server):
     assert relay.viewers == 0
 
 
+# Không nén khi không ai xem.
 def test_no_encoding_without_viewers():
     relay = FrameRelay()
     relay.publish(np.zeros((10, 10, 3), dtype=np.uint8))
-    assert relay._jpeg is None                   # nobody watching: no JPEG work
-    assert relay.snapshot() is not None          # /capture still works
+    assert relay._jpeg is None
+    assert relay.snapshot() is not None

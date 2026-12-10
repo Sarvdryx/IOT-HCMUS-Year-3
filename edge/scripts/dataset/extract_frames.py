@@ -1,24 +1,4 @@
-"""Extract training frames from sessions recorded with record_session.py.
-
-For every edge/datasets/raw/<base>.mp4 (with its _frames.csv and _segments.csv):
-  1. keep only frames inside usable segments: bad = 0 and usable_from_s <= t_s <= end_s
-  2. sample at most --rate frames per second (by real timestamp, ESP32-CAM fps varies)
-  3. drop near-duplicates of the last kept frame (person sitting still)
-  4. drop motion-blurred frames (variance of Laplacian below --min-sharpness)
-
-Output:
-    edge/datasets/frames/<person>/<base>_<frame_idx>.jpg
-    edge/datasets/frames/index.csv   image, video, person, session, camera_angle, light,
-                                     frame_idx, t_s, segment_id, label, sharpness
-
-Videos already in index.csv are skipped, so it can be re-run after every new
-recording; --overwrite re-extracts them.
-
-Examples:
-    python scripts/extract_frames.py
-    python scripts/extract_frames.py --videos "p01_*.mp4" --rate 1 --overwrite
-"""
-
+# Trích ảnh từ video đã quay theo nhãn từng đoạn để làm dataset.
 from __future__ import annotations
 
 import argparse
@@ -31,7 +11,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-EDGE_DIR = Path(__file__).resolve().parents[1]
+EDGE_DIR = Path(__file__).resolve().parents[2]
 DATASETS = EDGE_DIR / "datasets"
 NAME_RE = re.compile(r"(?P<person>p\d{2})_(?P<session>s\d{2})_(?P<angle>\d+)_(?P<light>\w+)")
 INDEX_FIELDS = [
@@ -40,6 +20,7 @@ INDEX_FIELDS = [
 ]
 
 
+# Đọc tham số dòng lệnh.
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Trích frame hợp lệ từ video đã quay để gán nhãn keypoint.")
     p.add_argument("--raw", type=Path, default=DATASETS / "raw", help="thư mục video gốc")
@@ -58,15 +39,18 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
+# Đọc CSV thành danh sách dict.
 def read_csv(path: Path) -> list[dict]:
     with open(path, newline="", encoding="utf-8-sig") as f:
         return list(csv.DictReader(f))
 
 
+# Đọc chỉ mục ảnh đã trích.
 def load_index(path: Path) -> list[dict]:
     return read_csv(path) if path.exists() and path.stat().st_size else []
 
 
+# Ghi chỉ mục ảnh đã trích.
 def save_index(path: Path, rows: list[dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     rows.sort(key=lambda r: (r["video"], int(r["frame_idx"])))
@@ -76,6 +60,7 @@ def save_index(path: Path, rows: list[dict]) -> None:
         w.writerows(rows)
 
 
+# Các đoạn video dùng được, bỏ phần đầu mỗi đoạn.
 def usable_segments(path: Path) -> dict[int, dict]:
     segs = {}
     for r in read_csv(path):
@@ -89,10 +74,12 @@ def usable_segments(path: Path) -> dict[int, dict]:
     return segs
 
 
+# Thu nhỏ ảnh.
 def thumb(gray: np.ndarray) -> np.ndarray:
     return cv2.resize(gray, (64, 48), interpolation=cv2.INTER_AREA).astype(np.int16)
 
 
+# Trích ảnh từ một video.
 def extract_video(video: Path, meta: dict, args: argparse.Namespace, out_root: Path,
                   stats: Counter) -> list[dict]:
     base = video.stem
@@ -159,6 +146,7 @@ def extract_video(video: Path, meta: dict, args: argparse.Namespace, out_root: P
     return rows
 
 
+# Trích ảnh từ mọi video mới.
 def main() -> None:
     args = parse_args()
     videos = sorted(args.raw.glob(args.videos))
@@ -187,7 +175,7 @@ def main() -> None:
         before = stats["giữ lại"]
         index += extract_video(video, m.groupdict(), args, args.out, stats)
         print(f"  + {video.name}: {stats['giữ lại'] - before} ảnh")
-        save_index(index_path, index)  # after each video, so an interrupt keeps finished work
+        save_index(index_path, index)
 
     if stats["total"]:
         print(f"\nĐã duyệt {stats['total']} frame:")

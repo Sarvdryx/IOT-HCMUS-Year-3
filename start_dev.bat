@@ -1,20 +1,10 @@
 @echo off
-rem ======================================================================
-rem  Chay toan bo he thong o che do dev tren may Windows voi ESP32-CAM that
-rem    1. PostgreSQL trong Docker (cong 5434, project aiot-dev, volume rieng)  database\.env
-rem    2. Backend FastAPI chay truc tiep  :8000  (nghe UDP 4210 de tu tim ESP32-CAM)  backend\.env
-rem    3. Frontend Vite                   :5173
-rem    4. Edge AI worker (MediaPipe): tu tim ESP32-CAM qua backend, phat lai anh o :81/stream
-rem       cho trang web, POST /api/v1/edge/state
-rem  ESP32-CAM phai cung mang Wi-Fi voi may nay. Khong can nhap IP o dau ca.
-rem  Log: .devlogs\*.log      Dung: stop_dev.bat
-rem ======================================================================
+rem Chay toan bo he thong dev tren Windows: PostgreSQL Docker, backend, frontend, edge AI worker. Log o .devlogs, dung bang stop_dev.bat.
 chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
 set "ROOT=%~dp0"
 set PYTHONUTF8=1
-rem Ghi log Python ngay lap tuc (khong giu trong bo dem) de .devlogs luon cap nhat
 set PYTHONUNBUFFERED=1
 if not exist .devlogs mkdir .devlogs
 set "LOG=%ROOT%.devlogs\start.log"
@@ -30,7 +20,6 @@ if not exist edge\.venv\Scripts\python.exe (
   edge\.venv\Scripts\python -m pip install -q -r edge\requirements.txt >> "%LOG%" 2>&1 || ( echo [ERROR] cai edge\requirements.txt >> "%LOG%" & goto fail )
 )
 echo [1/4] Docker + PostgreSQL ...
-rem Docker vua cai thi cua so nay chua thay PATH moi: tu them thu muc cua docker.exe
 where docker >nul 2>&1 || if exist "%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin\docker.exe" set "PATH=%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin;%PATH%"
 where docker >nul 2>&1 || if exist "%ProgramFiles%\Docker\Docker\resources\bin\docker.exe" set "PATH=%ProgramFiles%\Docker\Docker\resources\bin;%PATH%"
 where docker >nul 2>&1
@@ -86,8 +75,7 @@ start "AIOT-frontend" /min cmd /c "cd /d "%ROOT%frontend" && npm run dev -- --ho
 start "AIOT-typecheck" /min cmd /c "cd /d "%ROOT%frontend" && npx vue-tsc -b > "%ROOT%.devlogs\typecheck.log" 2>&1 && echo TYPECHECK OK>> "%ROOT%.devlogs\typecheck.log" || echo TYPECHECK FAILED>> "%ROOT%.devlogs\typecheck.log""
 
 echo [4/4] Edge AI worker (tu tim ESP32-CAM) ...
-rem --source auto, EDGE_TOKEN doc tu backend\.env, --post localhost:8000, phat lai anh o :81 (mac dinh)
-rem --ignore-distance: HC-SR04 dang do sai (luon ~23 cm) -> bo canh bao "ngoi qua gan"; xoa co nay khi cam bien da dung
+rem --ignore-distance: HC-SR04 dang do sai, xoa co nay khi cam bien da dung
 start "AIOT-edge-worker" /min cmd /c "cd /d "%ROOT%edge" && .venv\Scripts\python scripts\live_posture.py --headless --ignore-distance > "%ROOT%.devlogs\edge_worker.log" 2>&1"
 
 echo === STARTED %date% %time% >> "%LOG%"

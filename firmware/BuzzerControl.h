@@ -1,3 +1,4 @@
+// Khai báo module điều khiển còi.
 #pragma once
 
 namespace BuzzerControl {
@@ -6,6 +7,6 @@ namespace BuzzerControl {
     void begin();
     void on();
     void off();
-    void setMode(Mode mode);   // Beep: short beep once per second; Continuous: always on
-    void update();             // call from loop(): drives the beep pattern
+    void setMode(Mode mode);
+    void update();
 }

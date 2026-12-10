@@ -1,14 +1,4 @@
-"""Password change / forgot / reset business rules.
-
-Edge cases handled
-------------------
-* Change: wrong current password, new == current, other sessions revoked, current session kept.
-* Forgot: response is identical whether the e-mail exists or not (no account enumeration);
-  inactive accounts get nothing; per-account hourly cap; requesting again invalidates older links.
-* Reset: token stored as SHA-256 only; single use; expiry; row lock against double submit;
-  all sessions revoked; all other outstanding links invalidated; confirmation e-mail.
-"""
-
+# Nghiệp vụ mật khẩu: đổi mật khẩu, quên và đặt lại mật khẩu.
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -26,32 +16,34 @@ from app.services.auth import AuthError
 logger = logging.getLogger(__name__)
 
 
+# Thông tin email cần gửi sau khi tạo token.
 @dataclass(frozen=True)
 class ResetEmail:
-    """What the endpoint must send (in a background task) after the DB work is committed."""
-
     to: str
     name: str
     link: str
 
 
+# Thời điểm hiện tại theo UTC.
 def _now() -> datetime:
     return datetime.now(UTC)
 
 
+# Gán mật khẩu mới và vô hiệu các phiên cũ.
 def _apply_new_password(user: User, new_password: str, now: datetime) -> None:
     user.hashed_password = security.hash_password(new_password)
     user.password_changed_at = now
-    user.token_version += 1  # every previously issued JWT is now rejected
+    user.token_version += 1
 
 
+# Che bớt email khi hiển thị.
 def mask_email(email: str) -> str:
     local, _, domain = email.partition("@")
     shown = local[:2] if len(local) > 2 else local[:1]
     return f"{shown}{'*' * max(1, len(local) - len(shown))}@{domain}"
 
 
-# ---------- Change (signed-in user) ----------
+# Đổi mật khẩu sau khi kiểm tra mật khẩu cũ.
 async def change_password(db: AsyncSession, user: User, current_password: str, new_password: str) -> User:
     if not security.verify_password(current_password, user.hashed_password):
         raise AuthError("Current password is incorrect", 400)
@@ -59,13 +51,12 @@ async def change_password(db: AsyncSession, user: User, current_password: str, n
         raise AuthError("New password must be different from the current password", 400)
     now = _now()
     _apply_new_password(user, new_password, now)
-    await reset_crud.invalidate_all(db, user.id, now)  # an old reset link must not undo this
+    await reset_crud.invalidate_all(db, user.id, now)
     return await user_crud.save(db, user)
 
 
-# ---------- Forgot ----------
+# Tạo token đặt lại nếu hợp lệ, trả về email cần gửi.
 async def request_reset(db: AsyncSession, email: str, ip: str | None) -> ResetEmail | None:
-    """Create a reset token if appropriate. Returns the e-mail to send, or None (silently)."""
     user = await user_crud.get_by_email(db, email)
     if user is None or not user.is_active:
         return None
@@ -94,7 +85,7 @@ async def request_reset(db: AsyncSession, email: str, ip: str | None) -> ResetEm
     )
 
 
-# ---------- Reset ----------
+# Tìm token còn hạn và chưa dùng.
 async def _load_valid_token(db: AsyncSession, raw: str, *, for_update: bool) -> tuple[PasswordResetToken, User]:
     token = await reset_crud.get_by_hash(db, security.hash_one_time_token(raw), for_update=for_update)
     if token is None or token.used_at is not None:
@@ -107,12 +98,13 @@ async def _load_valid_token(db: AsyncSession, raw: str, *, for_update: bool) -> 
     return token, user
 
 
+# Kiểm tra token và trả về email đã che.
 async def verify_reset_token(db: AsyncSession, raw: str) -> str:
-    """Return a masked e-mail for the reset page header, or raise AuthError."""
     _, user = await _load_valid_token(db, raw, for_update=False)
     return mask_email(user.email)
 
 
+# Đặt mật khẩu mới bằng token.
 async def reset_password(db: AsyncSession, raw: str, new_password: str) -> User:
     token, user = await _load_valid_token(db, raw, for_update=True)
     now = _now()

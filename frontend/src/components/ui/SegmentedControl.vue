@@ -1,3 +1,4 @@
+<!-- Nhóm nút chọn một trong nhiều lựa chọn. -->
 <script setup lang="ts" generic="T extends string">
 const model = defineModel<T>({ required: true })
 defineProps<{ options: { value: T; label: string }[]; label: string }>()

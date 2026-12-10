@@ -1,3 +1,4 @@
+<!-- Trang Thiết bị: nhận, bỏ, đổi tên thiết bị và cài Wi-Fi. -->
 <script setup lang="ts">
 import { ref } from 'vue'
 import { getErrorMessage } from '@/api/http'
@@ -18,6 +19,7 @@ const { data, run } = useAsync(iotApi.myDevices)
 const toast = useToastStore()
 const busy = ref('')
 
+// Nhận thiết bị.
 async function claim(id: string): Promise<void> {
   busy.value = id
   try {
@@ -30,6 +32,7 @@ async function claim(id: string): Promise<void> {
     busy.value = ''
   }
 }
+// Bỏ thiết bị.
 async function release(id: string): Promise<void> {
   if (!window.confirm('Gỡ thiết bị khỏi tài khoản? Dữ liệu đã lưu vẫn giữ, thiết bị sẽ không ghi thêm cho bạn.')) return
   busy.value = id
@@ -43,6 +46,7 @@ async function release(id: string): Promise<void> {
     busy.value = ''
   }
 }
+// Đổi tên thiết bị.
 async function rename(id: string, current: string): Promise<void> {
   const name = window.prompt('Tên thiết bị', current)?.trim()
   if (!name || name === current) return

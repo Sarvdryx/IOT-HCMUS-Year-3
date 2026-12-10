@@ -1,8 +1,4 @@
-"""Block until the (external) database accepts connections, with a clear error otherwise.
-
-Runs before migrations in entrypoint.sh, since the DB no longer starts in the same compose stack.
-"""
-
+# Chờ database sẵn sàng trước khi chạy migration.
 import asyncio
 import sys
 import time
@@ -15,12 +11,13 @@ from app.db.session import build_engine
 TIMEOUT_SECONDS = 90
 
 
+# Thử kết nối lặp lại tới khi thành công hoặc hết giờ.
 async def main() -> int:
     engine = build_engine(pooled=False)
     deadline = time.monotonic() + TIMEOUT_SECONDS
     attempt = 0
     last_error: Exception | None = None
-    target = settings.SQLALCHEMY_DATABASE_URI.split("@")[-1].split("?")[0]  # host:port/db, no password
+    target = settings.SQLALCHEMY_DATABASE_URI.split("@")[-1].split("?")[0]
     while time.monotonic() < deadline:
         attempt += 1
         try:

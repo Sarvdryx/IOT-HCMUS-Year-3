@@ -1,4 +1,4 @@
-
+// Điều khiển còi qua thanh ghi dịch: tắt, kêu ngắt quãng, kêu liên tục.
 #include <Arduino.h>
 #include "BuzzerControl.h"
 #include "LEDControl.h"
@@ -11,6 +11,7 @@ namespace {
     bool buzzerState = false;
     unsigned long patternStart = 0;
 
+    // Bật hoặc tắt còi khi trạng thái thay đổi.
     void writePin(bool enabled)
     {
         if (enabled != buzzerState) {
@@ -21,24 +22,27 @@ namespace {
 }
 
 namespace BuzzerControl {
-
+    // Khởi tạo còi ở trạng thái tắt.
     void begin()
     {
-        buzzerState = true;     // force the first write
+        buzzerState = true;
         off();
         Serial.println("Buzzer module initialized");
     }
 
+    // Bật còi.
     void on()
     {
         writePin(true);
     }
 
+    // Tắt còi.
     void off()
     {
         writePin(false);
     }
 
+    // Chọn chế độ kêu của còi.
     void setMode(Mode mode)
     {
         if (mode == currentMode) {
@@ -49,6 +53,7 @@ namespace BuzzerControl {
         update();
     }
 
+    // Bật tắt còi theo nhịp của chế độ đang chọn, gọi trong loop.
     void update()
     {
         switch (currentMode) {

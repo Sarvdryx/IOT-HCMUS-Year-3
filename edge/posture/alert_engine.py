@@ -1,11 +1,4 @@
-"""Alert decision engine - Smart Posture Monitor, Nhom 06.
-
-Pure logic, no I/O: easy to unit-test and to fast-forward in demo mode.
-One AlertEngine per device. Input every frame: FrameResult + distance (cm or None).
-Output: what the LEDs / buzzer should show and which alerts just started.
-Same rules as report/code/alert_engine.py (branch docs), thresholds = tab:nguong.
-"""
-
+# Bộ quyết định cảnh báo: từ kết quả AI và khoảng cách, chọn màu LED, còi và cảnh báo mới.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -14,64 +7,59 @@ from .drowsiness import HiddenSlump, NodCounter
 from .features import FrameResult, PostureStatus
 
 
+# Ngưỡng cảnh báo mặc định, mỗi người dùng có thể ghi đè trên trang Cài đặt.
 @dataclass
-class Thresholds:                      # defaults; each user can override them
-    bad_hold_s: float = 10.0           # bad posture / too close must last this long
+class Thresholds:
+    bad_hold_s: float = 10.0
     too_close_cm: float = 50.0
     sit_max_min: float = 45.0
-    away_reset_s: float = 120.0        # away from the seat this long -> new session
-    buzzer_after_s: float = 15.0       # red LED ignored this long -> beep
-    slump_sos_s: float = 30.0          # slumped this long -> SOS
-    dark_brightness: float = 40.0      # mean gray level, 0..255
+    away_reset_s: float = 120.0
+    buzzer_after_s: float = 15.0
+    slump_sos_s: float = 30.0
+    dark_brightness: float = 40.0
     poor_env_hold_s: float = 10.0
     no_person_cm: float = 150.0
-    gap_tolerance_s: float = 1.5       # short dropouts inside a condition don't restart its timer
-    dark_presence_s: float = 120.0     # no HC-SR04: a dark frame within this time of the last
-                                       # sighting still counts as "someone is there" (-> yellow)
-    # slumped with the face hidden (head on the desk), see drowsiness.HiddenSlump
-    head_down_nose_rel: float = 0.0    # last tracked nose at the shoulder line or lower ...
-    head_drop: float = 0.3             # ... or dropped this much (shoulder widths) ...
-    head_down_lookback_s: float = 6.0  # ... within this time before the camera lost the user
-    still_motion: float = 0.03         # share of changed pixels around the user; below = lying still
-    move_cancel_s: float = 3.0         # moving this long ends the episode (picking something up)
-    leave_cm: float = 25.0             # HC-SR04 distance grows this much -> leaned back / left
-    # too close to the camera: the frame is lost as well, see drowsiness.HiddenSlump
-    close_lost_cm: float = 30.0        # camera lost the user and the HC-SR04 reads closer -> leaning in
-    approach_cm: float = 20.0          # ... or the distance dropped this much below the seated level
-    seated_window_s: float = 20.0      # seated level = median distance while the camera saw them upright
-    # nodding off, see drowsiness.NodCounter
-    nod_amp: float = 0.25              # nose dips this far (shoulder widths) below the usual level
-    nod_max_s: float = 3.0             # ... and comes back within this time
+    gap_tolerance_s: float = 1.5
+    dark_presence_s: float = 120.0
+    head_down_nose_rel: float = 0.0
+    head_drop: float = 0.3
+    head_down_lookback_s: float = 6.0
+    still_motion: float = 0.03
+    move_cancel_s: float = 3.0
+    leave_cm: float = 25.0
+    close_lost_cm: float = 30.0
+    approach_cm: float = 20.0
+    seated_window_s: float = 20.0
+    nod_amp: float = 0.25
+    nod_max_s: float = 3.0
     nod_window_s: float = 60.0
-    nod_count: int = 3                 # nods within the window -> "drowsy" (yellow LED)
-    nod_baseline_s: float = 20.0       # usual level = median nose position over this time
+    nod_count: int = 3
+    nod_baseline_s: float = 20.0
 
 
+# Kết quả quyết định cho một khung hình: LED, còi, cảnh báo, SOS.
 @dataclass
 class Decision:
-    led: str                           # off | green | yellow | red
-    buzzer: str                        # off | beep | continuous
+    led: str
+    buzzer: str
     new_alerts: list[str] = field(default_factory=list)
     active: list[str] = field(default_factory=list)
     sos: bool = False
     sitting_s: float = 0.0
-    hidden_slump: bool = False         # slumped while the camera cannot see the face (status -> slumped)
-    nods: int = 0                      # nods in the last nod_window_s
-    close_up: bool = False             # too close to the camera (frame lost or "slumped" nose), not a slump
+    hidden_slump: bool = False
+    nods: int = 0
+    close_up: bool = False
 
 
+# Ghi nhớ một điều kiện đã đúng liên tục từ lúc nào, bỏ qua các lần gián đoạn ngắn.
 class _Timer:
-    """Remembers since when a condition has been (almost) continuously true.
-
-    Gaps shorter than `release_s` (a few frames where the model is unsure, or one
-    stray "good" frame) do not restart the count; a longer gap does.
-    """
-
+    # Khởi tạo bộ đếm với độ trễ cho phép.
     def __init__(self, release_s: float = 0.0) -> None:
         self.release_s = release_s
         self.since: float | None = None
         self.last_true: float | None = None
 
+    # Cập nhật điều kiện và trả về số giây đã đúng liên tục.
     def update(self, active: bool, now: float) -> float:
         if active:
             if self.since is None:
@@ -79,45 +67,44 @@ class _Timer:
             self.last_true = now
             return now - self.since
         if self.since is not None and now - self.last_true <= self.release_s:
-            return self.last_true - self.since      # holding through a short gap
+            return self.last_true - self.since
         self.since = self.last_true = None
         return 0.0
 
 
+# Máy trạng thái cảnh báo của một thiết bị.
 class AlertEngine:
+    # Khởi tạo bộ đếm giờ, trạng thái phiên ngồi và bộ phát hiện buồn ngủ.
     def __init__(self, th: Thresholds | None = None, speed: float = 1.0,
                  buzzer_enabled: bool = True) -> None:
         self.th = th or Thresholds()
-        self.speed = speed               # demo mode: 90 -> 45 min becomes 30 s
+        self.speed = speed
         self.buzzer_enabled = buzzer_enabled
         g = self.th.gap_tolerance_s
         self.bad, self.close, self.poor = _Timer(g), _Timer(g), _Timer(g)
         self.slump, self.red = _Timer(g), _Timer(g)
         self.sit_start: float | None = None
         self.last_present: float | None = None
-        self.last_seen: float | None = None      # last time the camera or the distance sensor saw someone
+        self.last_seen: float | None = None
         self.active: set[str] = set()
         self._sos_sent = False
         self.hidden = HiddenSlump(self.th)
         self.nodding = NodCounter(self.th)
 
+    # Bắt đầu lại phiên ngồi.
     def reset_sitting(self) -> None:
         self.sit_start = None
 
+    # Xử lý một khung hình và trả về quyết định LED, còi, cảnh báo.
     def update(self, now: float, frame: FrameResult,
                distance_cm: float | None = None) -> Decision:
         th = self.th
         has_dist = distance_cm is not None and distance_cm > 0
         camera_sees = frame.status != PostureStatus.NO_PERSON
         dark_now = frame.brightness < th.dark_brightness
-        # Report: HC-SR04 tells that someone is still there when the image is too dark for the AI.
-        # Only then: in normal light the camera decides, so a sensor that echoes off the desk or
-        # a wall cannot invent a person (red LED + buzzer with nobody in front of the board).
         seen = camera_sees or (dark_now and has_dist and distance_cm < th.no_person_cm)
         if seen:
             self.last_seen = now
-        # Without the sensor (webcam tests) the person "disappears" in the dark; keep them present
-        # for a while so the dark room gives the yellow LED instead of switching the LED off.
         still_there = (not has_dist and dark_now and self.last_seen is not None
                        and now - self.last_seen <= th.dark_presence_s)
         hidden = self.hidden.update(now, frame, distance_cm)
@@ -125,7 +112,6 @@ class AlertEngine:
         nods = self.nodding.update(now, frame)
         present = seen or still_there or hidden or close_up
 
-        # Sitting time: short breaks keep the session, long ones reset it
         if present:
             away = (self.last_present is not None
                     and now - self.last_present > th.away_reset_s / self.speed)
@@ -135,8 +121,6 @@ class AlertEngine:
         sitting_s = (now - self.sit_start) * self.speed if (present and self.sit_start is not None) else 0.0
 
         bad_for = self.bad.update(present and frame.status == PostureStatus.BAD, now)
-        # "Too close" is about the user: only while the camera sees someone, or right after it lost
-        # them because their face came up to the lens (HiddenSlump.close_up)
         close_for = self.close.update(close_up or (camera_sees and not hidden and has_dist
                                                    and distance_cm < th.too_close_cm), now)
         dark = frame.brightness < th.dark_brightness or frame.status == PostureStatus.UNKNOWN
@@ -152,7 +136,6 @@ class AlertEngine:
             "slumped": slump_for >= th.bad_hold_s,
             "drowsy": present and nods >= th.nod_count,
         }
-        # Report an alert once, when it starts (rising edge)
         new_alerts = [k for k, on in conditions.items() if on and k not in self.active]
         self.active = {k for k, on in conditions.items() if on}
 

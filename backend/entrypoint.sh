@@ -1,4 +1,5 @@
 #!/bin/sh
+# Khởi động container backend: chờ database, chạy migration, tạo admin, chạy uvicorn.
 set -e
 
 echo "==> Waiting for database"

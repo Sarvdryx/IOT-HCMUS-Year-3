@@ -1,10 +1,8 @@
-/**
- * Live stream simulation: the Live page shows this while no edge AI worker is pushing data
- * (useLiveStream, source = 'mock').
- */
+// Mô phỏng số liệu tư thế khi edge worker chưa gửi dữ liệu.
 import { DEFAULT_THRESHOLDS } from '@/constants/iot'
 import type { AlertThresholds, Keypoints, PostureReading, PostureStatus } from '@/types/iot'
 
+// Làm tròn một chữ số thập phân.
 const round1 = (n: number) => Math.round(n * 10) / 10
 
 const BASE_KP: Keypoints = {
@@ -17,10 +15,10 @@ const BASE_KP: Keypoints = {
   r_hip: { x: 0.58, y: 0.8 },
 }
 
-/** Produce the next simulated reading. Slouches now and then so every state is visible. */
+// Sinh số liệu mô phỏng kế tiếp, thỉnh thoảng ngồi sai để thấy đủ trạng thái.
 export function nextLiveReading(prev: PostureReading | null, t: AlertThresholds = DEFAULT_THRESHOLDS): PostureReading {
   const tick = Date.now() / 1000
-  const slouch = Math.max(0, Math.sin(tick / 9)) // 0..1, slow cycle
+  const slouch = Math.max(0, Math.sin(tick / 9))
   const neck = round1(8 + slouch * 22 + (Math.random() - 0.5) * 2)
   const tilt = round1(Math.sin(tick / 5) * 5 + slouch * 4)
   const back = round1(4 + slouch * 12)

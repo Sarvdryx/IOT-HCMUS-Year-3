@@ -1,20 +1,4 @@
-"""Read the ESP32-CAM MJPEG stream directly, without OpenCV/FFmpeg.
-
-Why not cv2.VideoCapture: it decodes every frame (also those the AI skips), the relay then had
-to re-encode it for the website (quality loss, CPU), and a link that hangs without closing
-(board reset by a brown-out, Wi-Fi gone) blocked read() for the whole FFmpeg timeout.
-
-Here the reader thread only cuts the multipart stream into JPEG byte strings:
-  * every complete JPEG goes to `on_jpeg` as is (the relay forwards the board's own bytes:
-    full camera frame rate, original quality, no encoding);
-  * the AI asks for the newest frame with `get()`, decoded once, on demand (frames the AI is
-    too slow for are never decoded);
-  * no byte for STALL_S -> the link is dropped and reopened, with a short backoff.
-
-The firmware (firmware/app_httpd.cpp) sends HTTP/1.1 chunked encoding, each part with a
-Content-Length; parts without Content-Length are cut at the next boundary (other cameras).
-"""
-
+# Đọc trực tiếp luồng MJPEG của ESP32-CAM, chuyển nguyên JPEG sang relay và chỉ giải mã khi AI cần.
 from __future__ import annotations
 
 import http.client
@@ -29,43 +13,40 @@ from datetime import datetime
 import cv2
 import numpy as np
 
-STALL_S = 2.0                     # no data for this long -> reconnect
+STALL_S = 2.0
 CONNECT_TIMEOUT_S = 3.0
-BACKOFF_S = (0.2, 0.5, 1.0)       # wait before reconnect attempt 1, 2, 3+ (a reboot takes ~3 s)
-MAX_PART = 4 * 1024 * 1024        # a part bigger than this is garbage -> resync
+BACKOFF_S = (0.2, 0.5, 1.0)
+MAX_PART = 4 * 1024 * 1024
 SOI, EOI = b"\xff\xd8", b"\xff\xd9"
 
 
+# In một dòng log có giờ.
 def _log(msg: str) -> None:
     print(f"[{datetime.now():%H:%M:%S}] {msg}", flush=True)
 
 
+# Tách luồng multipart thành từng ảnh JPEG hoàn chỉnh.
 class MultipartParser:
-    """Incremental multipart/x-mixed-replace parser: feed bytes, get complete JPEGs back.
-
-    Tolerates: missing Content-Length, extra CRLFs, a truncated or corrupted part (dropped,
-    then resynchronised on the next boundary), and junk before the first boundary.
-    """
-
+    # Khởi tạo bộ đệm theo boundary.
     def __init__(self, boundary: str):
         b = boundary.strip().strip('"')
         self.delim = b"--" + (b[2:] if b.startswith("--") else b).encode()
         self.buf = bytearray()
-        self.dropped = 0              # parts thrown away (not a complete JPEG)
+        self.dropped = 0
 
+    # Nạp thêm byte, trả về các JPEG đã đủ.
     def feed(self, data: bytes) -> list[bytes]:
         self.buf += data
         out: list[bytes] = []
         while True:
             start = self.buf.find(self.delim)
             if start < 0:
-                # keep only a tail that could hold the start of a boundary
                 if len(self.buf) > len(self.delim):
                     del self.buf[:len(self.buf) - len(self.delim)]
                 return out
             head_end = self.buf.find(b"\r\n\r\n", start)
             if head_end < 0:
-                if len(self.buf) - start > 4096:          # no header end in 4 KB: not a header
+                if len(self.buf) - start > 4096:
                     del self.buf[:start + len(self.delim)]
                     continue
                 if start:
@@ -102,14 +83,15 @@ class MultipartParser:
                 self.dropped += 1
 
 
+# Giải mã byte JPEG thành ảnh BGR.
 def decode_jpeg(jpeg: bytes) -> np.ndarray | None:
     img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
     return img if img is not None and img.size else None
 
 
+# Luồng nền đọc MJPEG, tự kết nối lại khi board khởi động lại hoặc treo.
 class MjpegReader:
-    """Same interface as live_posture.LatestFrame (get / current / last_frame_at / stop)."""
-
+    # Khởi tạo luồng đọc và bộ đếm thống kê.
     def __init__(self, source: str | Callable[[], str | None],
                  on_jpeg: Callable[[bytes], None] | None = None, stall_s: float = STALL_S):
         self._source_fn = source if callable(source) else (lambda: source)
@@ -124,18 +106,16 @@ class MjpegReader:
         self._decoded_seq = -1
         self._frame: np.ndarray | None = None
         self._frame_seq = 0
-        # stats
         self.frames = 0
         self.bytes = 0
         self.reconnects = 0
-        self.corrupt = 0              # JPEGs that did not decode
-        self.parts_dropped = 0        # multipart parts that were not a complete JPEG
+        self.corrupt = 0
+        self.parts_dropped = 0
         self._got = False
         threading.Thread(target=self._run, daemon=True, name="mjpeg-reader").start()
 
-    # ------------------------------------------------------------ consumers
+    # Khung hình mới nhất, chỉ giải mã một lần.
     def get(self) -> tuple[int, np.ndarray | None]:
-        """Newest frame, decoded once. A JPEG that does not decode is skipped (previous frame kept)."""
         with self._lock:
             seq, jpeg = self._seq, self._jpeg
         if seq != self._decoded_seq and jpeg is not None:
@@ -147,17 +127,20 @@ class MjpegReader:
                 self._frame, self._frame_seq = img, seq
         return self._frame_seq, self._frame
 
+    # Byte JPEG mới nhất.
     def jpeg(self) -> tuple[int, bytes | None]:
         with self._lock:
             return self._seq, self._jpeg
 
+    # Nhãn hiển thị, nguồn trực tiếp không có nhãn.
     def label(self) -> str:
         return ""
 
+    # Dừng luồng đọc.
     def stop(self) -> None:
         self.running = False
 
-    # ------------------------------------------------------------ reader thread
+    # Vòng lặp kết nối lại với thời gian chờ tăng dần.
     def _run(self) -> None:
         failures = 0
         said = ""
@@ -178,7 +161,7 @@ class MjpegReader:
                 if msg != said:
                     _log(f"Camera stream {msg}; reconnecting ...")
                     said = msg
-            if self._got:                  # the link worked before it broke: retry fast again
+            if self._got:
                 failures = 0
                 said = ""
             if not self.running:
@@ -187,9 +170,8 @@ class MjpegReader:
             time.sleep(BACKOFF_S[min(failures, len(BACKOFF_S) - 1)])
             failures += 1
 
+    # Một phiên kết nối, đọc tới khi lỗi, treo hoặc đổi nguồn.
     def _session(self, url: str) -> None:
-        """One connection, until it breaks (exception) or the source changes. Sets self._got
-        when at least one frame arrived."""
         u = urllib.parse.urlsplit(url)
         conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=CONNECT_TIMEOUT_S)
         parser: MultipartParser | None = None
@@ -207,7 +189,7 @@ class MjpegReader:
             parser = MultipartParser(boundary)
             sock = conn.sock
             if sock is not None:
-                sock.settimeout(self.stall_s)              # no byte for stall_s -> socket.timeout
+                sock.settimeout(self.stall_s)
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 18)
             _log(f"Reading {url}")
             last_jpeg_at = time.monotonic()
@@ -226,7 +208,7 @@ class MjpegReader:
                     if self.on_jpeg is not None:
                         self.on_jpeg(jpeg)
                 if time.monotonic() - last_jpeg_at > self.stall_s:
-                    raise ValueError(f"no complete frame for {self.stall_s:.0f} s")   # bytes but no JPEG
+                    raise ValueError(f"no complete frame for {self.stall_s:.0f} s")
         except socket.timeout as exc:
             raise ValueError(f"no data for {self.stall_s:.0f} s") from exc
         finally:

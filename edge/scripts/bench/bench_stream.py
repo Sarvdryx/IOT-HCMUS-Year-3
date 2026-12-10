@@ -1,27 +1,4 @@
-"""Benchmark of the live video path: ESP32-CAM -> edge worker (live_posture.py) -> relay -> viewers.
-
-No board is needed: this script plays a fake ESP32-CAM that speaks exactly like
-firmware/app_httpd.cpp (multipart MJPEG over HTTP/1.1 chunked encoding, 3 chunks per frame),
-starts the REAL worker (scripts/live_posture.py --headless --no-post) on it, and connects
-N viewers to the worker's relay, like browser tabs on the Live page.
-
-Every frame carries its number as a 12-bit barcode in the image, so a viewer knows which
-camera frame it got, even after the worker re-encodes it. Measured per viewer:
-    latency   camera sent the frame -> viewer received it (ms, p50 / p95)
-    fps       frames the viewer received per second
-    gap       time between two received frames (p95 / max = stutter)
-    identical share of received frames byte-identical to what the board sent
-    psnr      quality of received frames against the board's JPEG (dB, inf = identical)
-and for the worker: AI fps (from its log) and CPU use.
-
-    python scripts/bench_stream.py --reader opencv --size qvga --quality 20     # firmware before
-    python scripts/bench_stream.py --reader mjpeg  --size vga  --quality 12     # after
-    python scripts/bench_stream.py ... --outage 2       # the board drops the link for 2 s mid-run
-    python scripts/bench_stream.py ... --jitter 40      # Wi-Fi jitter: each frame 0..40 ms late
-
-Results go to stdout and, with --json, to a file (one object per run).
-"""
-
+# Đo hiệu năng đường video: board giả, edge worker thật, người xem, ghi CPU, độ trễ, khoảng giật, chất lượng ảnh.
 from __future__ import annotations
 
 import argparse
@@ -42,17 +19,15 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-EDGE_DIR = Path(__file__).resolve().parents[1]
+EDGE_DIR = Path(__file__).resolve().parents[2]
 BOUNDARY = "123456789000000000000987654321"
 SIZES = {"qvga": (320, 240), "cif": (400, 296), "vga": (640, 480), "svga": (800, 600)}
 BITS = 12
-CELL = 0.05                               # barcode cell = 5% of the image width
+CELL = 0.05
 
 
-# ---------------------------------------------------------------- frames with a barcode
+# Ảnh nửa thân người thật dùng làm nội dung khung hình.
 def person_images(path: Path, w: int, h: int, n: int = 32) -> list[np.ndarray]:
-    """Upper body of a real person (so MediaPipe runs its landmark model, not only the detector),
-    swaying a little from frame to frame like someone sitting at a desk."""
     src = cv2.imread(str(path))
     if src is None:
         sys.exit(f"cannot read {path}")
@@ -69,9 +44,8 @@ def person_images(path: Path, w: int, h: int, n: int = 32) -> list[np.ndarray]:
     return out
 
 
+# Ảnh nền giả giống bàn làm việc khi không có ảnh người.
 def base_images(w: int, h: int, n: int = 32) -> list[np.ndarray]:
-    """Desk-camera-like content: soft gradients, a few shapes and sensor noise (JPEG size close
-    to a real OV2640 frame at the same quality)."""
     rng = np.random.default_rng(7)
     out = []
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
@@ -80,14 +54,15 @@ def base_images(w: int, h: int, n: int = 32) -> list[np.ndarray]:
         for c in range(3):
             img[..., c] = 90 + 50 * np.sin(xx / w * 3 + i * 0.2 + c) + 40 * np.cos(yy / h * 2 + c)
         cx, cy = int(w * (0.45 + 0.05 * math.sin(i / 5))), int(h * 0.45)
-        cv2.circle(img, (cx, cy), h // 7, (170, 150, 140), -1)                         # head
-        cv2.ellipse(img, (cx, int(h * 0.9)), (w // 4, h // 3), 0, 180, 360, (60, 70, 90), -1)  # body
+        cv2.circle(img, (cx, cy), h // 7, (170, 150, 140), -1)
+        cv2.ellipse(img, (cx, int(h * 0.9)), (w // 4, h // 3), 0, 180, 360, (60, 70, 90), -1)
         cv2.rectangle(img, (int(w * 0.05), int(h * 0.6)), (int(w * 0.25), int(h * 0.95)), (40, 40, 40), -1)
         img += rng.normal(0, 6, img.shape)
         out.append(np.clip(img, 0, 255).astype(np.uint8))
     return out
 
 
+# Đóng số thứ tự lên góc ảnh để đo độ trễ.
 def stamp(img: np.ndarray, n: int) -> np.ndarray:
     img = img.copy()
     h, w = img.shape[:2]
@@ -99,6 +74,7 @@ def stamp(img: np.ndarray, n: int) -> np.ndarray:
     return img
 
 
+# Đọc số thứ tự đã đóng trên ảnh.
 def read_stamp(img: np.ndarray) -> int:
     h, w = img.shape[:2]
     c = max(8, int(w * CELL))
@@ -110,6 +86,7 @@ def read_stamp(img: np.ndarray) -> int:
     return n
 
 
+# Độ giống nhau giữa hai ảnh theo PSNR.
 def psnr(a: np.ndarray, b: np.ndarray) -> float:
     if a.shape != b.shape:
         b = cv2.resize(b, (a.shape[1], a.shape[0]))
@@ -117,24 +94,25 @@ def psnr(a: np.ndarray, b: np.ndarray) -> float:
     return float("inf") if mse == 0 else 10 * math.log10(255 ** 2 / mse)
 
 
-# ---------------------------------------------------------------- fake ESP32-CAM
+# Board ESP32-CAM giả phát MJPEG như firmware thật.
 class FakeBoard:
+    # Khởi tạo ảnh, tốc độ khung và kịch bản lỗi.
     def __init__(self, size: tuple[int, int], quality: int, fps: float, jitter_ms: float,
                  person: Path | None = None):
         self.w, self.h = size
         self.quality, self.period, self.jitter = quality, 1.0 / fps, jitter_ms / 1000
         self.bases = person_images(person, self.w, self.h) if person else base_images(self.w, self.h)
-        self.sent: dict[int, tuple[float, bytes]] = {}     # frame no -> (send time, jpeg)
+        self.sent: dict[int, tuple[float, bytes]] = {}
         self.lock = threading.Lock()
         self.n = 0
         self.down_until = 0.0
         self.clients = 0
         self.jpeg_sizes: list[int] = []
         self.done = threading.Event()
-        self.kill = threading.Event()            # set -> drop current connections (outage)
-        self.hang = threading.Event()            # set -> current connections go silent, never close
-                                                 # (board reset by a brown-out: no FIN reaches the PC)
+        self.kill = threading.Event()
+        self.hang = threading.Event()
 
+    # JPEG kế tiếp có đóng số thứ tự.
     def next_jpeg(self) -> tuple[int, bytes]:
         with self.lock:
             self.n += 1
@@ -143,20 +121,25 @@ class FakeBoard:
         ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, self.quality])
         return n, buf.tobytes()
 
+    # Tạo lớp xử lý HTTP của board giả.
     def handler(self):
         board = self
 
+        # Xử lý request stream của board giả.
         class H(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
 
+            # Tắt log mặc định.
             def log_message(self, *a):
                 pass
 
+            # Gửi một chunk HTTP.
             def chunk(self, data: bytes) -> None:
                 self.wfile.write(f"{len(data):X}\r\n".encode() + data + b"\r\n")
 
+            # Phát MJPEG theo nhịp, có thể giật, mất kết nối hoặc treo.
             def do_GET(self):
-                if time.monotonic() < board.down_until:   # board rebooting: refuse
+                if time.monotonic() < board.down_until:
                     self.close_connection = True
                     self.send_error(503)
                     return
@@ -180,14 +163,13 @@ class FakeBoard:
                         with board.lock:
                             board.sent[n] = (t, jpeg)
                             board.jpeg_sizes.append(len(jpeg))
-                        # same 3 chunks per frame as app_httpd.cpp stream_handler
                         self.chunk(f"\r\n--{BOUNDARY}\r\n".encode())
                         self.chunk(f"Content-Type: image/jpeg\r\nContent-Length: {len(jpeg)}\r\n"
                                    f"X-Timestamp: 0.000000\r\n\r\n".encode())
                         self.chunk(jpeg)
                         self.wfile.flush()
                         next_t = max(next_t + board.period, time.perf_counter() - board.period)
-                        while (left := next_t - time.perf_counter()) > 0:     # Windows sleep is coarse
+                        while (left := next_t - time.perf_counter()) > 0:
                             time.sleep(left - 0.002 if left > 0.003 else 0)
                 except OSError:
                     pass
@@ -197,13 +179,14 @@ class FakeBoard:
         return H
 
 
-# ---------------------------------------------------------------- viewer (browser tab)
+# Người xem giả đọc relay và ghi lại thời điểm nhận từng khung.
 class Viewer:
+    # Khởi tạo người xem và danh sách thời điểm nhận.
     def __init__(self, url: str, board: FakeBoard, ref_cache: dict):
         self.url, self.board, self.ref_cache = url, board, ref_cache
         self.recv: list[tuple[float, int]] = []
         self.lat: list[float] = []
-        self.same: list[bool] = []          # received bytes == the board's bytes, per frame
+        self.same: list[bool] = []
         self.psnrs: list[float] = []
         self.first_frame_at: float | None = None
         self.connect_at = 0.0
@@ -211,6 +194,7 @@ class Viewer:
         self.reconnects = 0
         threading.Thread(target=self._run, daemon=True).start()
 
+    # Vòng lặp kết nối lại tới relay.
     def _run(self) -> None:
         host, port = re.match(r"http://([^:/]+):(\d+)", self.url).groups()
         while self.running:
@@ -220,8 +204,9 @@ class Viewer:
                 pass
             if self.running:
                 self.reconnects += 1
-                time.sleep(0.5)                       # a browser <img> retries (our page does now)
+                time.sleep(0.5)
 
+    # Đọc luồng multipart và ghi số liệu từng khung.
     def _session(self, host: str, port: int) -> None:
         self.connect_at = time.perf_counter()
         s = socket.create_connection((host, port), timeout=5)
@@ -269,7 +254,7 @@ class Viewer:
                 self.psnrs.append(psnr(ref, img))
 
 
-# ---------------------------------------------------------------- worker CPU (Windows / POSIX)
+# Danh sách tiến trình con trên Windows.
 def _win_children(pid: int) -> list[int]:
     out = subprocess.run(["powershell", "-NoProfile", "-Command",
                           f"(Get-CimInstance Win32_Process -Filter 'ParentProcessId={pid}').ProcessId"],
@@ -277,11 +262,12 @@ def _win_children(pid: int) -> list[int]:
     return [int(x) for x in out.split() if x.isdigit()]
 
 
+# Tổng thời gian CPU của tiến trình trên Windows.
 def _win_cpu(pid: int) -> float:
     k32 = ctypes.windll.kernel32
     k32.OpenProcess.restype = ctypes.c_void_p
     k32.GetProcessTimes.argtypes = [ctypes.c_void_p] + [ctypes.POINTER(ctypes.c_ulonglong)] * 4
-    h = k32.OpenProcess(0x1000, False, pid)            # PROCESS_QUERY_LIMITED_INFORMATION
+    h = k32.OpenProcess(0x1000, False, pid)
     if not h:
         return 0.0
     ft = [ctypes.c_ulonglong() for _ in range(4)]
@@ -293,15 +279,15 @@ def _win_cpu(pid: int) -> float:
 _pids: dict[int, list[int]] = {}
 
 
+# Giới hạn worker chạy trên n CPU để giả lập máy yếu.
 def limit_cpus(proc: subprocess.Popen, n: int) -> None:
-    """Pin the worker to n logical CPUs: a weaker laptop on this machine."""
     mask = (1 << n) - 1
     if sys.platform == "win32":
         k32 = ctypes.windll.kernel32
         k32.OpenProcess.restype = ctypes.c_void_p
         k32.SetProcessAffinityMask.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
         for pid in _pids.setdefault(proc.pid, [proc.pid] + _win_children(proc.pid)):
-            h = k32.OpenProcess(0x0200 | 0x1000, False, pid)     # SET_INFORMATION | QUERY_LIMITED
+            h = k32.OpenProcess(0x0200 | 0x1000, False, pid)
             if h:
                 k32.SetProcessAffinityMask(ctypes.c_void_p(h), mask)
                 k32.CloseHandle(ctypes.c_void_p(h))
@@ -310,6 +296,7 @@ def limit_cpus(proc: subprocess.Popen, n: int) -> None:
         os.sched_setaffinity(proc.pid, set(range(n)))
 
 
+# Thời gian CPU đã dùng của worker và tiến trình con.
 def cpu_seconds(proc: subprocess.Popen) -> float | None:
     if sys.platform == "win32":
         pids = _pids.setdefault(proc.pid, [proc.pid] + _win_children(proc.pid))
@@ -322,6 +309,7 @@ def cpu_seconds(proc: subprocess.Popen) -> float | None:
         return None
 
 
+# Phân vị của danh sách số.
 def pct(xs: list[float], p: float) -> float:
     if not xs:
         return float("nan")
@@ -329,17 +317,20 @@ def pct(xs: list[float], p: float) -> float:
     return xs[min(len(xs) - 1, int(round(p / 100 * (len(xs) - 1))))]
 
 
+# Tìm một cổng TCP còn trống.
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
 
 
+# Chạy một lần đo và trả về số liệu.
 def run(args) -> dict:
     size = SIZES[args.size]
     board = FakeBoard(size, args.quality, args.fps, args.jitter, args.person)
     cam_port, relay_port = free_port(), free_port()
 
+    # HTTP server đa luồng của board giả.
     class _Srv(ThreadingHTTPServer):
         daemon_threads = True
 
@@ -360,7 +351,6 @@ def run(args) -> dict:
     log: list[str] = []
     threading.Thread(target=lambda: [log.append(line.rstrip()) for line in proc.stdout], daemon=True).start()
 
-    # wait for the relay
     t0 = time.monotonic()
     while time.monotonic() - t0 < 60:
         try:
@@ -396,7 +386,7 @@ def run(args) -> dict:
         v.running = False
     with board.lock:
         sent = sum(1 for t, _ in board.sent.values() if wall0 <= t <= wall_end)
-    for v in viewers:                       # only what arrived inside the measuring window
+    for v in viewers:
         keep = [i for i, (t, _) in enumerate(v.recv) if wall0 <= t <= wall_end]
         v.recv = [v.recv[i] for i in keep]
         v.lat = [v.lat[i] for i in keep]
@@ -424,11 +414,10 @@ def run(args) -> dict:
     for v in viewers:
         times = [t for t, _ in v.recv]
         gaps = [(b - a) * 1000 for a, b in zip(times, times[1:])]
-        if outage_at is not None:      # stutter is measured outside the outage
+        if outage_at is not None:
             gaps = [g for (a, b), g in zip(zip(times, times[1:]), gaps) if not (a < outage_end + 3 and b > outage_at)]
         recover = None
         if outage_end is not None:
-            # first frame the board produced after it came back (not a keep-alive copy of an old one)
             after = [t for (t, _), lat in zip(v.recv, v.lat) if t - lat / 1000 > outage_end]
             recover = round((after[0] - outage_end) * 1000) if after else None
         nos = [n for _, n in v.recv]
@@ -451,6 +440,7 @@ def run(args) -> dict:
     return res
 
 
+# Đọc tham số, chạy đo và in kết quả.
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
@@ -476,8 +466,6 @@ def main() -> None:
     ap.add_argument("--label", default="")
     ap.add_argument("--show-log", action="store_true")
     args = ap.parse_args()
-    # OpenCV quality scale is 0-100 (higher = better); ESP32's is 0-63 (lower = better).
-    # Map with the usual approximation: esp 10 ~ cv 90, esp 12 ~ cv 85, esp 20 ~ cv 70.
     esp_q = args.quality
     args.quality = int(max(10, min(95, 100 - esp_q * 1.5)))
     res = run(args)

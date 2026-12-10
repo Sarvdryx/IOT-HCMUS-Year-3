@@ -1,3 +1,4 @@
+<!-- Khung gốc của app: hiển thị trang theo router, chuyển về đăng nhập khi phiên hết hạn. -->
 <script setup lang="ts">
 import { watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -8,7 +9,6 @@ const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
 
-// If the session dies mid-use (refresh expired, password changed elsewhere, account disabled) -> login.
 watch(
   () => auth.isAuthenticated,
   (isAuth) => {

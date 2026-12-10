@@ -1,3 +1,4 @@
+// Ghi log Serial đồng thời gửi qua UDP để xem từ xa.
 #pragma once
 
 #include <Arduino.h>
@@ -5,10 +6,7 @@
 #include <WiFiUdp.h>
 #include <string.h>
 
-// This header must be included AFTER the Arduino/WiFi/camera headers in the .ino.
-// It transparently mirrors Serial.print()/println()/printf() from the .ino to
-// Serial (UART) and to UDP broadcast when STA or fallback AP is active.
-// It does not intercept ROM boot messages or logs emitted by other .cpp files.
+// Lớp Print gửi từng dòng log qua UDP broadcast.
 class WirelessSerialLogger : public Print {
  private:
   static constexpr uint16_t LOG_PORT = 4210;
@@ -26,12 +24,14 @@ class WirelessSerialLogger : public Print {
   uint8_t queuedHead_ = 0;
   uint8_t queuedCount_ = 0;
 
+  // Wi-Fi đã kết nối chưa.
   bool hasConnection() const {
     if (WiFi.status() == WL_CONNECTED) return true;
     wifi_mode_t mode = WiFi.getMode();
     return mode == WIFI_AP || mode == WIFI_AP_STA;
   }
 
+  // Thêm dòng vào hàng chờ khi chưa có mạng.
   void queueLine(const char* message) {
     uint8_t index;
     if (queuedCount_ < QUEUED_LINES) {
@@ -45,6 +45,7 @@ class WirelessSerialLogger : public Print {
     queued_[index][LINE_SIZE - 1] = '\0';
   }
 
+  // Gửi một gói UDP.
   bool sendPacket(const char* message) {
     if (!udpReady_ || !hasConnection()) return false;
     if (!udp_.beginPacket(destination_, LOG_PORT)) return false;
@@ -52,6 +53,7 @@ class WirelessSerialLogger : public Print {
     return udp_.endPacket() == 1;
   }
 
+  // Gửi dòng hiện tại khi gặp xuống dòng.
   void finishLine() {
     if (lineUsed_ == 0) return;
     line_[lineUsed_] = '\0';
@@ -59,6 +61,7 @@ class WirelessSerialLogger : public Print {
     lineUsed_ = 0;
   }
 
+  // Nhận một byte và gom thành dòng.
   void acceptByte(uint8_t byte) {
     if (byte == '\r') return;
     if (byte == '\n') {
@@ -75,12 +78,14 @@ class WirelessSerialLogger : public Print {
   void begin(uint32_t baud) { ::Serial.begin(baud); }
   void setDebugOutput(bool enabled) { ::Serial.setDebugOutput(enabled); }
 
+  // Tắt UART khi chân Serial dùng cho việc khác.
   void stopUART()
   {
       ::Serial.flush();
       ::Serial.end();
       uartEnabled_ = false;
   }
+  // Ghi một byte.
   size_t write(uint8_t byte) override
   {
       if (uartEnabled_) {
@@ -91,6 +96,7 @@ class WirelessSerialLogger : public Print {
       return 1;
   }
 
+  // Ghi một mảng byte.
   size_t write(const uint8_t* buffer, size_t length) override
   {
       if (uartEnabled_) {
@@ -104,6 +110,7 @@ class WirelessSerialLogger : public Print {
       return length;
   }
 
+  // Bắt đầu gửi log qua UDP.
   bool startBroadcast() {
     udpReady_ = false;
     udp_.stop();
@@ -119,15 +126,12 @@ class WirelessSerialLogger : public Print {
     } else {
       wifi_mode_t mode = WiFi.getMode();
       if (mode != WIFI_AP && mode != WIFI_AP_STA) return false;
-      // Default softAP address is 192.168.4.1/24 in this sketch.
       destination_ = IPAddress(192, 168, 4, 255);
     }
 
     if (!udp_.begin(SOURCE_PORT)) return false;
     udpReady_ = true;
 
-    // Replay lines emitted before Wi-Fi/AP was ready. UDP is best effort;
-    // the PC receiver should already be listening to get this replay.
     while (queuedCount_ > 0) {
       if (!sendPacket(queued_[queuedHead_])) break;
       queuedHead_ = (queuedHead_ + 1) % QUEUED_LINES;

@@ -1,5 +1,4 @@
-"""Emergency notifications (SOS): Telegram first, e-mail too. Report Bảng 2.1 chức năng 10."""
-
+# Gửi tin nhắn SOS qua Telegram và email.
 import logging
 from datetime import datetime
 
@@ -11,6 +10,7 @@ from app.services.email import send_email
 logger = logging.getLogger(__name__)
 
 
+# Gửi tin nhắn Telegram tới một chat.
 async def send_telegram(chat_id: str, text: str) -> bool:
     if not settings.TELEGRAM_BOT_TOKEN:
         logger.warning("[TELEGRAM NOT SENT - TELEGRAM_BOT_TOKEN not configured] chat=%s\n%s", chat_id, text)
@@ -28,9 +28,9 @@ async def send_telegram(chat_id: str, text: str) -> bool:
         return False
 
 
+# Gửi SOS tới mọi kênh đã cấu hình.
 async def send_sos(*, user_name: str, device_name: str, when: datetime, email: str | None,
                    telegram_chat_id: str | None, test: bool = False) -> list[str]:
-    """Send to every configured channel; returns the channels that were attempted."""
     local = when.astimezone().strftime("%H:%M:%S %d/%m/%Y")
     head = "[THỬ] " if test else ""
     text = (f"{head}CẢNH BÁO KHẨN CẤP - PostureAI\n"

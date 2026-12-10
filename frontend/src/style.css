@@ -1,30 +1,23 @@
+/* Style toàn cục: màu, font, tiện ích Tailwind dùng chung. */
 @import 'tailwindcss';
 
-/*
- * Design system — see /CLAUDE.md ("Tech-Editorial & Sharp Bento Grid").
- * Tailwind's default palette, shadows, blurs and radii are REMOVED below, so off-system
- * classes (bg-teal-500, shadow-xl, backdrop-blur, rounded-2xl...) simply do not exist.
- */
 @theme {
   --color-*: initial;
   --color-transparent: transparent;
   --color-white: #ffffff;
   --color-current: currentColor;
 
-  /* Surfaces */
-  --color-canvas: #f8f9fa; /* main background */
-  --color-surface: #ffffff; /* cards */
-  --color-line: #e5e7eb; /* 1px borders replace shadows */
-  --color-subtle: #f3f4f6; /* hover / zebra / inset wells (neutral, one step off surface) */
+  --color-canvas: #f8f9fa;
+  --color-surface: #ffffff;
+  --color-line: #e5e7eb;
+  --color-subtle: #f3f4f6;
 
-  /* Text */
-  --color-ink: #111827; /* primary text, primary buttons */
-  --color-muted: #6b7280; /* secondary text (neutral gray, never an accent) */
+  --color-ink: #111827;
+  --color-muted: #6b7280;
 
-  /* Semantic accents — the only colors allowed to carry meaning */
-  --color-safe: #059669; /* correct posture / OK */
-  --color-alert: #dc2626; /* incorrect posture / alerts / destructive */
-  --color-data: #0ea5e9; /* skeletal lines & data grids ONLY */
+  --color-safe: #059669;
+  --color-alert: #dc2626;
+  --color-data: #0ea5e9;
 
   --shadow-*: initial;
   --inset-shadow-*: initial;
@@ -32,7 +25,7 @@
   --blur-*: initial;
 
   --radius-*: initial;
-  --radius-md: 8px; /* the ONE corner radius; use rounded-none for sharp edges */
+  --radius-md: 8px;
 
   --font-sans: 'Inter', system-ui, sans-serif;
 
@@ -66,7 +59,7 @@
   html {
     font-feature-settings:
       'cv11' 1,
-      'ss01' 1; /* Inter: single-storey a, open digits */
+      'ss01' 1;
   }
   body {
     @apply bg-canvas font-sans text-ink antialiased;
@@ -74,7 +67,7 @@
   *,
   ::before,
   ::after {
-    border-color: var(--color-line); /* Tailwind v4 defaults borders to currentColor */
+    border-color: var(--color-line);
   }
   :focus-visible {
     outline: 2px solid var(--color-ink);
@@ -87,7 +80,6 @@
 }
 
 @layer components {
-  /* --- Typography --- */
   .eyebrow {
     @apply text-[11px] font-semibold tracking-[0.08em] text-muted uppercase;
   }
@@ -96,8 +88,6 @@
     font-feature-settings: 'tnum' 1;
   }
 
-  /* --- Buttons --- */
-  /* Shared base (Tailwind v4 can't @apply a custom class, so the base is a grouped selector). */
   .btn-primary,
   .btn-secondary,
   .btn-danger,
@@ -120,7 +110,6 @@
     @apply w-full;
   }
 
-  /* --- Inputs --- */
   .input {
     @apply h-11 w-full rounded-md border border-line bg-surface px-3.5 text-[15px] text-ink transition-colors placeholder:text-muted/70 hover:border-ink/30 focus:border-ink focus:outline-none;
   }
@@ -128,7 +117,6 @@
     @apply border-alert hover:border-alert focus:border-alert;
   }
 
-  /* --- Bento grid: cells separated by 1px hairlines, outer frame 1px, radius 8px --- */
   .bento {
     @apply grid gap-px overflow-hidden rounded-md border border-line bg-line;
   }
@@ -139,7 +127,6 @@
     @apply rounded-md border border-line bg-surface p-8;
   }
 
-  /* --- Tables --- */
   .table {
     @apply w-full text-left text-sm;
   }
@@ -156,7 +143,6 @@
     @apply transition-colors hover:bg-subtle/60;
   }
 
-  /* --- Data grid backdrop (cyber blue, very faint) for camera/skeleton areas --- */
   .data-grid {
     background-color: var(--color-ink);
     background-image:

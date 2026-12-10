@@ -1,3 +1,4 @@
+<!-- Trang Đặt lại mật khẩu từ link email. -->
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -15,6 +16,7 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const token = typeof route.query.token === 'string' ? route.query.token : ''
+// Trạng thái kiểm tra link.
 type State = 'checking' | 'ready' | 'invalid'
 const state = ref<State>('checking')
 const invalidReason = ref('')
@@ -26,8 +28,6 @@ const serverError = ref<string | null>(null)
 const loading = ref(false)
 
 onMounted(async () => {
-  // (Token stays in the URL so a reload still works; nginx sends Referrer-Policy
-  //  strict-origin-when-cross-origin, so it never leaks to third-party hosts.)
   if (!token) {
     state.value = 'invalid'
     invalidReason.value = 'Liên kết thiếu mã đặt lại.'
@@ -43,6 +43,7 @@ onMounted(async () => {
   }
 })
 
+// Đặt mật khẩu mới.
 async function onSubmit(): Promise<void> {
   serverError.value = null
   errors.password = passwordError(form.password)
@@ -51,11 +52,10 @@ async function onSubmit(): Promise<void> {
   loading.value = true
   try {
     await authApi.resetPassword(token, form.password)
-    auth.clear() // any session in this browser was revoked server-side
+    auth.clear()
     await router.replace({ name: 'login', query: { notice: 'password-reset' } })
   } catch (err) {
     const msg = getErrorMessage(err)
-    // Token died between page load and submit (expired / used in another tab).
     if (/liên kết/i.test(msg)) {
       state.value = 'invalid'
       invalidReason.value = msg

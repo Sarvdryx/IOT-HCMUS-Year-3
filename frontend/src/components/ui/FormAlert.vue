@@ -1,3 +1,4 @@
+<!-- Thông báo lỗi hoặc thành công trong form. -->
 <script setup lang="ts">
 import AppIcon from './AppIcon.vue'
 

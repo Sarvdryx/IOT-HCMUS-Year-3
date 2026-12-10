@@ -1,22 +1,15 @@
+// Dữ liệu trang Live: đọc trạng thái AI từ backend, không có thì chạy mô phỏng.
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { liveApi, type EdgePoint, type EdgeState } from '@/api/live'
 import { DEFAULT_THRESHOLDS } from '@/constants/iot'
-import { nextLiveReading } from '@/mocks/iot'
+import { nextLiveReading } from '@/mocks/liveSimulation'
 import type { Keypoints, PostureReading, PostureStatus } from '@/types/iot'
 
 const POLL_MS = 250
-/** A state older than this means the edge worker stopped: fall back to the simulation. */
 const STALE_S = 3
-/** Keep showing the relay video this long after the state went stale: a short hiccup of the
- *  state POST must not tear down (and reopen) the video connection. */
 const RELAY_HOLD_MS = 15_000
 
-/**
- * Live posture readings.
- *  - Polls GET /live/state (pushed by the edge AI worker, edge/scripts/live_posture.py --post).
- *  - When there is no fresh AI state, keeps the old browser simulation so the page still works.
- * `source` tells which one is shown; consumers don't change.
- */
+// Cung cấp số liệu trực tiếp, lịch sử ngắn và cổng relay video.
 export function useLiveStream(opts: { historySize?: number } = {}) {
   const size = opts.historySize ?? 60
   const reading = shallowRef<PostureReading | null>(null)
@@ -24,9 +17,7 @@ export function useLiveStream(opts: { historySize?: number } = {}) {
   const paused = ref(false)
   const connected = ref(false)
   const source = ref<'ai' | 'mock'>('mock')
-  /** The live device behind the AI state (null = none online). */
   const device = ref<{ id: string; name: string; owned: boolean } | null>(null)
-  /** Port where the edge worker re-serves the camera on the backend host (null = no relay). */
   const relayPort = ref<number | null>(null)
   let pollTimer: number | undefined
   let mockTimer: number | undefined
@@ -36,21 +27,24 @@ export function useLiveStream(opts: { historySize?: number } = {}) {
   let relaySeenAt = 0
   let disposed = false
 
+  // Thêm số liệu mới vào lịch sử.
   function push(next: PostureReading): void {
     reading.value = next
     const now = Date.now()
-    if (now - lastHistoryAt >= 1000) {          // chart: one point per second
+    if (now - lastHistoryAt >= 1000) {
       lastHistoryAt = now
       history.value = [...history.value.slice(-(size - 1)), next]
     }
   }
 
+  // Sinh một số liệu mô phỏng.
   function mockTick(): void {
     if (paused.value || source.value === 'ai') return
     const prev = reading.value?.source === 'mock' ? reading.value : null
     push({ ...nextLiveReading(prev, DEFAULT_THRESHOLDS), source: 'mock' })
   }
 
+  // Đọc trạng thái AI mới nhất từ backend.
   async function poll(): Promise<void> {
     if (disposed) return
     if (!paused.value) {
@@ -64,7 +58,7 @@ export function useLiveStream(opts: { historySize?: number } = {}) {
           relayPort.value = port
           relaySeenAt = Date.now()
         } else if (fresh || Date.now() - relaySeenAt > RELAY_HOLD_MS) {
-          relayPort.value = null          // worker runs without relay, or has been gone for a while
+          relayPort.value = null
         }
         if (fresh && res.state) {
           if (source.value !== 'ai') history.value = []
@@ -95,9 +89,9 @@ export function useLiveStream(opts: { historySize?: number } = {}) {
     connected.value = false
   })
 
+  // Bắt đầu lại phiên ngồi mô phỏng.
   function resetSession(): void {
     if (!reading.value) return
-    // AI: the worker owns the timer, so subtract an offset on our side (display only)
     if (source.value === 'ai') sittingOffset += reading.value.sitting_seconds
     reading.value = { ...reading.value, sitting_seconds: 0 }
   }
@@ -105,18 +99,18 @@ export function useLiveStream(opts: { historySize?: number } = {}) {
   return { reading, history, paused, connected, source, device, relayPort, resetSession }
 }
 
-// ------------------------------------------------------------------ mapping
+// Trung điểm của hai điểm.
 function mid(a: EdgePoint, b: EdgePoint): { x: number; y: number } {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
 }
 
+// Đổi điểm mốc AI sang khung xương để vẽ.
 function toKeypoints(kp: Record<string, EdgePoint>): Keypoints | null {
   const nose = kp.nose
   const ls = kp.l_shoulder
   const rs = kp.r_shoulder
   if (!nose || !ls || !rs) return null
   const neck = mid(ls, rs)
-  // hips are often below a desk camera's frame: fall back to a point under the shoulders
   const width = Math.abs(ls.x - rs.x)
   const lh = kp.l_hip ?? { x: ls.x, y: ls.y + width * 1.4, v: 0 }
   const rh = kp.r_hip ?? { x: rs.x, y: rs.y + width * 1.4, v: 0 }
@@ -131,12 +125,14 @@ function toKeypoints(kp: Record<string, EdgePoint>): Keypoints | null {
   }
 }
 
+// Đổi trạng thái AI sang trạng thái hiển thị.
 function toStatus(s: EdgeState['status']): PostureStatus {
   if (s === 'bad' || s === 'slumped') return 'bad'
   if (s === 'good') return 'good'
   return 'away'
 }
 
+// Đổi trạng thái AI sang số liệu hiển thị.
 function fromEdge(s: EdgeState, ageS: number, sittingOffset: number): PostureReading {
   return {
     ts: new Date().toISOString(),

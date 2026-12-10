@@ -1,5 +1,4 @@
-"""HTTP provisioning and bounded, in-memory UDP monitoring, one API worker only."""
-
+# Nghe UDP từ ESP32-CAM để nhận nhật ký và tự dò camera, gửi cấu hình Wi-Fi xuống board.
 import asyncio
 import logging
 import re
@@ -21,7 +20,9 @@ MAX_CAMERAS = 64
 WIFI_STATUS = re.compile(r"^\[wifi-status\] mode=(STA|AP) ip=(\S+)(?: device_id=(\S+))? ")
 
 
+# Dịch vụ nghe UDP cổng 4210.
 class WifiMonitor(asyncio.DatagramProtocol):
+    # Khởi tạo bộ đệm nhật ký và danh sách camera.
     def __init__(self) -> None:
         self.transport: asyncio.DatagramTransport | None = None
         self.entries: deque[WifiLog] = deque(maxlen=500)
@@ -31,6 +32,7 @@ class WifiMonitor(asyncio.DatagramProtocol):
         self.error: str | None = None
         self.cameras: dict[str, tuple[DiscoveredCamera, float]] = {}
 
+    # Mở socket UDP.
     async def start(self, port: int) -> None:
         self.port = port
         try:
@@ -43,6 +45,7 @@ class WifiMonitor(asyncio.DatagramProtocol):
             self.error = "Không mở được cổng UDP. Dừng wifi_log_monitor.py và chạy backend với 1 worker."
             logger.warning("Cannot bind Wi-Fi UDP monitor on port %s", port)
 
+    # Đóng socket và xóa dữ liệu.
     def close(self) -> None:
         if self.transport:
             self.transport.close()
@@ -51,16 +54,19 @@ class WifiMonitor(asyncio.DatagramProtocol):
         self.secrets.clear()
         self.cameras.clear()
 
+    # Che mật khẩu và secret trong một dòng nhật ký.
     def redact(self, message: str) -> str:
         for secret in sorted(self.secrets, key=len, reverse=True):
             message = message.replace(secret, "[hidden]")
         return re.sub(r'(?i)((?:password|passwd|pwd|psk)\s*[:=]\s*).*', r'\1[hidden]', message)
 
+    # Ghi nhớ các secret và che chúng trong nhật ký đã lưu.
     def remember(self, *secrets: str) -> None:
         self.secrets.extend(secret for secret in secrets if secret)
         for entry in self.entries:
             entry.message = self.redact(entry.message)
 
+    # Xử lý một gói UDP nhận được.
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
         message = data[:2048].decode("utf-8", errors="replace")
         timestamp = datetime.now(timezone.utc).isoformat()
@@ -71,9 +77,11 @@ class WifiMonitor(asyncio.DatagramProtocol):
             source_ip=addr[0], message=self.redact(message),
         ))
 
+    # Bỏ camera đã lâu không báo danh.
     def prune_cameras(self, now: float) -> None:
         self.cameras = {key: item for key, item in self.cameras.items() if now - item[1] < CAMERA_TTL_SECONDS}
 
+    # Ghi nhận camera từ gói báo danh.
     def discover_camera(self, message: str, source_ip: str, timestamp: str) -> None:
         now = monotonic()
         self.prune_cameras(now)
@@ -85,8 +93,6 @@ class WifiMonitor(asyncio.DatagramProtocol):
             ip = IPv4Address(reported_ip)
         except ValueError:
             return
-        # Only accept a LAN sender announcing its own address. UDP remains best effort,
-        # not authentication; discovery needs a signed-in user.
         if str(ip) != source_ip or not any(ip in net for net in LAN_NETWORKS):
             return
         if device_id is not None and not re.fullmatch(r"[0-9a-fA-F]{12}", device_id):
@@ -97,6 +103,7 @@ class WifiMonitor(asyncio.DatagramProtocol):
             del self.cameras[oldest]
         self.cameras[key] = (DiscoveredCamera(id=key, ip=str(ip), mode=mode, last_seen=timestamp), now)
 
+    # Danh sách camera hiện có.
     def camera_snapshot(self) -> CameraDiscovery:
         self.prune_cameras(monotonic())
         return CameraDiscovery(
@@ -104,6 +111,7 @@ class WifiMonitor(asyncio.DatagramProtocol):
             cameras=sorted((item[0] for item in self.cameras.values()), key=lambda camera: camera.id),
         )
 
+    # Nhật ký UDP hiện có.
     def snapshot(self, after: int) -> WifiLogs:
         if after > self.cursor:
             after = 0
@@ -114,6 +122,7 @@ class WifiMonitor(asyncio.DatagramProtocol):
 monitor = WifiMonitor()
 
 
+# Gửi SSID và mật khẩu mới tới POST /wifi của board.
 async def change_wifi(payload: WifiChange, client: httpx.AsyncClient) -> WifiResult:
     password = payload.password.get_secret_value()
     admin_password = payload.admin_password.get_secret_value()

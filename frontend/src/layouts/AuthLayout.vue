@@ -1,3 +1,4 @@
+<!-- Bố cục các trang đăng nhập, đăng ký, quên mật khẩu. -->
 <script setup lang="ts">
 import CameraFeed from '@/components/iot/CameraFeed.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -22,7 +23,6 @@ const specs = [
 
 <template>
   <div class="grid min-h-dvh bg-canvas lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-    <!-- Editorial / product panel -->
     <aside class="hidden flex-col border-r border-line p-12 lg:flex xl:p-16">
       <AppLogo />
 
@@ -47,7 +47,6 @@ const specs = [
       <p class="mt-auto pt-12 text-xs text-muted">© {{ new Date().getFullYear() }} PostureAI · Dự án IoT</p>
     </aside>
 
-    <!-- Form panel -->
     <main class="flex items-center justify-center bg-surface px-4 py-12 sm:px-12">
       <div class="w-full max-w-sm">
         <AppLogo class="mb-12 lg:hidden" />

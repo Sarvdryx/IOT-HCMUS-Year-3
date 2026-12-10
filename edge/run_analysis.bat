@@ -1,6 +1,5 @@
 @echo off
-rem Chuan bi moi truong va phan tich tu the tren video da quay (edge\datasets\raw).
-rem Ket qua: edge\runs\analysis_lite\report.md ; log: edge\runs\run_log.txt
+rem Cai moi truong edge, chay test, trich dac trung va phan tich video da quay trong edge\datasets\raw.
 chcp 65001 >nul
 cd /d "%~dp0"
 set PYTHONUTF8=1
@@ -38,9 +37,9 @@ echo === pip install >> %LOG%
 echo === pytest >> %LOG%
 .venv\Scripts\python -m pytest tests -q >> %LOG% 2>&1
 echo === extract_features >> %LOG%
-.venv\Scripts\python scripts\extract_features.py %* >> %LOG% 2>&1
+.venv\Scripts\python scripts\dataset\extract_features.py %* >> %LOG% 2>&1
 echo === analyze >> %LOG%
-.venv\Scripts\python scripts\analyze.py >> %LOG% 2>&1
+.venv\Scripts\python scripts\dataset\analyze.py >> %LOG% 2>&1
 
 :end
 echo === DONE %date% %time% >> %LOG%

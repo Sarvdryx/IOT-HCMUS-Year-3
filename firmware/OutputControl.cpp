@@ -1,3 +1,4 @@
+// Nhận lệnh LED và còi từ edge worker, tự tắt khi quá 10 giây không có lệnh.
 #include <Arduino.h>
 
 #include "OutputControl.h"
@@ -13,7 +14,7 @@ namespace {
 }
 
 namespace OutputControl {
-
+    // Tắt LED và còi lúc khởi động.
     void begin()
     {
         LEDControl::off();
@@ -21,6 +22,7 @@ namespace OutputControl {
         active = false;
     }
 
+    // Áp lệnh LED và còi dạng chữ, trả false nếu lệnh sai.
     bool apply(const String& led, const String& buzzer)
     {
         BuzzerControl::Mode mode;
@@ -41,6 +43,7 @@ namespace OutputControl {
         return true;
     }
 
+    // Cập nhật còi và tắt mọi thứ khi mất lệnh quá lâu.
     void update()
     {
         BuzzerControl::update();

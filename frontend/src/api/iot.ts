@@ -1,12 +1,12 @@
-/**
- * IoT data access — real backend endpoints (backend/app/api/v1/endpoints/monitoring.py).
- * Every call is scoped to the signed-in user: their own device, readings, alerts, settings.
- */
+// Gọi API giám sát: thiết bị, servo, dashboard, lịch sử, phân tích, cảnh báo, cài đặt.
 import { http } from './http'
 import type { AnalyticsData, DailySummary, DashboardData, Device, MonitorSettings, PostureAlert } from '@/types/iot'
 
+// Số ngày của trang Lịch sử.
 export type HistoryRange = 'week' | 'month' | 'quarter'
+// Hướng xoay servo.
 export type ServoDirection = 'up' | 'down' | 'left' | 'right'
+// Dữ liệu gửi khi lưu cài đặt.
 export type MonitorSettingsInput = Omit<
   MonitorSettings,
   'baseline_neck_deg' | 'baseline_nose_rel' | 'calibrated_at' | 'calibration_pending' | 'telegram_enabled' | 'email_enabled'
@@ -39,7 +39,6 @@ export const iotApi = {
     (await http.get<Device['servo']>(`/devices/${id}/servo`, { signal })).data,
   moveServo: async (id: string, direction: ServoDirection, signal: AbortSignal): Promise<Device['servo']> =>
     (await http.post<Device['servo']>(`/devices/${id}/servo`, { direction }, { signal })).data,
-  /** Absolute angles (sliders); pan 30-150, tilt 0-50, either one may be omitted. */
   setServo: async (id: string, angles: Partial<Device['servo']>, signal: AbortSignal): Promise<Device['servo']> =>
     (await http.post<Device['servo']>(`/devices/${id}/servo`, angles, { signal })).data,
 

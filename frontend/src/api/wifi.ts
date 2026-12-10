@@ -1,5 +1,7 @@
+// Gọi API cấu hình Wi-Fi cho ESP32-CAM.
 import { http } from './http'
 
+// Một dòng nhật ký UDP.
 export interface WifiLog {
   id: number
   timestamp: string
@@ -7,6 +9,7 @@ export interface WifiLog {
   message: string
 }
 
+// Danh sách nhật ký UDP.
 export interface WifiLogs {
   listening: boolean
   port: number

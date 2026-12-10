@@ -1,10 +1,5 @@
+<!-- Điều khiển hai servo camera bằng nút bấm và thanh trượt. -->
 <script setup lang="ts">
-/**
- * Pan / tilt of the ESP32-CAM (firmware POST /servo through the backend).
- * Sliders set the angle directly (large moves in one gesture, sent while dragging at most
- * every SEND_EVERY_MS); the arrow pad nudges one firmware step for fine aiming.
- * Pan: a larger angle turns the camera to the LEFT, so its slider runs right-to-left.
- */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { isAxiosError } from 'axios'
 import { getErrorMessage } from '@/api/http'
@@ -19,7 +14,7 @@ const TILT = { min: 0, max: 50, center: 10 }
 const SEND_EVERY_MS = 300
 
 const angles = ref<Device['servo'] | null>(null)
-const pan = ref(PAN.center)       // slider positions (follow the device unless being dragged)
+const pan = ref(PAN.center)
 const tilt = ref(TILT.center)
 const dragging = ref(false)
 const busy = ref(false)
@@ -32,6 +27,7 @@ let flushTimer: ReturnType<typeof setTimeout> | undefined
 
 const ready = computed(() => angles.value !== null)
 
+// Hiển thị góc mới nhận về.
 function show(next: Device['servo']): void {
   angles.value = next
   if (!dragging.value) {
@@ -41,12 +37,14 @@ function show(next: Device['servo']): void {
   error.value = ''
 }
 
+// Hiển thị lỗi điều khiển.
 function fail(err: unknown): void {
   if (controller.signal.aborted) return
   const detail = isAxiosError(err) ? err.response?.data?.detail : undefined
   error.value = typeof detail === 'string' ? detail : getErrorMessage(err)
 }
 
+// Đọc góc servo hiện tại.
 async function read(): Promise<void> {
   if (busy.value || dragging.value) return
   busy.value = true
@@ -60,6 +58,7 @@ async function read(): Promise<void> {
   }
 }
 
+// Xoay một bước theo hướng.
 async function nudge(direction: ServoDirection): Promise<void> {
   if (busy.value) return
   busy.value = true
@@ -72,7 +71,7 @@ async function nudge(direction: ServoDirection): Promise<void> {
   }
 }
 
-/** Send the latest slider position; while a request is in flight the newest one waits. */
+// Gửi vị trí thanh trượt mới nhất, chờ nếu đang có request.
 async function flush(): Promise<void> {
   clearTimeout(flushTimer)
   if (!pending) return
@@ -98,17 +97,20 @@ async function flush(): Promise<void> {
   }
 }
 
+// Ghi vị trí thanh trượt khi kéo.
 function slide(axis: 'pan_deg' | 'tilt_deg'): void {
   dragging.value = true
   pending = { ...pending, [axis]: axis === 'pan_deg' ? pan.value : tilt.value }
   void flush()
 }
 
+// Gửi vị trí cuối khi thả thanh trượt.
 function release(): void {
   dragging.value = false
   void flush()
 }
 
+// Đưa camera về giữa.
 function center(): void {
   pan.value = PAN.center
   tilt.value = TILT.center

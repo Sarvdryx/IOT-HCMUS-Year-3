@@ -1,15 +1,6 @@
-# Kịch bản quay dữ liệu tư thế (~5 phút / video).
-# Sửa thứ tự, thời lượng, câu nhắc tại đây — không cần sửa code.
-#
-#   label    : nhãn ghi vào CSV (giữ đúng tên lớp của posture engine)
-#   duration : số giây của đoạn
-#   text     : chữ hiện trên preview
-#   say      : câu đọc bằng giọng nói (mặc định = text)
-#
-# "trái / phải" tính theo người ngồi, không theo camera.
-
-skip_s: 2                     # bỏ N giây đầu mỗi đoạn khi gán nhãn (lúc đang chuyển tư thế)
-voice: vi-VN-HoaiMyNeural     # giọng edge-tts (hoặc vi-VN-NamMinhNeural)
+# Kịch bản quay dữ liệu tư thế: nhãn, thời lượng, chữ hiển thị và câu đọc của từng đoạn.
+skip_s: 2
+voice: vi-VN-HoaiMyNeural
 
 segments:
   - label: GOOD

@@ -1,19 +1,11 @@
-"""Create the dev .env files for start_dev.bat when they are missing (fresh clone).
-
-    python tools/make_dev_env.py
-
-database/.env  PostgreSQL in Docker on port 5434 (project aiot-dev, own volume)
-backend/.env   API run natively, random JWT secret / DB password / EDGE_TOKEN,
-               first admin "admin" with a random password (printed once, kept in the file)
-Existing files are never overwritten. Both are ignored by git.
-"""
-
+# Tạo file .env cho môi trường dev với secret ngẫu nhiên.
 import secrets
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+# Sinh các file .env còn thiếu.
 def main() -> None:
     db_env, be_env = ROOT / "database" / ".env", ROOT / "backend" / ".env"
     if db_env.exists() and be_env.exists():

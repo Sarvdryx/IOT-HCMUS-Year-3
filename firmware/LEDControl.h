@@ -1,3 +1,4 @@
+// Khai báo module LED.
 #pragma once
 
 namespace LEDControl {

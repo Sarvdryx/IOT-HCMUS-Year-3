@@ -1,21 +1,4 @@
-"""CLI: fill one account with a few weeks of SAMPLE history (readings + alerts) for demos.
-
-Everything is attached to a separate device "Dữ liệu mẫu (demo)" (edge_key demo-seed-<user id>);
-deleting that device removes all of it (ON DELETE CASCADE). Real data is never touched.
-
-    # local (backend/.venv)
-    python -m app.scripts.seed_demo --user nguyenvana            # 56 days
-    python -m app.scripts.seed_demo --user nguyenvana --clear      # remove the sample data only
-    # docker
-    docker compose exec backend python -m app.scripts.seed_demo --user nguyenvana
-
-The simulation follows the story the analytics page should be able to show:
-  * posture gets worse the longer a session lasts, and in the early afternoon / late evening,
-  * over the weeks the user fixes their posture faster after the red LED (reminders work),
-  * sessions longer than the sitting limit raise "long_sitting"; a few dark evenings,
-    too-close episodes, nodding off late at night and one rare slump.
-"""
-
+# Sinh dữ liệu mẫu nhiều ngày cho posture_readings và alerts để demo trang Phân tích.
 from __future__ import annotations
 
 import argparse
@@ -32,50 +15,51 @@ from app.db.session import AsyncSessionLocal
 from app.models.monitoring import Alert, Device, MonitorSettings, PostureReading
 from app.models.user import User
 
-STEP_S = 5                       # same as monitoring.SAVE_EVERY_S
-HOLD_S = 10                      # bad posture must last this long before the alert (bad_hold_s)
+STEP_S = 5
+HOLD_S = 10
 DEMO_PREFIX = "demo-seed-"
 BATCH = 5000
 
 
+# Tên thiết bị mẫu của người dùng.
 def edge_key(user_id: int) -> str:
     return f"{DEMO_PREFIX}{user_id}"
 
 
+# Mô phỏng một ngày ngồi của một người dùng.
 class DaySim:
-    """One day of sitting for one user: rows for posture_readings + alerts."""
-
+    # Khởi tạo bộ sinh ngẫu nhiên và danh sách kết quả.
     def __init__(self, rng: random.Random, zone: ZoneInfo, progress: float, limit_min: float) -> None:
         self.rng = rng
         self.zone = zone
-        self.progress = progress              # 0 = first day of the period, 1 = today
+        self.progress = progress
         self.limit_s = limit_min * 60
         self.readings: list[dict] = []
         self.alerts: list[dict] = []
 
-    # -------------------------------------------------------------- helpers
+    # Thêm một cảnh báo mẫu.
     def alert(self, kind: str, start: datetime, end: datetime, **extra) -> None:
         self.alerts.append({"type": kind, "started_at": start, "ended_at": end,
                             "duration_s": max(0, int((end - start).total_seconds())), **extra})
 
+    # Xác suất ngồi sai đủ lâu để sinh cảnh báo trong mỗi bước 5 giây.
     def bad_rate(self, local: datetime, into_s: float) -> float:
-        """Chance per 5 s step to slip into bad posture for longer than the 10 s hold (-> alert)."""
-        base = 0.0065 - 0.002 * self.progress                # habits improve slowly
+        base = 0.0065 - 0.002 * self.progress
         h = local.hour + local.minute / 60
         hour_f = 1.7 if 13.5 <= h < 16.5 else 1.35 if h >= 21 else 1.0
-        fatigue = 1 + 1.6 * min(into_s / 2700, 1.5)          # worse the longer you sit
+        fatigue = 1 + 1.6 * min(into_s / 2700, 1.5)
         return base * hour_f * fatigue
 
+    # Xác suất cúi xuống ngắn chưa đủ sinh cảnh báo.
     def dip_rate(self, into_s: float) -> float:
-        """Chance per step of a short look down (5-10 s): counted as bad time, too short to alert."""
         return 0.06 * (1 + 0.8 * min(into_s / 2700, 1.5))
 
+    # Số bước của một lần ngồi sai, gồm thời gian chờ đèn đỏ và thời gian phản ứng.
     def fix_steps(self) -> int:
-        """Bad posture run length: HOLD_S until the red LED, then the time to react."""
-        react = self.rng.expovariate(1 / (38 - 22 * self.progress))   # mean 38 s -> 16 s over the period
+        react = self.rng.expovariate(1 / (38 - 22 * self.progress))
         return max(1, round((HOLD_S + react) / STEP_S))
 
-    # -------------------------------------------------------------- one session
+    # Sinh dữ liệu cho một phiên ngồi.
     def session(self, t0: datetime, minutes: float) -> None:
         rng = self.rng
         n = int(minutes * 60 / STEP_S)
@@ -100,7 +84,7 @@ class DaySim:
                 bad_left = self.fix_steps()
                 bad_start = i
             elif bad_left == 0 and rng.random() < self.dip_rate(into):
-                bad_left = rng.choice([1, 1, 2])         # <= 10 s: no alert
+                bad_left = rng.choice([1, 1, 2])
                 bad_start = i
             slumped = 0 <= slump_from <= i < slump_from + 9
             status = "slumped" if slumped else "bad" if bad_left else "good"
@@ -126,6 +110,7 @@ class DaySim:
                 "sitting_s": float(into),
             })
 
+        # Khoảng thời gian cảnh báo của một đoạn, tính sau thời gian chờ.
         def span(a: int, length: int, hold: int = HOLD_S) -> tuple[datetime, datetime]:
             return (t0 + timedelta(seconds=a * STEP_S + hold), t0 + timedelta(seconds=(a + length) * STEP_S))
 
@@ -141,7 +126,7 @@ class DaySim:
         if n * STEP_S > self.limit_s:
             self.alert("long_sitting", t0 + timedelta(seconds=self.limit_s), t0 + timedelta(seconds=n * STEP_S))
 
-    # -------------------------------------------------------------- one day
+    # Sinh dữ liệu cho cả ngày.
     def day(self, d: date, until: datetime) -> None:
         rng = self.rng
         weekend = d.weekday() >= 5
@@ -151,7 +136,6 @@ class DaySim:
             h = rng.uniform(lo, hi)
             start = datetime.combine(d, time(int(h), int(h % 1 * 60)), self.zone)
             minutes = min(95.0, max(12.0, rng.lognormvariate(math.log(38), 0.45)))
-            # sometimes a short break splits a long block into two sessions
             parts = [minutes] if rng.random() < 0.6 or minutes < 40 else [minutes * 0.55, minutes * 0.45]
             for m in parts:
                 end = start + timedelta(minutes=m)
@@ -162,6 +146,7 @@ class DaySim:
                 start = end + timedelta(minutes=rng.uniform(4, 12))
 
 
+# Tìm người dùng theo username hoặc email.
 async def resolve_user(db, who: str) -> User:
     user = await db.scalar(select(User).where(or_(User.username == who, User.email == who.lower())))
     if user is None:
@@ -169,6 +154,7 @@ async def resolve_user(db, who: str) -> User:
     return user
 
 
+# Đọc tham số, xóa dữ liệu cũ và ghi dữ liệu mẫu.
 async def main(who: str, days: int, clear: bool, seed: int) -> None:
     zone = ZoneInfo(settings.APP_TIMEZONE)
     async with AsyncSessionLocal() as db:

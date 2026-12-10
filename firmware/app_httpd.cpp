@@ -1,3 +1,5 @@
+// Web server của camera, dựa trên ví dụ của Espressif: trang điều khiển, chụp ảnh, stream MJPEG.
+
 // Copyright 2015-2016 Espressif Systems (Shanghai) PTE LTD
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -27,7 +29,6 @@
 #include "esp32-hal-log.h"
 #endif
 
-// LED FLASH setup
 #if defined(LED_GPIO_NUM)
 #define CONFIG_LED_MAX_INTENSITY 255
 
@@ -50,15 +51,16 @@ httpd_handle_t stream_httpd = NULL;
 httpd_handle_t camera_httpd = NULL;
 
 typedef struct {
-  size_t size;   //number of values used for filtering
-  size_t index;  //current value index
-  size_t count;  //value count
+  size_t size;
+  size_t index;
+  size_t count;
   int sum;
-  int *values;  //array to be filled with values
+  int *values;
 } ra_filter_t;
 
 static ra_filter_t ra_filter;
 
+// Khởi tạo bộ lọc trung bình trượt.
 static ra_filter_t *ra_filter_init(ra_filter_t *filter, size_t sample_size) {
   memset(filter, 0, sizeof(ra_filter_t));
 
@@ -73,6 +75,7 @@ static ra_filter_t *ra_filter_init(ra_filter_t *filter, size_t sample_size) {
 }
 
 #if ARDUHAL_LOG_LEVEL >= ARDUHAL_LOG_LEVEL_INFO
+// Đưa giá trị vào bộ lọc và trả về trung bình.
 static int ra_filter_run(ra_filter_t *filter, int value) {
   if (!filter->values) {
     return value;
@@ -90,18 +93,18 @@ static int ra_filter_run(ra_filter_t *filter, int value) {
 #endif
 
 #if defined(LED_GPIO_NUM)
-void enable_led(bool en) {  // Turn LED On or Off
+// Bật tắt đèn flash.
+void enable_led(bool en) {
   int duty = en ? led_duty : 0;
   if (en && isStreaming && (led_duty > CONFIG_LED_MAX_INTENSITY)) {
     duty = CONFIG_LED_MAX_INTENSITY;
   }
   ledcWrite(LED_GPIO_NUM, duty);
-  //ledc_set_duty(CONFIG_LED_LEDC_SPEED_MODE, CONFIG_LED_LEDC_CHANNEL, duty);
-  //ledc_update_duty(CONFIG_LED_LEDC_SPEED_MODE, CONFIG_LED_LEDC_CHANNEL);
   log_i("Set LED intensity to %d", duty);
 }
 #endif
 
+// Trả ảnh BMP.
 static esp_err_t bmp_handler(httpd_req_t *req) {
   camera_fb_t *fb = NULL;
   esp_err_t res = ESP_OK;
@@ -120,7 +123,6 @@ static esp_err_t bmp_handler(httpd_req_t *req) {
   httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
 
   char ts[32];
-  // Cast to uint32_t is safe until year 2106.
   snprintf(ts, 32, "%" PRIu32 ".%06" PRIu32, (uint32_t)fb->timestamp.tv_sec, (uint32_t)fb->timestamp.tv_usec);
   httpd_resp_set_hdr(req, "X-Timestamp", (const char *)ts);
 
@@ -142,6 +144,7 @@ static esp_err_t bmp_handler(httpd_req_t *req) {
   return res;
 }
 
+// Ghi từng phần JPEG vào phản hồi HTTP.
 static size_t jpg_encode_stream(void *arg, size_t index, const void *data, size_t len) {
   jpg_chunking_t *j = (jpg_chunking_t *)arg;
   if (!index) {
@@ -154,6 +157,7 @@ static size_t jpg_encode_stream(void *arg, size_t index, const void *data, size_
   return len;
 }
 
+// Chụp một ảnh JPEG.
 static esp_err_t capture_handler(httpd_req_t *req) {
   camera_fb_t *fb = NULL;
   esp_err_t res = ESP_OK;
@@ -163,8 +167,8 @@ static esp_err_t capture_handler(httpd_req_t *req) {
 
 #if defined(LED_GPIO_NUM)
   enable_led(true);
-  vTaskDelay(150 / portTICK_PERIOD_MS);  // The LED needs to be turned on ~150ms before the call to esp_camera_fb_get()
-  fb = esp_camera_fb_get();              // or it won't be visible in the frame. A better way to do this is needed.
+  vTaskDelay(150 / portTICK_PERIOD_MS);
+  fb = esp_camera_fb_get();
   enable_led(false);
 #else
   fb = esp_camera_fb_get();
@@ -181,7 +185,6 @@ static esp_err_t capture_handler(httpd_req_t *req) {
   httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
 
   char ts[32];
-  // Cast to uint32_t is safe until year 2106.
   snprintf(ts, 32, "%" PRIu32 ".%06" PRIu32, (uint32_t)fb->timestamp.tv_sec, (uint32_t)fb->timestamp.tv_usec);
   httpd_resp_set_hdr(req, "X-Timestamp", (const char *)ts);
 
@@ -209,13 +212,14 @@ static esp_err_t capture_handler(httpd_req_t *req) {
   return res;
 }
 
+// Phát luồng MJPEG liên tục.
 static esp_err_t stream_handler(httpd_req_t *req) {
   camera_fb_t *fb = NULL;
   struct timeval _timestamp;
   esp_err_t res = ESP_OK;
   size_t _jpg_buf_len = 0;
   uint8_t *_jpg_buf = NULL;
-  char part_buf[192];   // boundary + part header, sent as ONE chunk (was 2 chunks = 2 TCP sends)
+  char part_buf[192];
 
   static int64_t last_frame = 0;
   if (!last_frame) {
@@ -301,6 +305,7 @@ static esp_err_t stream_handler(httpd_req_t *req) {
   return res;
 }
 
+// Đọc query string của request.
 static esp_err_t parse_get(httpd_req_t *req, char **obuf) {
   char *buf = NULL;
   size_t buf_len = 0;
@@ -322,6 +327,7 @@ static esp_err_t parse_get(httpd_req_t *req, char **obuf) {
   return ESP_FAIL;
 }
 
+// Đổi một thông số camera.
 static esp_err_t cmd_handler(httpd_req_t *req) {
   char *buf = NULL;
   char variable[32];
@@ -414,10 +420,12 @@ static esp_err_t cmd_handler(httpd_req_t *req) {
   return httpd_resp_send(req, NULL, 0);
 }
 
+// Ghi giá trị thanh ghi vào JSON.
 static int print_reg(char *p, char *end, sensor_t *s, uint16_t reg, uint32_t mask) {
   return snprintf(p, end - p, "\"0x%04x\":%d,", reg, s->get_reg(s, reg, mask));
 }
 
+// Trả toàn bộ thông số camera dạng JSON.
 static esp_err_t status_handler(httpd_req_t *req) {
   static char json_response[1024];
 
@@ -428,14 +436,14 @@ static esp_err_t status_handler(httpd_req_t *req) {
 
   if (s->id.PID == OV5640_PID || s->id.PID == OV3660_PID) {
     for (int reg = 0x3400; reg < 0x3406; reg += 2) {
-      p += print_reg(p, end, s, reg, 0xFFF);  //12 bit
+      p += print_reg(p, end, s, reg, 0xFFF);
     }
     p += print_reg(p, end, s, 0x3406, 0xFF);
 
-    p += print_reg(p, end, s, 0x3500, 0xFFFF0);  //16 bit
+    p += print_reg(p, end, s, 0x3500, 0xFFFF0);
     p += print_reg(p, end, s, 0x3503, 0xFF);
-    p += print_reg(p, end, s, 0x350a, 0x3FF);   //10 bit
-    p += print_reg(p, end, s, 0x350c, 0xFFFF);  //16 bit
+    p += print_reg(p, end, s, 0x350a, 0x3FF);
+    p += print_reg(p, end, s, 0x350c, 0xFFFF);
 
     for (int reg = 0x5480; reg <= 0x5490; reg++) {
       p += print_reg(p, end, s, reg, 0xFF);
@@ -448,7 +456,7 @@ static esp_err_t status_handler(httpd_req_t *req) {
     for (int reg = 0x5580; reg < 0x558a; reg++) {
       p += print_reg(p, end, s, reg, 0xFF);
     }
-    p += print_reg(p, end, s, 0x558a, 0x1FF);  //9 bit
+    p += print_reg(p, end, s, 0x558a, 0x1FF);
   } else if (s->id.PID == OV2640_PID) {
     p += print_reg(p, end, s, 0xd3, 0xFF);
     p += print_reg(p, end, s, 0x111, 0xFF);
@@ -494,6 +502,7 @@ static esp_err_t status_handler(httpd_req_t *req) {
   return httpd_resp_send(req, json_response, strlen(json_response));
 }
 
+// Đổi tần số xung clock camera.
 static esp_err_t xclk_handler(httpd_req_t *req) {
   char *buf = NULL;
   char _xclk[32];
@@ -521,6 +530,7 @@ static esp_err_t xclk_handler(httpd_req_t *req) {
   return httpd_resp_send(req, NULL, 0);
 }
 
+// Ghi thanh ghi cảm biến.
 static esp_err_t reg_handler(httpd_req_t *req) {
   char *buf = NULL;
   char _reg[32];
@@ -553,6 +563,7 @@ static esp_err_t reg_handler(httpd_req_t *req) {
   return httpd_resp_send(req, NULL, 0);
 }
 
+// Đọc thanh ghi cảm biến.
 static esp_err_t greg_handler(httpd_req_t *req) {
   char *buf = NULL;
   char _reg[32];
@@ -583,6 +594,7 @@ static esp_err_t greg_handler(httpd_req_t *req) {
   return httpd_resp_send(req, val, strlen(val));
 }
 
+// Đọc một số nguyên từ query string.
 static int parse_get_var(char *buf, const char *key, int def) {
   char _int[16];
   if (httpd_query_key_value(buf, key, _int, sizeof(_int)) != ESP_OK) {
@@ -591,6 +603,7 @@ static int parse_get_var(char *buf, const char *key, int def) {
   return atoi(_int);
 }
 
+// Đổi cấu hình PLL của cảm biến.
 static esp_err_t pll_handler(httpd_req_t *req) {
   char *buf = NULL;
 
@@ -619,6 +632,7 @@ static esp_err_t pll_handler(httpd_req_t *req) {
   return httpd_resp_send(req, NULL, 0);
 }
 
+// Đổi cửa sổ cắt ảnh của cảm biến.
 static esp_err_t win_handler(httpd_req_t *req) {
   char *buf = NULL;
 
@@ -633,7 +647,7 @@ static esp_err_t win_handler(httpd_req_t *req) {
   int offsetX = parse_get_var(buf, "offx", 0);
   int offsetY = parse_get_var(buf, "offy", 0);
   int totalX = parse_get_var(buf, "tx", 0);
-  int totalY = parse_get_var(buf, "ty", 0);  // codespell:ignore totaly
+  int totalY = parse_get_var(buf, "ty", 0);
   int outputX = parse_get_var(buf, "ox", 0);
   int outputY = parse_get_var(buf, "oy", 0);
   bool scale = parse_get_var(buf, "scale", 0) == 1;
@@ -642,10 +656,10 @@ static esp_err_t win_handler(httpd_req_t *req) {
 
   log_i(
     "Set Window: Start: %d %d, End: %d %d, Offset: %d %d, Total: %d %d, Output: %d %d, Scale: %u, Binning: %u", startX, startY, endX, endY, offsetX, offsetY,
-    totalX, totalY, outputX, outputY, scale, binning  // codespell:ignore totaly
+    totalX, totalY, outputX, outputY, scale, binning
   );
   sensor_t *s = esp_camera_sensor_get();
-  int res = s->set_res_raw(s, startX, startY, endX, endY, offsetX, offsetY, totalX, totalY, outputX, outputY, scale, binning);  // codespell:ignore totaly
+  int res = s->set_res_raw(s, startX, startY, endX, endY, offsetX, offsetY, totalX, totalY, outputX, outputY, scale, binning);
   if (res) {
     return httpd_resp_send_500(req);
   }
@@ -654,6 +668,7 @@ static esp_err_t win_handler(httpd_req_t *req) {
   return httpd_resp_send(req, NULL, 0);
 }
 
+// Trả trang điều khiển camera.
 static esp_err_t index_handler(httpd_req_t *req) {
   httpd_resp_set_type(req, "text/html");
   httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
@@ -672,6 +687,7 @@ static esp_err_t index_handler(httpd_req_t *req) {
   }
 }
 
+// Đăng ký các đường dẫn và chạy hai server cổng 80 và 81.
 void startCameraServer() {
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.max_uri_handlers = 16;
@@ -844,6 +860,7 @@ void startCameraServer() {
   }
 }
 
+// Cấu hình PWM cho đèn flash.
 void setupLedFlash() {
 #if defined(LED_GPIO_NUM)
   ledcAttach(LED_GPIO_NUM, 5000, 8);

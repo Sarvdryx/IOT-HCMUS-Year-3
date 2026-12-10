@@ -1,3 +1,4 @@
+<!-- Khối giữ chỗ khi đang tải. -->
 <script setup lang="ts">
 withDefaults(defineProps<{ height?: string; lines?: number }>(), { height: '1rem', lines: 1 })
 </script>

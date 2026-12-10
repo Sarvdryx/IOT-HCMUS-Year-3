@@ -1,5 +1,5 @@
 @echo off
-rem Dung cac tien trinh do start_dev.bat mo (database Docker van chay; them --db de dung ca DB).
+rem Dung cac tien trinh do start_dev.bat mo, them --db de dung ca database.
 cd /d "%~dp0"
 for %%t in (AIOT-edge-worker AIOT-frontend AIOT-backend AIOT-typecheck) do (
   taskkill /FI "WINDOWTITLE eq %%t*" /T /F >nul 2>&1

@@ -8,17 +8,17 @@ python -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-## Quay dữ liệu tư thế — `scripts/record_session.py`
+## Quay dữ liệu tư thế — `scripts/dataset/record_session.py`
 
-Script đọc camera, nhắc người ngồi đổi tư thế theo `scripts/record_script.yaml` (chữ trên preview + bíp + giọng nói),
+Script đọc camera, nhắc người ngồi đổi tư thế theo `scripts/dataset/record_script.yaml` (chữ trên preview + bíp + giọng nói),
 ghi video sạch và **nhãn tư thế theo thời gian** — không cần gán nhãn tư thế bằng tay.
 
 ```powershell
 # chạy thử nhanh bằng webcam laptop (mỗi đoạn còn 10% thời lượng)
-python scripts/record_session.py --person p99 --session s01 --angle 45 --light bright --source 0 --scale 0.1
+python scripts/dataset/record_session.py --person p99 --session s01 --angle 45 --light bright --source 0 --scale 0.1
 
 # quay thật từ ESP32-CAM (servo để mode FIXED)
-python scripts/record_session.py --person p01 --session s01 --angle 45 --light bright `
+python scripts/dataset/record_session.py --person p01 --session s01 --angle 45 --light bright `
     --glasses no --clothes dark --source http://192.168.1.50:81/stream
 ```
 
@@ -44,11 +44,11 @@ Mỗi người 3 phiên: `s01` 45° sáng, `s02` 45° tối/đèn bàn, `s03` 90
 Giọng nhắc tạo bằng edge-tts lần đầu (cần Internet), lưu ở `edge/.cache/tts/`; không có mạng → chỉ bíp.
 Tắt giọng: `--tts off`.
 
-## Trích frame — `scripts/extract_frames.py`
+## Trích frame — `scripts/dataset/extract_frames.py`
 
 ```powershell
-python scripts/extract_frames.py                       # trích mọi video mới trong datasets/raw
-python scripts/extract_frames.py --videos "p01_*.mp4" --rate 1 --overwrite
+python scripts/dataset/extract_frames.py                       # trích mọi video mới trong datasets/raw
+python scripts/dataset/extract_frames.py --videos "p01_*.mp4" --rate 1 --overwrite
 ```
 
 Mỗi video chỉ giữ frame thỏa cả 4 điều kiện:
@@ -65,15 +65,15 @@ cân bằng dữ liệu.
 
 Chỉnh ngưỡng: quá ít ảnh → giảm `--min-diff` / `--min-sharpness`; nhiều ảnh gần giống nhau → tăng `--min-diff`.
 
-## Nhận diện tư thế bằng MediaPipe — `posture/`, `scripts/extract_features.py`, `scripts/analyze.py`
+## Nhận diện tư thế bằng MediaPipe — `posture/`, `scripts/dataset/extract_features.py`, `scripts/dataset/analyze.py`
 
 Nhấp đúp `run_analysis.bat` (tự tìm Python 3.10–3.12, tạo `.venv`, cài thư viện, chạy test, rồi chạy 2 bước dưới).
 Log ở `runs/run_log.txt`.
 
 | Bước | Lệnh | Kết quả |
 |---|---|---|
-| Trích đặc trưng | `python scripts/extract_features.py [--model full] [--overwrite]` | `datasets/features/<video>__lite.csv` (mỗi khung hình 1 dòng, nhãn theo `_frames.csv`), ảnh mẫu `runs/samples/` |
-| Phân tích, chọn ngưỡng | `python scripts/analyze.py` | `runs/analysis_lite/report.md`, biểu đồ, `thresholds.json` |
+| Trích đặc trưng | `python scripts/dataset/extract_features.py [--model full] [--overwrite]` | `datasets/features/<video>__lite.csv` (mỗi khung hình 1 dòng, nhãn theo `_frames.csv`), ảnh mẫu `runs/samples/` |
+| Phân tích, chọn ngưỡng | `python scripts/dataset/analyze.py` | `runs/analysis_lite/report.md`, biểu đồ, `thresholds.json` |
 | Edge AI worker | `python scripts/live_posture.py` (có cửa sổ xem) / `--headless` (như `start_dev.bat`) | Tự tìm ESP32-CAM, gửi kết quả lên backend, phát lại ảnh cho web; phím `C` hiệu chỉnh 5 s, `D` demo ×90, `R` ghi CSV |
 | Test logic cảnh báo và relay | `python -m pytest tests -q` | |
 
@@ -109,7 +109,7 @@ Nguồn khác để thử nghiệm: `--source <URL | file.mp4 | thư mục | s�
 - Mất tín hiệu 2 giây (board reset do sụt áp, rớt Wi-Fi) → tự nối lại sau 0,2 / 0,5 / 1 giây.
 - `--reader opencv` quay về cách đọc cũ (cv2.VideoCapture).
 
-Đo hiệu năng không cần board: `python scripts/bench_stream.py --person <ảnh có người> --size vga --quality 12`
+Đo hiệu năng không cần board: `python scripts/bench/bench_stream.py --person <ảnh có người> --size vga --quality 12`
 (giả lập ESP32-CAM, chạy worker thật, đo latency, FPS, độ giật, chất lượng ảnh, CPU, thời gian phục hồi).
 
 Đặc trưng dùng để phân loại (`posture/features.py`):

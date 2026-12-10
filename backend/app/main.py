@@ -1,5 +1,4 @@
-"""FastAPI application entrypoint."""
-
+# Điểm vào FastAPI: tạo app, CORS, router, khởi động và tắt các dịch vụ nền.
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -17,6 +16,7 @@ from app.services.wifi import monitor
 logger = logging.getLogger("app")
 
 
+# Khởi động dịch vụ nghe UDP và tạo admin đầu tiên, dọn dẹp khi tắt.
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     if not settings.smtp_enabled:
@@ -40,8 +40,6 @@ app = FastAPI(
     redoc_url=None,
 )
 
-# In Docker the frontend is served on the same origin (Nginx proxies /api), so CORS is
-# only needed when running the Vite dev server against a separately hosted API.
 if settings.BACKEND_CORS_ORIGINS:
     app.add_middleware(
         CORSMiddleware,
@@ -54,6 +52,7 @@ if settings.BACKEND_CORS_ORIGINS:
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 
 
+# Kiểm tra backend còn sống.
 @app.get(f"{settings.API_V1_PREFIX}/health", tags=["health"])
 async def health() -> dict[str, str]:
     async with AsyncSessionLocal() as db:

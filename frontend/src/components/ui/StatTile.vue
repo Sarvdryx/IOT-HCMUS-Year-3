@@ -1,5 +1,5 @@
+<!-- Ô hiển thị một chỉ số. -->
 <script setup lang="ts">
-/** Headline number. `tone` colours only the small indicator, never the number itself. */
 withDefaults(
   defineProps<{
     label: string

@@ -1,4 +1,6 @@
-/** Round an axis maximum up to a "clean" number and return evenly spaced ticks. */
+// Hàm dùng chung cho biểu đồ.
+
+// Làm tròn giá trị lớn nhất của trục và chia vạch đều.
 export function niceTicks(maxValue: number, count = 4): number[] {
   if (maxValue <= 0) return [0]
   const raw = maxValue / count
@@ -10,6 +12,7 @@ export function niceTicks(maxValue: number, count = 4): number[] {
   return ticks
 }
 
+// Rút gọn số lớn.
 export function compact(n: number): string {
   if (Math.abs(n) >= 1_000_000) return `${Math.round(n / 100_000) / 10}M`
   if (Math.abs(n) >= 1_000) return `${Math.round(n / 100) / 10}K`

@@ -1,5 +1,5 @@
+<!-- Ô khung dạng bento dùng để bố cục trang. -->
 <script setup lang="ts">
-/** One cell of a `.bento` grid. Padding 2rem, title row optional. */
 withDefaults(defineProps<{ eyebrow?: string; title?: string; flush?: boolean }>(), {
   eyebrow: undefined,
   title: undefined,

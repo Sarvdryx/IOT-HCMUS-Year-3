@@ -1,11 +1,9 @@
-"""Declarative base shared by every ORM model."""
-
+# Lớp cơ sở cho các model SQLAlchemy.
 from datetime import datetime
 
 from sqlalchemy import DateTime, MetaData, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-# Deterministic constraint names -> clean, reviewable Alembic autogenerate diffs.
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
     "uq": "uq_%(table_name)s_%(column_0_name)s",
@@ -15,13 +13,13 @@ NAMING_CONVENTION = {
 }
 
 
+# Lớp gốc của mọi model.
 class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
+# Thêm cột created_at và updated_at.
 class TimestampMixin:
-    """created_at / updated_at columns, reusable for future tables (devices, posture logs, ...)."""
-
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

@@ -1,6 +1,4 @@
-# Dev override used by start_dev.bat: separate project + volume so an existing
-# database (volume smart-posture_pgdata) is never touched.
-#   docker compose -p aiot-dev -f docker-compose.yml -f docker-compose.dev.yml up -d
+# Ghi đè cho start_dev.bat: project và volume riêng để không đụng tới database cũ.
 volumes:
   pgdata:
     name: aiot-dev_pgdata

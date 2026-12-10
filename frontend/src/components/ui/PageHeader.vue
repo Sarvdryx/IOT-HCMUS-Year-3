@@ -1,3 +1,4 @@
+<!-- Tiêu đề trang. -->
 <script setup lang="ts">
 defineProps<{ eyebrow?: string; title: string; description?: string }>()
 </script>

@@ -1,3 +1,4 @@
+<!-- Bố cục trang sau đăng nhập: thanh menu, số cảnh báo chưa đọc, phím tắt demo. -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -14,18 +15,17 @@ const router = useRouter()
 const route = useRoute()
 const drawerOpen = ref(false)
 
-// Unread alerts badge, refreshed every 30 s and on every page change
 const unread = ref(0)
 let unreadTimer: number | undefined
+// Đếm cảnh báo chưa đọc.
 async function refreshUnread(): Promise<void> {
   try {
     unread.value = (await iotApi.alerts()).filter((a) => !a.acknowledged).length
   } catch {
-    /* keep the last value */
   }
 }
 
-// Report Bảng 2.1 chức năng 23: hidden demo switch (sitting time x90) -> Ctrl + Shift + D
+// Phím Ctrl Shift D bật tắt chế độ demo.
 async function onKey(e: KeyboardEvent): Promise<void> {
   if (!(e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'd')) return
   e.preventDefault()
@@ -47,12 +47,14 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
 })
 
+// Một mục menu.
 interface NavItem {
-  to: string // route name
+  to: string
   label: string
   icon: string
   badge?: number
 }
+// Một nhóm mục menu.
 interface NavGroup {
   title: string
   items: NavItem[]
@@ -101,6 +103,7 @@ watch(
   },
 )
 
+// Đăng xuất và về trang đăng nhập.
 async function onLogout(): Promise<void> {
   await auth.logout()
   await router.replace({ name: 'login' })
@@ -109,7 +112,6 @@ async function onLogout(): Promise<void> {
 
 <template>
   <div class="min-h-dvh bg-canvas lg:grid lg:grid-cols-[16rem_1fr]">
-    <!-- Mobile top bar -->
     <header class="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-surface px-4 lg:hidden">
       <RouterLink :to="{ name: 'dashboard' }"><AppLogo compact /></RouterLink>
       <button class="btn-ghost h-10 w-10 px-0" aria-label="Mở menu" :aria-expanded="drawerOpen" @click="drawerOpen = true">
@@ -117,12 +119,10 @@ async function onLogout(): Promise<void> {
       </button>
     </header>
 
-    <!-- Drawer backdrop (mobile) -->
     <Transition enter-from-class="opacity-0" enter-active-class="transition-opacity" leave-active-class="transition-opacity" leave-to-class="opacity-0">
       <div v-if="drawerOpen" class="fixed inset-0 z-40 bg-ink/40 lg:hidden" @click="drawerOpen = false" />
     </Transition>
 
-    <!-- Sidebar -->
     <aside
       class="fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-line bg-surface transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-dvh lg:w-auto lg:translate-x-0"
       :class="drawerOpen ? 'translate-x-0' : '-translate-x-full'"

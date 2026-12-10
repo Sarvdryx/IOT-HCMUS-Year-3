@@ -1,3 +1,4 @@
+<!-- Trang 404. -->
 <script setup lang="ts">
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AppLogo from '@/components/ui/AppLogo.vue'

@@ -1,3 +1,4 @@
+// Kết nối Wi-Fi, phát điểm truy cập cài đặt, báo danh qua UDP và chạy API cổng 8080.
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WebServer.h>
@@ -19,10 +20,9 @@ namespace
   unsigned long rebootAt = 0;
   unsigned long lastHeartbeat = 0;
 
-  void announceWiFiStatus() 
+  // Gửi dòng báo danh qua UDP kèm chế độ mạng, IP và cổng API.
+  void announceWiFiStatus()
   {
-    // Rebind and recalculate the broadcast destination in case DHCP or the
-    // active network changed. Also retries a failed UDP initialization.
     if (!RemoteSerial.startBroadcast()) {
       Serial.println("WARNING: UDP logger initialization failed; retrying next announcement");
     }
@@ -39,7 +39,8 @@ namespace
     }
   }
 
-  bool connectSavedWiFi() 
+  // Kết nối Wi-Fi đã lưu, trả về thành công hay không.
+  bool connectSavedWiFi()
   {
     const String ssid = preferences.getString("ssid", "");
     const String password = preferences.getString("pass", "");
@@ -72,7 +73,8 @@ namespace
     return true;
   }
 
-  void startSetupAP() 
+  // Phát Wi-Fi riêng để người dùng nhập mạng mới.
+  void startSetupAP()
   {
     WiFi.disconnect(true);
     WiFi.mode(WIFI_AP);
@@ -85,6 +87,7 @@ namespace
     }
   }
 
+  // Kiểm tra Basic auth của request.
   bool requireAdmin() {
     if (!wifiServer.authenticate(Config::CONFIG_USER, Config::CONFIG_PASSWORD)) {
       wifiServer.requestAuthentication();
@@ -93,6 +96,7 @@ namespace
     return true;
   }
 
+  // Trả góc servo dạng JSON.
   void sendServoAngles() {
     auto angles = ServoControl::targetAngles();
     char body[48];
@@ -100,7 +104,7 @@ namespace
     wifiServer.send(200, "application/json", body);
   }
 
-  // {"distance_cm": 63.2} or {"distance_cm": null} when the HC-SR04 has no valid echo
+  // Trả khoảng cách HC-SR04 dạng JSON.
   void sendOutputState() {
     float d = UltrasonicControl::getDistance();
     char body[40];
@@ -109,8 +113,8 @@ namespace
     wifiServer.send(200, "application/json", body);
   }
 
+  // Đăng ký các đường dẫn status, wifi, servo, output và chạy API.
   void startWiFiAPI() {
-    // Edge AI worker: LED + buzzer for the current posture, reply carries the HC-SR04 distance
     wifiServer.on("/output", HTTP_GET, []() {
       if (!requireAdmin()) return;
       sendOutputState();
@@ -141,7 +145,6 @@ namespace
         return;
       }
 
-      // Absolute angles (slider on the website): pan=<deg>&tilt=<deg>, either one may be omitted
       if (wifiServer.hasArg("pan") || wifiServer.hasArg("tilt")) {
         auto current = ServoControl::targetAngles();
         int pan = current.pan;
@@ -162,7 +165,7 @@ namespace
           }
           tilt = value.toInt();
         }
-        ServoControl::setAngles(pan, tilt);   // clamped to the allowed range
+        ServoControl::setAngles(pan, tilt);
         sendServoAngles();
         return;
       }
@@ -205,7 +208,7 @@ namespace
       }
 
       RemoteSerial.print("New WiFi settings saved for SSID: ");
-      RemoteSerial.println(newSSID); // Never log passwords.
+      RemoteSerial.println(newSSID);
       wifiServer.send(200, "text/plain", "WiFi saved. ESP32-CAM restarting.");
       rebootRequested = true;
       rebootAt = millis();
@@ -235,56 +238,45 @@ namespace
 
 namespace WiFiControl
 {
-  
+  // Kết nối Wi-Fi hoặc phát điểm truy cập, rồi chạy API.
   bool begin()
   {
-
-    // 1. Khởi tạo bộ nhớ lưu cấu hình WiFi
     if (!preferences.begin("wifi-config", false)) {
         RemoteSerial.println("ERROR: Preferences initialization failed");
         return false;
     }
 
-    // 2. Kết nối WiFi đã lưu
     bool connected = connectSavedWiFi();
 
-    // 3. Nếu thất bại, bật AP dự phòng
     if (!connected) {
         startSetupAP();
     }
 
-    // 4. Khởi tạo UDP Logger
     if (!RemoteSerial.startBroadcast()) {
         Serial.println("WARNING: UDP logger initialization failed");
     }
 
-    // 5. Khởi tạo WiFi API
     startWiFiAPI();
 
-    // 6. Thông báo trạng thái ban đầu
     announceWiFiStatus();
 
-    // 7. Khởi tạo bộ đếm heartbeat
     lastHeartbeat = millis();
 
     return connected;
   }
 
+  // Xử lý request API và báo danh định kỳ.
   void update()
   {
-    // 1. Xử lý HTTP request
     wifiServer.handleClient();
 
-    // 2. Kiểm tra yêu cầu khởi động lại ESP32
     if (rebootRequested &&
         millis() - rebootAt >= 1000UL) {
         ESP.restart();
     }
 
-    // 3. Gửi trạng thái WiFi định kỳ
     if (millis() - lastHeartbeat >=
         Config::WIFI_STATUS_INTERVAL_MS) {
-
         lastHeartbeat = millis();
         announceWiFiStatus();
     }

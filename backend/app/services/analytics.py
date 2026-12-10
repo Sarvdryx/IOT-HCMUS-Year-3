@@ -1,10 +1,4 @@
-"""Analytics over the stored history (posture_readings every 5 s, alerts).
-
-Everything is computed for one user and one period (the last N local days) and, where a
-comparison helps, for the N days before it. Heavy lifting stays in PostgreSQL; Python only
-shapes the result and writes the rule-based insights.
-"""
-
+# Tính số liệu trang Phân tích từ posture_readings và alerts.
 from datetime import date, datetime, time, timedelta
 from statistics import median
 from zoneinfo import ZoneInfo
@@ -25,13 +19,13 @@ from app.schemas.analytics import (
 )
 from app.services import monitoring
 
-READING_S = monitoring.SAVE_EVERY_S     # one stored row = 5 s of sitting
-SESSION_GAP_S = 120                     # away longer than this -> new session (= AlertEngine.away_reset_s)
-MIN_SESSION_S = 60                      # shorter "sessions" are noise (walked past the camera)
+READING_S = monitoring.SAVE_EVERY_S
+SESSION_GAP_S = 120
+MIN_SESSION_S = 60
 FATIGUE_STEP_MIN = 15
 FATIGUE_LABELS = ["0–15 phút", "15–30 phút", "30–45 phút", "Trên 45 phút"]
-FIX_TYPES = ("bad_posture", "too_close")   # what the user fixes by sitting properly again
-MIN_CELL_MIN = 30                       # an hour needs this much sitting before an insight uses it
+FIX_TYPES = ("bad_posture", "too_close")
+MIN_CELL_MIN = 30
 
 ALERT_NAME = {
     "bad_posture": "ngồi sai tư thế",
@@ -43,7 +37,6 @@ ALERT_NAME = {
     "device_offline": "mất kết nối",
 }
 
-# Seated rows of the period, split into sessions, with the time since the session started.
 _SESSIONS_CTE = """
     WITH p AS (
       SELECT ts, status,
@@ -60,15 +53,18 @@ _SESSIONS_CTE = """
 """
 
 
+# Định dạng số giây thành chuỗi phút giây.
 def _fmt_s(s: float) -> str:
     s = round(s)
     return f"{s} giây" if s < 60 else f"{s // 60} phút {s % 60} giây" if s % 60 else f"{s // 60} phút"
 
 
+# Trung bình, trả None nếu danh sách rỗng.
 def _avg(xs: list[float]) -> float | None:
     return round(sum(xs) / len(xs), 1) if xs else None
 
 
+# Đếm cảnh báo theo loại, so với kỳ trước.
 async def _alerts_by_type(db: AsyncSession, uid: int, start: datetime, prev_start: datetime) -> list[AlertTypeStat]:
     rows = (await db.execute(text("""
         SELECT type,
@@ -90,6 +86,7 @@ async def _alerts_by_type(db: AsyncSession, uid: int, start: datetime, prev_star
     return sorted(out, key=lambda r: (-r.count, -r.prev_count, r.type))
 
 
+# Thời gian trung bình người dùng sửa lại tư thế sau đèn đỏ.
 async def _fix_time(db: AsyncSession, uid: int, start: datetime, prev_start: datetime,
                     days: list[date], tz: str) -> FixTime:
     rows = (await db.execute(text("""
@@ -111,6 +108,7 @@ async def _fix_time(db: AsyncSession, uid: int, start: datetime, prev_start: dat
     )
 
 
+# Tỷ lệ ngồi sai theo thứ và giờ.
 async def _heatmap(db: AsyncSession, uid: int, start: datetime, tz: str) -> list[HeatCell]:
     rows = (await db.execute(text("""
         SELECT extract(isodow FROM ts AT TIME ZONE :tz)::int - 1,
@@ -126,6 +124,7 @@ async def _heatmap(db: AsyncSession, uid: int, start: datetime, tz: str) -> list
             for wd, h, bad, good in rows if bad + good > 0]
 
 
+# Thống kê các phiên ngồi liên tục.
 async def _sessions(db: AsyncSession, uid: int, start: datetime, tz: str, limit_min: float) -> Sessions:
     rows = (await db.execute(text(_SESSIONS_CTE + """
         SELECT (min(ts) AT TIME ZONE :tz)::date, extract(epoch FROM max(ts) - min(ts)) + :step
@@ -150,6 +149,7 @@ async def _sessions(db: AsyncSession, uid: int, start: datetime, tz: str, limit_
     )
 
 
+# Tỷ lệ ngồi sai theo thời lượng đã ngồi trong phiên.
 async def _fatigue(db: AsyncSession, uid: int, start: datetime) -> list[FatigueBucket]:
     rows = (await db.execute(text(_SESSIONS_CTE + """
         SELECT least(floor(into_s / :bucket), :last)::int,
@@ -167,6 +167,7 @@ async def _fatigue(db: AsyncSession, uid: int, start: datetime) -> list[FatigueB
     return out
 
 
+# Rút ra vài nhận xét từ số liệu.
 def _insights(scores: tuple[float | None, float | None], alerts: list[AlertTypeStat], fix: FixTime,
               heat: list[HeatCell], sess: Sessions, fatigue: list[FatigueBucket]) -> list[Insight]:
     out: list[Insight] = []
@@ -203,7 +204,7 @@ def _insights(scores: tuple[float | None, float | None], alerts: list[AlertTypeS
             out.append(Insight(tone="neutral", text=f"Sau khi đèn đỏ, bạn ngồi lại đúng tư thế sau trung bình "
                                                     f"{_fmt_s(fix.avg_s)}."))
 
-    hours: dict[int, list[float]] = {}           # hour -> [bad minutes, minutes]
+    hours: dict[int, list[float]] = {}
     for c in heat:
         acc = hours.setdefault(c.hour, [0.0, 0.0])
         acc[0] += c.bad_ratio * c.minutes
@@ -231,6 +232,7 @@ def _insights(scores: tuple[float | None, float | None], alerts: list[AlertTypeS
     return out
 
 
+# Tính toàn bộ dữ liệu trang Phân tích cho một khoảng ngày.
 async def analytics(db: AsyncSession, user_id: int, days: int) -> AnalyticsData:
     tz = app_settings.APP_TIMEZONE
     zone = ZoneInfo(tz)
@@ -244,6 +246,7 @@ async def analytics(db: AsyncSession, user_id: int, days: int) -> AnalyticsData:
     limit_min = float(ms.sit_max_min)
     daily = await monitoring._daily(db, user_id, days * 2)
 
+    # Điểm tư thế trung bình của danh sách ngày.
     def avg_score(rows) -> float | None:
         scored = [d.score for d in rows if d.good_minutes + d.bad_minutes > 0]
         return sum(scored) / len(scored) if scored else None
@@ -253,7 +256,7 @@ async def analytics(db: AsyncSession, user_id: int, days: int) -> AnalyticsData:
     heat = await _heatmap(db, user_id, start, tz)
     sess = await _sessions(db, user_id, start, tz, limit_min)
     fatigue = await _fatigue(db, user_id, start)
-    await db.commit()                    # get_settings may have created the default row
+    await db.commit()
     return AnalyticsData(
         days=days, start=first_day.isoformat(), alerts_by_type=alerts, fix_time=fix, heatmap=heat,
         sessions=sess, fatigue=fatigue,

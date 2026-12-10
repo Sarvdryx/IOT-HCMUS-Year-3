@@ -1,5 +1,4 @@
-"""Aggregates every v1 router. No admin area: every account manages only its own device and data."""
-
+# Gom các router endpoint vào tiền tố /api/v1.
 from fastapi import APIRouter
 
 from app.api.v1.endpoints import auth, live, monitoring, users, wifi

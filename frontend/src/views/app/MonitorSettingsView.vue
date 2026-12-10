@@ -1,9 +1,5 @@
+<!-- Trang Cài đặt giám sát: ngưỡng tư thế, còi, SOS, hiệu chỉnh. -->
 <script setup lang="ts">
-/**
- * Per-user monitoring settings (report Bảng 2.1 chức năng 21–23, table tab:nguong):
- * calibration, thresholds, buzzer, demo mode, emergency contacts.
- * Saved in monitor_settings; the edge worker picks them up within a second.
- */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { getErrorMessage } from '@/api/http'
 import { iotApi, type MonitorSettingsInput } from '@/api/iot'
@@ -26,6 +22,7 @@ const error = ref('')
 const calibrating = ref(false)
 let pollTimer: number | undefined
 
+// Đổi cài đặt sang dữ liệu form.
 function toInput(s: MonitorSettings): MonitorSettingsInput {
   return {
     neck_max_deg: s.neck_max_deg,
@@ -44,6 +41,7 @@ function toInput(s: MonitorSettings): MonitorSettingsInput {
     sos_telegram_chat_id: s.sos_telegram_chat_id,
   }
 }
+// Tải cài đặt.
 function load(s: MonitorSettings): void {
   full.value = s
   form.value = toInput(s)
@@ -60,7 +58,9 @@ onMounted(async () => {
 onBeforeUnmount(() => window.clearTimeout(pollTimer))
 const dirty = computed(() => !!form.value && JSON.stringify(form.value) !== saved.value)
 
+// Tên các trường số.
 type NumKey = 'bad_hold_s' | 'too_close_cm' | 'sit_max_min' | 'buzzer_after_s' | 'slump_sos_s' | 'dark_brightness' | 'neck_max_deg' | 'neck_delta_deg' | 'nose_rel_max' | 'nose_delta'
+// Mô tả một trường số trên form.
 interface FieldDef {
   key: NumKey
   label: string
@@ -101,12 +101,14 @@ const GROUPS: { title: string; eyebrow: string; fields: FieldDef[] }[] = [
   },
 ]
 
+// Giới hạn giá trị trong khoảng cho phép.
 function clampField(f: FieldDef): void {
   if (!form.value) return
   const v = Number(form.value[f.key])
   form.value[f.key] = Number.isFinite(v) ? Math.min(f.max, Math.max(f.min, v)) : f.min
 }
 
+// Lưu cài đặt.
 async function save(): Promise<void> {
   if (!form.value) return
   saving.value = true
@@ -121,6 +123,7 @@ async function save(): Promise<void> {
     saving.value = false
   }
 }
+// Đưa ngưỡng về mặc định.
 async function reset(): Promise<void> {
   try {
     load(await iotApi.resetSettings())
@@ -129,10 +132,12 @@ async function reset(): Promise<void> {
     toast.error(getErrorMessage(err))
   }
 }
+// Bỏ thay đổi chưa lưu.
 function discard(): void {
   form.value = JSON.parse(saved.value) as MonitorSettingsInput
 }
 
+// Yêu cầu hiệu chỉnh và chờ kết quả.
 async function calibrate(): Promise<void> {
   error.value = ''
   try {
@@ -140,6 +145,7 @@ async function calibrate(): Promise<void> {
     calibrating.value = true
     const before = full.value?.calibrated_at ?? null
     const started = Date.now()
+    // Kiểm tra định kỳ đã hiệu chỉnh xong chưa.
     const poll = async (): Promise<void> => {
       const s = await iotApi.settings()
       if (s.calibrated_at !== before || (!s.calibration_pending && Date.now() - started > 3000)) {
@@ -161,6 +167,7 @@ async function calibrate(): Promise<void> {
   }
 }
 
+// Gửi thử tin SOS.
 async function sosTest(): Promise<void> {
   if (dirty.value) await save()
   try {

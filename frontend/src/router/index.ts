@@ -1,17 +1,16 @@
+// Khai báo các route và chặn trang cần đăng nhập.
 import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { homeFor } from './helpers'
 
 declare module 'vue-router' {
+  // Thông tin thêm của route.
   interface RouteMeta {
-    /** Must be signed in. */
     requiresAuth?: boolean
-    /** Only for signed-out visitors (login/register). */
     guestOnly?: boolean
     title?: string
   }
 }
-
 
 const router = createRouter({
   history: createWebHistory(),
@@ -23,7 +22,6 @@ const router = createRouter({
         { path: '', redirect: { name: 'login' } },
         { path: 'login', name: 'login', component: () => import('@/views/auth/LoginView.vue'), meta: { guestOnly: true, title: 'Đăng nhập' } },
         { path: 'register', name: 'register', component: () => import('@/views/auth/RegisterView.vue'), meta: { guestOnly: true, title: 'Đăng ký' } },
-        // Not guest-only: a signed-in user may also open a reset link from their e-mail.
         { path: 'forgot-password', name: 'forgot-password', component: () => import('@/views/auth/ForgotPasswordView.vue'), meta: { title: 'Quên mật khẩu' } },
         { path: 'reset-password', name: 'reset-password', component: () => import('@/views/auth/ResetPasswordView.vue'), meta: { title: 'Đặt lại mật khẩu' } },
       ],
@@ -50,7 +48,7 @@ const router = createRouter({
 
 router.beforeEach(async (to: RouteLocationNormalized) => {
   const auth = useAuthStore()
-  await auth.init() // restores session from refresh cookie on first load
+  await auth.init()
 
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
     return { name: 'login', query: { redirect: to.fullPath } }

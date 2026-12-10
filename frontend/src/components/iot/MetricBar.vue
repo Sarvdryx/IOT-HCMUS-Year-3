@@ -1,8 +1,5 @@
+<!-- Thanh chỉ số so với ngưỡng. -->
 <script setup lang="ts">
-/**
- * A live measurement against its threshold: value, unit, and a 0..max track with the
- * threshold tick. Colour of the fill = verdict; the verdict is also written as text.
- */
 import { computed } from 'vue'
 
 const props = withDefaults(
@@ -12,7 +9,6 @@ const props = withDefaults(
     unit: string
     max: number
     threshold: number
-    /** 'above' = bad when value > threshold (angles); 'below' = bad when value < threshold (distance). */
     badWhen?: 'above' | 'below'
     hint?: string
   }>(),
@@ -20,6 +16,7 @@ const props = withDefaults(
 )
 
 const bad = computed(() => props.value !== null && (props.badWhen === 'above' ? props.value > props.threshold : props.value < props.threshold))
+// Tỷ lệ giá trị trên thang hiển thị.
 const pct = (v: number) => `${Math.min(100, Math.max(0, (v / props.max) * 100))}%`
 </script>
 

@@ -1,5 +1,4 @@
-"""Posture monitoring tables: devices, per-user settings, readings history, alerts (migration 0003)."""
-
+# Model các bảng giám sát: devices, monitor_settings, posture_readings, alerts.
 from datetime import datetime
 from uuid import UUID
 
@@ -10,9 +9,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base, TimestampMixin
 
 
+# Một camera kèm edge worker, có thể có chủ.
 class Device(TimestampMixin, Base):
-    """A camera + edge worker. `edge_key` is the name the worker sends (--device, default 'edge-1')."""
-
     __tablename__ = "devices"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -21,14 +19,12 @@ class Device(TimestampMixin, Base):
     )
     edge_key: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
-    # A device belongs to at most one account; NULL = not claimed yet (Devices page -> "Gắn vào tài khoản").
     owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+# Ngưỡng, hiệu chỉnh và kênh SOS riêng của mỗi người dùng.
 class MonitorSettings(Base):
-    """Per-user thresholds (report table tab:nguong) + calibration + demo + emergency contacts."""
-
     __tablename__ = "monitor_settings"
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
@@ -54,17 +50,16 @@ class MonitorSettings(Base):
     )
 
 
+# Một bản ghi tư thế mỗi 5 giây của thiết bị.
 class PostureReading(Base):
-    """One row every ~5 s per device (report 2.5: not every frame)."""
-
     __tablename__ = "posture_readings"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     device_id: Mapped[int] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), nullable=False)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
-    status: Mapped[str] = mapped_column(String(16), nullable=False)    # good|bad|slumped|no_person|unknown
-    neck_angle_deg: Mapped[float | None] = mapped_column(Float)          # NULL when the ear was not visible
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    neck_angle_deg: Mapped[float | None] = mapped_column(Float)
     nose_rel: Mapped[float | None] = mapped_column(Float)
     shoulder_tilt_deg: Mapped[float | None] = mapped_column(Float)
     brightness: Mapped[float | None] = mapped_column(Float)
@@ -76,9 +71,8 @@ class PostureReading(Base):
     __table_args__ = (Index("idx_posture_readings_user_ts", "user_id", "ts"),)
 
 
+# Một cảnh báo, lưu khi bắt đầu và cập nhật khi kết thúc.
 class Alert(Base):
-    """An alert is stored once, when it starts (report 2.5); ended_at is filled when it clears."""
-
     __tablename__ = "alerts"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)

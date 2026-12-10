@@ -1,14 +1,10 @@
+<!-- Bản đồ nhiệt ngồi sai theo thứ trong tuần và giờ. -->
 <script setup lang="ts">
-/**
- * Weekday x hour heatmap of the share of seated time in bad posture.
- * Sequential encoding: one hue (Crimson, the "incorrect posture" colour) from light to dark,
- * 5 steps so the legend is readable; empty cells stay neutral. Sharp cells, 2px surface gap,
- * no number on every cell: hover / focus shows the exact values.
- */
 import { computed, ref } from 'vue'
 
+// Một ô dữ liệu.
 interface Cell {
-  weekday: number // 0 = Monday
+  weekday: number
   hour: number
   bad_ratio: number
   minutes: number
@@ -18,9 +14,8 @@ const props = withDefaults(defineProps<{ cells: Cell[]; minMinutes?: number; sum
 
 const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 const DAY_NAMES = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật']
-const MIX = [12, 30, 50, 72, 95] // % of Crimson mixed into the card surface, light -> dark
+const MIX = [12, 30, 50, 72, 95]
 
-// cells with too little sitting are noise: shown as "little data", not coloured
 const usable = computed(() => props.cells.filter((c) => c.minutes >= props.minMinutes))
 const hours = computed(() => {
   const hs = props.cells.map((c) => c.hour)
@@ -28,12 +23,14 @@ const hours = computed(() => {
   const hi = hs.length ? Math.max(...hs) : 22
   return Array.from({ length: hi - lo + 1 }, (_, i) => lo + i)
 })
-// top of the scale: the worst cell rounded up to 10 %, at least 10 %
 const top = computed(() => Math.max(0.1, Math.ceil(Math.max(0, ...usable.value.map((c) => c.bad_ratio)) * 10) / 10))
+// Mức màu của tỷ lệ.
 const step = (ratio: number) => Math.min(MIX.length - 1, Math.floor((ratio / top.value) * MIX.length))
+// Màu nền của ô.
 const fill = (ratio: number) => `color-mix(in oklab, var(--color-alert) ${MIX[step(ratio)]}%, var(--color-surface))`
 
 const byKey = computed(() => new Map(props.cells.map((c) => [`${c.weekday}-${c.hour}`, c])))
+// Tìm ô theo thứ và giờ.
 const cell = (d: number, h: number) => byKey.value.get(`${d}-${h}`)
 const legend = computed(() =>
   MIX.map((_, i) => ({ i, from: Math.round((top.value * i * 100) / MIX.length), to: Math.round((top.value * (i + 1) * 100) / MIX.length) })),
@@ -45,6 +42,7 @@ const tip = computed(() => {
   const c = cell(hover.value.d, hover.value.h)
   return { title: `${DAY_NAMES[hover.value.d]}, ${hover.value.h}:00–${hover.value.h + 1}:00`, c }
 })
+// Chú thích của ô.
 const label = (d: number, h: number) => {
   const c = cell(d, h)
   const when = `${DAY_NAMES[d]} ${h} giờ`

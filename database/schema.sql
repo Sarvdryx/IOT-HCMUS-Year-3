@@ -1,17 +1,10 @@
--- =====================================================================
--- Smart Posture & Health Monitoring System — schema REFERENCE (rev 0003)
--- =====================================================================
--- Documentation only. The source of truth is backend/alembic/versions/,
--- applied automatically by the backend on start (`alembic upgrade head`).
--- Do NOT run this file against a database that the backend manages,
--- or Alembic's version table will be out of sync.
--- To regenerate from migrations:  docker compose exec backend alembic upgrade head --sql
+-- Bản tham khảo cấu trúc database (rev 0003). Nguồn chuẩn là backend/alembic/versions, không chạy file này lên database do backend quản lý.
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 CREATE TYPE user_role AS ENUM ('user', 'admin');
 
--- 0001 ---------------------------------------------------------------
+-- Tài khoản người dùng.
 CREATE TABLE users (
     id                  SERIAL PRIMARY KEY,
     uuid                UUID NOT NULL DEFAULT uuid_generate_v4() UNIQUE,
@@ -23,38 +16,38 @@ CREATE TABLE users (
     is_active           BOOLEAN NOT NULL DEFAULT TRUE,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
-    -- 0002
-    token_version       INTEGER NOT NULL DEFAULT 0,   -- bumped on password change/reset => revokes all JWTs
+    token_version       INTEGER NOT NULL DEFAULT 0,
     password_changed_at TIMESTAMPTZ
 );
 CREATE INDEX idx_users_email    ON users(email);
 CREATE INDEX idx_users_username ON users(username);
 
--- 0002 ---------------------------------------------------------------
+-- Token đặt lại mật khẩu, chỉ lưu bản băm.
 CREATE TABLE password_reset_tokens (
     id           SERIAL PRIMARY KEY,
     user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    token_hash   VARCHAR(64) NOT NULL UNIQUE,  -- sha256 of the token in the e-mail link
+    token_hash   VARCHAR(64) NOT NULL UNIQUE,
     expires_at   TIMESTAMPTZ NOT NULL,
-    used_at      TIMESTAMPTZ,                  -- set when used OR superseded by a newer request
+    used_at      TIMESTAMPTZ,
     requested_ip VARCHAR(45),
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX idx_password_reset_tokens_user_id ON password_reset_tokens(user_id);
 
--- 0003 ---------------------------------------------------------------
-CREATE TABLE devices (                          -- one ESP32-CAM board + its edge AI worker
+-- Thiết bị ESP32-CAM kèm edge worker, owner_id rỗng là chưa có chủ.
+CREATE TABLE devices (
     id           SERIAL PRIMARY KEY,
     uuid         UUID NOT NULL DEFAULT uuid_generate_v4() UNIQUE,
-    edge_key     VARCHAR(64) NOT NULL UNIQUE,   -- id the edge worker reports with
+    edge_key     VARCHAR(64) NOT NULL UNIQUE,
     name         VARCHAR(100) NOT NULL,
-    owner_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,   -- NULL = not claimed yet
+    owner_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
     last_seen_at TIMESTAMPTZ,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE monitor_settings (                 -- per-user thresholds, report table tab:nguong
+-- Ngưỡng, hiệu chỉnh và kênh SOS riêng của từng người dùng.
+CREATE TABLE monitor_settings (
     user_id              INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     neck_max_deg         DOUBLE PRECISION NOT NULL DEFAULT 30,
     neck_delta_deg       DOUBLE PRECISION NOT NULL DEFAULT 15,
@@ -68,7 +61,7 @@ CREATE TABLE monitor_settings (                 -- per-user thresholds, report t
     dark_brightness      DOUBLE PRECISION NOT NULL DEFAULT 40,
     buzzer_enabled       BOOLEAN NOT NULL DEFAULT TRUE,
     demo_mode            BOOLEAN NOT NULL DEFAULT FALSE,
-    baseline_neck_deg    DOUBLE PRECISION,      -- set by calibration
+    baseline_neck_deg    DOUBLE PRECISION,
     baseline_nose_rel    DOUBLE PRECISION,
     calibrated_at        TIMESTAMPTZ,
     sos_email            VARCHAR(255),
@@ -76,29 +69,31 @@ CREATE TABLE monitor_settings (                 -- per-user thresholds, report t
     updated_at           TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE posture_readings (                 -- time series, one row every few seconds
+-- Bản ghi tư thế mỗi 5 giây của thiết bị.
+CREATE TABLE posture_readings (
     id                BIGSERIAL PRIMARY KEY,
     device_id         INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
     user_id           INTEGER REFERENCES users(id) ON DELETE CASCADE,
     ts                TIMESTAMPTZ NOT NULL DEFAULT now(),
-    status            VARCHAR(16) NOT NULL,     -- good | bad | slumped | no_person | unknown
+    status            VARCHAR(16) NOT NULL,
     neck_angle_deg    DOUBLE PRECISION,
     nose_rel          DOUBLE PRECISION,
     shoulder_tilt_deg DOUBLE PRECISION,
     brightness        DOUBLE PRECISION,
     confidence        DOUBLE PRECISION,
     distance_cm       DOUBLE PRECISION,
-    led               VARCHAR(8) NOT NULL,      -- off | green | yellow | red
+    led               VARCHAR(8) NOT NULL,
     sitting_s         DOUBLE PRECISION NOT NULL DEFAULT 0
 );
 CREATE INDEX idx_posture_readings_user_ts ON posture_readings(user_id, ts);
 
+-- Cảnh báo, lưu lúc bắt đầu và cập nhật lúc kết thúc.
 CREATE TABLE alerts (
     id           BIGSERIAL PRIMARY KEY,
     uuid         UUID NOT NULL DEFAULT uuid_generate_v4() UNIQUE,
     device_id    INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
     user_id      INTEGER REFERENCES users(id) ON DELETE CASCADE,
-    type         VARCHAR(32) NOT NULL,          -- bad_posture | too_close | long_sitting | poor_environment | slumped | drowsy
+    type         VARCHAR(32) NOT NULL,
     started_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     ended_at     TIMESTAMPTZ,
     acknowledged BOOLEAN NOT NULL DEFAULT FALSE,

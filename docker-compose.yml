@@ -1,10 +1,4 @@
-# Smart Posture & Health Monitoring System — application stack (API + web).
-# The PostgreSQL database is hosted SEPARATELY — see database/README.md:
-#   * its own VPS          -> database/docker-compose.yml
-#   * a managed provider   -> Supabase / Neon / RDS ... (just set DATABASE_URL)
-#
-#   cp .env.example .env    # fill in secrets + database connection
-#   docker compose up --build -d
+# Chạy backend và frontend bằng Docker, database chạy riêng theo database/README.md.
 name: smart-posture
 
 services:
@@ -13,10 +7,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      # UDP logs and HTTP polling must share one process.
       UVICORN_WORKERS: "1"
-      # Default lets the API reach a database running on the SAME machine
-      # (e.g. `docker compose -f database/docker-compose.yml up -d` for local development).
       POSTGRES_HOST: ${POSTGRES_HOST:-host.docker.internal}
     extra_hosts:
       - "host.docker.internal:host-gateway" # needed on Linux; Docker Desktop provides it already

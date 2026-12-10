@@ -1,3 +1,4 @@
+// Chương trình chính của ESP32-CAM: khởi tạo các module và chạy vòng lặp.
 #include <Arduino.h>
 #include <WiFi.h>
 
@@ -10,6 +11,7 @@
 #include "ServoControl.h"
 #include "WirelessSerial.h"
 
+// Khởi tạo camera, Wi-Fi, LED, còi, đầu ra và cảm biến khoảng cách.
 void setup()
 {
     RemoteSerial.begin(115200);
@@ -28,16 +30,13 @@ void setup()
     }
     LEDControl::begin();
     BuzzerControl::begin();
-    OutputControl::begin();   // LED + buzzer follow the edge AI worker (POST /output)
-
-    // Servos are NOT started here: their first PWM pulses, right after Wi-Fi powers up, pulled the
-    // 5V rail down and reset the board. They attach on the first /servo command instead.
+    OutputControl::begin();
 
     RemoteSerial.stopUART();
     UltrasonicControl::begin();
-
 }
 
+// Cập nhật Wi-Fi, cảm biến khoảng cách, đầu ra và servo mỗi vòng.
 void loop()
 {
     WiFiControl::update();

@@ -1,5 +1,4 @@
-"""One-time password-reset tokens. Only a SHA-256 hash is stored, never the raw token."""
-
+# Model bảng password_reset_tokens.
 from datetime import datetime
 
 from sqlalchemy import DateTime, ForeignKey, Index, String, func
@@ -8,6 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 
 
+# Token đặt lại mật khẩu, chỉ lưu bản băm.
 class PasswordResetToken(Base):
     __tablename__ = "password_reset_tokens"
 

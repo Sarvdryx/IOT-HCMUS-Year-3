@@ -1,9 +1,4 @@
-"""Tests for the direct MJPEG reader and the JPEG pass-through relay (no camera, no MediaPipe).
-
-    cd edge
-    python -m pytest tests -q
-"""
-
+# Kiểm thử đọc MJPEG, kết nối lại và relay.
 from __future__ import annotations
 
 import socket
@@ -26,11 +21,13 @@ from posture.mjpeg_relay import FrameRelay, start_relay  # noqa: E402
 BOUNDARY = "123456789000000000000987654321"
 
 
+# Tạo JPEG mẫu.
 def jpeg(value: int, size=(320, 240)) -> bytes:
     img = np.full((size[1], size[0], 3), value % 256, np.uint8)
     return cv2.imencode(".jpg", img)[1].tobytes()
 
 
+# Tạo một phần multipart.
 def part(data: bytes, length: bool = True) -> bytes:
     head = f"\r\n--{BOUNDARY}\r\nContent-Type: image/jpeg\r\n"
     if length:
@@ -38,10 +35,9 @@ def part(data: bytes, length: bool = True) -> bytes:
     return (head + "\r\n").encode() + data
 
 
-# ---------------------------------------------------------------- parser
+# Tách đúng dù dữ liệu bị cắt ở bất kỳ đâu.
 @pytest.mark.parametrize("step", [1, 7, 100, 10_000])
 def test_parser_any_split(step):
-    """TCP can cut the stream anywhere: same JPEGs whatever the read size."""
     frames = [jpeg(i * 40) for i in range(5)]
     stream = b"".join(part(f) for f in frames)
     p = MultipartParser(BOUNDARY)
@@ -52,51 +48,57 @@ def test_parser_any_split(step):
     assert out == frames
 
 
+# Tách đúng khi thiếu Content-Length.
 def test_parser_without_content_length():
     frames = [jpeg(10), jpeg(200)]
     stream = b"".join(part(f, length=False) for f in frames) + f"\r\n--{BOUNDARY}\r\n".encode()
     assert MultipartParser(BOUNDARY).feed(stream) == frames
 
 
+# Bỏ phần bị cắt hoặc rác.
 def test_parser_drops_truncated_and_junk_parts():
     good1, good2 = jpeg(30), jpeg(90)
-    bad = good1[: len(good1) // 2]                          # Wi-Fi lost the end of the frame
+    bad = good1[: len(good1) // 2]
     stream = (b"garbage before the first boundary" + part(good1)
               + f"\r\n--{BOUNDARY}\r\nContent-Length: {len(good1)}\r\n\r\n".encode() + bad
-              + b"\x00" * (len(good1) - len(bad))          # padding so the length matches
+              + b"\x00" * (len(good1) - len(bad))
               + part(b"not a jpeg at all") + part(good2))
     p = MultipartParser(BOUNDARY)
     assert p.feed(stream) == [good1, good2]
     assert p.dropped == 2
 
 
+# Nhận boundary có dấu nháy và gạch.
 def test_parser_boundary_with_quotes_and_dashes():
     f = jpeg(1)
     assert MultipartParser(f'"--{BOUNDARY}"').feed(part(f)) == [f]
 
 
-# ---------------------------------------------------------------- fake ESP32-CAM
+# Board giả nói giống firmware: chunked, mỗi khung ba chunk.
 class Board:
-    """Speaks like firmware/app_httpd.cpp: chunked encoding, 3 chunks per frame."""
-
+    # Khởi tạo chế độ hoạt động.
     def __init__(self, fps: float = 50):
         self.period = 1 / fps
-        self.mode = "ok"                  # ok | close | hang
+        self.mode = "ok"
         self.sent: list[bytes] = []
         self.n = 0
         board = self
 
+        # Xử lý request stream của board giả.
         class H(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
 
+            # Tắt log mặc định.
             def log_message(self, *a):
                 pass
 
+            # Gửi một chunk HTTP.
             def chunk(self, data: bytes) -> None:
                 self.wfile.write(f"{len(data):X}\r\n".encode() + data + b"\r\n")
 
+            # Phát MJPEG theo chế độ ok, close hoặc hang.
             def do_GET(self):
-                if board.mode != "ok":                     # rebooting: refuse
+                if board.mode != "ok":
                     self.close_connection = True
                     self.send_error(503)
                     return
@@ -106,10 +108,10 @@ class Board:
                 self.end_headers()
                 try:
                     while True:
-                        if board.mode == "close":          # stream handler fails -> httpd closes
+                        if board.mode == "close":
                             self.close_connection = True
                             return
-                        if board.mode == "hang":           # reset without FIN: silence forever
+                        if board.mode == "hang":
                             time.sleep(30)
                             return
                         board.n += 1
@@ -123,6 +125,7 @@ class Board:
                 except OSError:
                     pass
 
+        # HTTP server đa luồng.
         class S(ThreadingHTTPServer):
             daemon_threads = True
 
@@ -130,10 +133,12 @@ class Board:
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}/stream"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
+    # Tắt server.
     def close(self):
         self.server.shutdown()
 
 
+# Chờ điều kiện đúng hoặc hết giờ.
 def wait_for(cond, timeout=5.0) -> bool:
     end = time.monotonic() + timeout
     while time.monotonic() < end:
@@ -143,6 +148,7 @@ def wait_for(cond, timeout=5.0) -> bool:
     return False
 
 
+# Fixture board giả.
 @pytest.fixture()
 def board():
     b = Board()
@@ -150,18 +156,20 @@ def board():
     b.close()
 
 
+# Chuyển nguyên byte của board.
 def test_reader_forwards_the_boards_bytes(board):
     got: list[bytes] = []
     r = MjpegReader(board.url, on_jpeg=got.append)
     try:
         assert wait_for(lambda: len(got) >= 10)
-        assert all(g in board.sent for g in got)          # byte-identical, no re-encoding
+        assert all(g in board.sent for g in got)
         seq, frame = r.get()
         assert seq > 0 and frame is not None and frame.shape == (240, 320, 3)
     finally:
         r.stop()
 
 
+# Chỉ giải mã khi cần.
 def test_reader_decodes_only_on_demand(board, monkeypatch):
     calls = []
     real = mjpeg_reader.decode_jpeg
@@ -170,12 +178,13 @@ def test_reader_decodes_only_on_demand(board, monkeypatch):
     try:
         assert wait_for(lambda: r.frames >= 20)
         r.get()
-        r.get()                                            # same frame: not decoded again
+        r.get()
         assert len(calls) == 1
     finally:
         r.stop()
 
 
+# Kết nối lại khi board đóng kết nối.
 def test_reader_reconnects_after_the_board_closes(board):
     r = MjpegReader(board.url)
     try:
@@ -191,27 +200,31 @@ def test_reader_reconnects_after_the_board_closes(board):
         r.stop()
 
 
+# Kết nối lại khi board treo im lặng.
 def test_reader_reconnects_after_a_silent_hang(board, monkeypatch):
-    """Board reset by a brown-out: the old link never closes; the reader must notice by itself."""
     r = MjpegReader(board.url, stall_s=1.0)
     try:
         assert wait_for(lambda: r.frames >= 5)
         board.mode = "hang"
         time.sleep(0.2)
-        board.mode = "ok"                                  # board is back, old link still silent
+        board.mode = "ok"
         before = r.frames
         t0 = time.monotonic()
         assert wait_for(lambda: r.frames > before + 3, timeout=4)
-        assert time.monotonic() - t0 < 2.5                 # stall_s + backoff, not FFmpeg's 5 s + 3 s
+        assert time.monotonic() - t0 < 2.5
     finally:
         r.stop()
 
 
+# Từ chối URL không phải MJPEG.
 def test_reader_rejects_a_non_mjpeg_url():
+    # Server trả HTML thay vì MJPEG.
     class H(BaseHTTPRequestHandler):
+        # Tắt log mặc định.
         def log_message(self, *a):
             pass
 
+        # Trả trang HTML thay vì MJPEG.
         def do_GET(self):
             body = b"<html>camera index</html>"
             self.send_response(200)
@@ -232,7 +245,7 @@ def test_reader_rejects_a_non_mjpeg_url():
         srv.shutdown()
 
 
-# ---------------------------------------------------------------- relay pass-through
+# Đọc n phần JPEG từ relay.
 def read_parts(url: str, n: int, timeout: float = 5) -> list[bytes]:
     parts = []
     with urllib.request.urlopen(url, timeout=timeout) as resp:
@@ -245,21 +258,23 @@ def read_parts(url: str, n: int, timeout: float = 5) -> list[bytes]:
     return parts
 
 
+# Relay chuyển nguyên JPEG và gửi khung đầu ngay.
 def test_relay_forwards_jpeg_unchanged_and_sends_the_first_frame_at_once():
     relay = FrameRelay()
     server = start_relay(relay, 0, "test", host="127.0.0.1")
     try:
         frame = jpeg(123)
-        relay.publish_jpeg(frame)                          # camera silent after this one frame
+        relay.publish_jpeg(frame)
         t0 = time.monotonic()
         parts = read_parts(f"http://127.0.0.1:{server.server_address[1]}/stream", 1)
         assert parts == [frame]
-        assert time.monotonic() - t0 < 1.0                 # not after the next camera frame
+        assert time.monotonic() - t0 < 1.0
     finally:
         relay.stop()
         server.shutdown()
 
 
+# Relay gửi lại khung cũ khi camera im.
 def test_relay_keepalive_while_the_camera_is_silent(monkeypatch):
     from posture import mjpeg_relay
     monkeypatch.setattr(mjpeg_relay, "STREAM_WAIT_S", 0.2)
@@ -274,14 +289,15 @@ def test_relay_keepalive_while_the_camera_is_silent(monkeypatch):
         server.shutdown()
 
 
+# Relay bỏ người xem ngừng đọc.
 def test_relay_drops_a_viewer_that_stops_reading(monkeypatch):
-    """A tab on a phone that lost Wi-Fi: the viewer thread must not hang forever."""
     from posture import mjpeg_relay
     monkeypatch.setattr(mjpeg_relay, "SEND_TIMEOUT_S", 0.5)
     relay = FrameRelay()
     server = start_relay(relay, 0, "test", host="127.0.0.1")
     stop = threading.Event()
 
+    # Đẩy khung hình liên tục vào relay.
     def feed():
         big = jpeg(77, size=(1280, 960)) + b"\x00" * 200_000
         while not stop.is_set():
@@ -291,7 +307,7 @@ def test_relay_drops_a_viewer_that_stops_reading(monkeypatch):
     threading.Thread(target=feed, daemon=True).start()
     s = socket.create_connection(("127.0.0.1", server.server_address[1]))
     s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
-    s.sendall(b"GET /stream HTTP/1.1\r\nHost: x\r\n\r\n")      # ... and never read
+    s.sendall(b"GET /stream HTTP/1.1\r\nHost: x\r\n\r\n")
     try:
         assert wait_for(lambda: relay.viewers == 1, 2)
         assert wait_for(lambda: relay.viewers == 0, 6)

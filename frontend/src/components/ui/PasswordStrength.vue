@@ -1,3 +1,4 @@
+<!-- Thanh độ mạnh mật khẩu. -->
 <script setup lang="ts">
 import { computed } from 'vue'
 
@@ -10,7 +11,6 @@ const checks = computed(() => [
   { label: 'Hoa + ký tự đặc biệt', ok: /[A-Z]/.test(props.password) && /[^A-Za-z0-9]/.test(props.password) },
 ])
 const score = computed(() => checks.value.filter((c) => c.ok).length)
-// The first three checks are the server's requirements; the 4th is a recommendation.
 const meetsPolicy = computed(() => checks.value.slice(0, 3).every((c) => c.ok))
 const label = computed(() => (!meetsPolicy.value ? 'Chưa đạt' : score.value === 4 ? 'Mạnh' : 'Đạt'))
 </script>

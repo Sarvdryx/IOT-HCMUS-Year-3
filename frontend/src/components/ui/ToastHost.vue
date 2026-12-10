@@ -1,3 +1,4 @@
+<!-- Vùng hiển thị thông báo nổi. -->
 <script setup lang="ts">
 import { useToastStore } from '@/stores/toast'
 import AppIcon from './AppIcon.vue'

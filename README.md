@@ -41,6 +41,8 @@ frontend Vite (:5173) và edge AI worker (MediaPipe). Lần đầu nó tự tạ
 
 ## Cấu trúc
 
+Tra nhanh tính năng nào nằm ở file nào: [CODEMAP.md](CODEMAP.md).
+
 ```
 backend/
 ├── alembic/versions/           # 0001 users · 0002 token_version + password_reset_tokens · 0003 monitoring
@@ -57,8 +59,11 @@ backend/
 └── tests/
 database/                       # stack Postgres riêng, SSL overlay, backup.sh, schema.sql (tham khảo)
 edge/                           # edge AI worker, xem edge/README.md
-├── posture/                    # features (MediaPipe) · alert_engine · drowsiness · video_source · mjpeg_relay
-├── scripts/                    # live_posture (worker) · record_session · extract_frames · extract_features · analyze
+├── posture/                    # thư viện AI: features, alert_engine, drowsiness, calibration, camera_finder,
+│                               # board_output, backend_client, mjpeg_reader, mjpeg_relay, video_source, preview
+├── scripts/live_posture.py     # edge worker chạy thật (start_dev.bat gọi file này)
+├── scripts/dataset/            # quay video, trích ảnh, trích đặc trưng, phân tích chọn ngưỡng
+├── scripts/bench/              # đo hiệu năng stream và độ bền model
 └── tests/
 firmware/                       # ESP32-CAM (Arduino), xem firmware/README.md
 frontend/src/
@@ -70,7 +75,7 @@ frontend/src/
 │   └── iot/                    # CameraFeed (khung xương), DeviceServoControl, WifiSetup, LedIndicator, MetricBar
 ├── composables/                # useLiveStream (dữ liệu edge AI, mô phỏng khi chưa có thiết bị), useAsync, useElementWidth
 ├── constants/iot.ts            # nhãn cảnh báo, ngưỡng mặc định
-├── mocks/iot.ts                # mô phỏng luồng trực tiếp
+├── mocks/liveSimulation.ts     # mô phỏng luồng trực tiếp
 ├── types/iot.ts                # hợp đồng dữ liệu IoT
 └── views/
     ├── auth/                   # Login, Register, ForgotPassword, ResetPassword

@@ -1,13 +1,13 @@
+// Khởi tạo camera OV2640 và chạy web server stream của ESP32-CAM.
 #include <Arduino.h>
 #include "esp_camera.h"
 
 #include "CameraControl.h"
 #include "board_config.h"
 #include "WirelessSerial.h"
-// Hàm này được định nghĩa trong mã Camera Web Server
 void startCameraServer();
 
-namespace 
+namespace
 {
     bool cameraInitialized = false;
     bool serverStarted = false;
@@ -15,6 +15,7 @@ namespace
 
 namespace CameraControl
 {
+  // Cấu hình camera theo board, có PSRAM thì dùng VGA và hai bộ đệm.
   bool begin()
   {
     if (cameraInitialized)
@@ -42,22 +43,16 @@ namespace CameraControl
     config.pin_sccb_scl = SIOC_GPIO_NUM;
     config.pin_pwdn = PWDN_GPIO_NUM;
     config.pin_reset = RESET_GPIO_NUM;
-    
+
     config.xclk_freq_hz = 20000000;
     config.pixel_format = PIXFORMAT_JPEG;
     if (psramFound()) {
-      // AI-Thinker has 4 MB PSRAM: VGA 640x480 for a sharp Live page and better MediaPipe input
-      // (~30 KB per frame at quality 12, ~15-20 fps on a normal home Wi-Fi).
-      // Two frame buffers + GRAB_LATEST: the sensor fills one buffer while Wi-Fi sends the other,
-      // and the stream always gets the newest picture (with 1 buffer + WHEN_EMPTY capture and
-      // send took turns, and each frame was already one capture old when it left the board).
       config.frame_size = FRAMESIZE_VGA;
-      config.jpeg_quality = 12;          // 0-63, lower = better
+      config.jpeg_quality = 12;
       config.fb_count = 2;
       config.grab_mode = CAMERA_GRAB_LATEST;
       config.fb_location = CAMERA_FB_IN_PSRAM;
     } else {
-      // no PSRAM: one small buffer in DRAM, as before
       config.frame_size = FRAMESIZE_QVGA;
       config.jpeg_quality = 20;
       config.fb_count = 1;
@@ -74,8 +69,8 @@ namespace CameraControl
     cameraInitialized = true;
     Serial.println("Camera initialized");
     return true;
-
   }
+  // Chạy web server cổng 80 và stream cổng 81.
   void startServer()
   {
       if (!cameraInitialized) {

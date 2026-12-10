@@ -1,5 +1,4 @@
-"""API shapes for monitoring. Read models mirror frontend/src/types/iot.ts so pages need no mapping."""
-
+# Schema cho thiết bị, cài đặt ngưỡng, servo, dashboard và cảnh báo.
 from datetime import datetime
 from typing import Literal
 
@@ -8,9 +7,8 @@ from pydantic import BaseModel, EmailStr, Field, model_validator
 UiStatus = Literal["good", "bad", "away"]
 
 
+# Các trường người dùng chỉnh được trên trang Cài đặt.
 class MonitorSettingsBase(BaseModel):
-    """What the user can change on the Settings page (report Bảng 2.1 chức năng 21-23)."""
-
     neck_max_deg: float = Field(ge=5, le=90)
     neck_delta_deg: float = Field(ge=3, le=45)
     nose_rel_max: float = Field(ge=-1, le=0.5)
@@ -27,26 +25,28 @@ class MonitorSettingsBase(BaseModel):
     sos_telegram_chat_id: str | None = Field(default=None, max_length=64, pattern=r"^-?\d{3,20}$")
 
 
+# Dữ liệu cập nhật cài đặt.
 class MonitorSettingsUpdate(MonitorSettingsBase):
     pass
 
 
+# Cài đặt trả về cho trang web.
 class MonitorSettingsRead(MonitorSettingsBase):
     baseline_neck_deg: float | None
     baseline_nose_rel: float | None
     calibrated_at: datetime | None
     calibration_pending: bool = False
-    telegram_enabled: bool = False      # server has TELEGRAM_BOT_TOKEN
-    email_enabled: bool = False         # server has SMTP configured
+    telegram_enabled: bool = False
+    email_enabled: bool = False
 
 
+# Bật tắt chế độ demo.
 class DemoToggle(BaseModel):
     demo_mode: bool
 
 
+# Cài đặt trả về edge worker sau mỗi lần gửi trạng thái.
 class EdgeConfig(BaseModel):
-    """Returned to the edge worker on every POST /edge/state."""
-
     owned: bool
     neck_max_deg: float = 30
     neck_delta_deg: float = 15
@@ -62,21 +62,20 @@ class EdgeConfig(BaseModel):
     demo_mode: bool = False
     baseline_neck_deg: float | None = None
     baseline_nose_rel: float | None = None
-    calibrate_id: int = 0               # > last handled id -> worker starts a 5 s calibration
-    buzzer_test_id: int = 0             # > last handled id -> worker beeps the board's buzzer for 2 s
+    calibrate_id: int = 0
+    buzzer_test_id: int = 0
 
 
-# ------------------------------------------------------------------ read models (types/iot.ts)
 ServoDirection = Literal["up", "down", "left", "right"]
 
 
+# Lệnh xoay servo theo bước hoặc theo góc tuyệt đối.
 class ServoMove(BaseModel):
-    """One step (direction, arrow buttons) or absolute angles (sliders); not both."""
-
     direction: ServoDirection | None = None
     pan_deg: int | None = Field(default=None, strict=True, ge=30, le=150)
     tilt_deg: int | None = Field(default=None, strict=True, ge=0, le=50)
 
+    # Bắt buộc chọn đúng một kiểu lệnh.
     @model_validator(mode="after")
     def one_kind(self) -> "ServoMove":
         angles = self.pan_deg is not None or self.tilt_deg is not None
@@ -84,8 +83,8 @@ class ServoMove(BaseModel):
             raise ValueError("Gửi direction, hoặc pan_deg / tilt_deg.")
         return self
 
+    # Đổi lệnh thành form gửi tới POST /servo của firmware.
     def form(self) -> dict[str, str]:
-        """Form fields of the firmware's POST /servo (WifiControl.cpp)."""
         if self.direction is not None:
             return {"direction": self.direction}
         out = {}
@@ -96,11 +95,13 @@ class ServoMove(BaseModel):
         return out
 
 
+# Góc hiện tại của hai servo.
 class ServoAngles(BaseModel):
     pan_deg: int = Field(strict=True, ge=30, le=150)
     tilt_deg: int = Field(strict=True, ge=0, le=50)
 
 
+# Thông tin thiết bị trả về trang web.
 class DeviceRead(BaseModel):
     id: str
     name: str
@@ -115,10 +116,11 @@ class DeviceRead(BaseModel):
     led: Literal["green", "red", "yellow", "off"] = "off"
     buzzer_enabled: bool = True
     sensors: dict = Field(default_factory=lambda: {"ultrasonic": False, "camera": True, "led": False, "buzzer": False})
-    claimable: bool = False             # not owned by anyone: the user can claim it
+    claimable: bool = False
     owned_by_me: bool = False
 
 
+# Tổng hợp tư thế của một ngày.
 class DailySummary(BaseModel):
     date: str
     score: int
@@ -129,17 +131,20 @@ class DailySummary(BaseModel):
     avg_neck_angle_deg: float
 
 
+# Một đoạn trạng thái trên dòng thời gian.
 class StatusSegment(BaseModel):
     start: str
     end: str
     status: UiStatus
 
 
+# Giá trị trung bình theo giờ.
 class HourValue(BaseModel):
     hour: int
     value: float | None
 
 
+# Cảnh báo trả về trang web.
 class PostureAlertRead(BaseModel):
     id: str
     ts: str
@@ -151,6 +156,7 @@ class PostureAlertRead(BaseModel):
     sos_sent: bool = False
 
 
+# Dữ liệu trang Dashboard.
 class DashboardData(BaseModel):
     today: DailySummary
     week: list[DailySummary]
@@ -160,5 +166,6 @@ class DashboardData(BaseModel):
     recent_alerts: list[PostureAlertRead]
 
 
+# Phản hồi chỉ có một thông báo.
 class MessageOut(BaseModel):
     message: str

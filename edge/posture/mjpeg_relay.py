@@ -1,19 +1,4 @@
-"""Re-serve the frames the edge worker already reads, so many viewers share one camera link.
-
-The ESP32-CAM stream server (firmware/app_httpd.cpp, CameraWebServer example) handles one
-/stream client at a time: its handler loops forever inside the server's only task, so a
-second viewer waits until the first one leaves. The worker therefore keeps the single link
-to the board and publishes every frame it processes here; the website's <img> and any other
-viewer read this relay instead of the board:
-
-    http://<this PC>:<port>/stream    MJPEG (multipart/x-mixed-replace), same format as the board
-    http://<this PC>:<port>/capture   newest JPEG
-    http://<this PC>:<port>/status    {"relay": true, "source": ..., "viewers": n, "frames": n}
-
-ESP32-CAM frames are forwarded as the board's own JPEG bytes (no re-encoding); webcam / video
-frames are JPEG-encoded only while someone is watching, so the relay costs nothing otherwise.
-"""
-
+# Phát lại video camera trên máy này ở cổng 81 cho nhiều người xem cùng lúc.
 from __future__ import annotations
 
 import json
@@ -25,21 +10,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import cv2
 import numpy as np
 
-BOUNDARY = "123456789000000000000987654321"     # same boundary as the ESP32 camera example
-STREAM_WAIT_S = 2.0       # no new frame for this long -> resend the last one (keeps the viewer,
-                          # and a write to a vanished viewer fails instead of hanging forever)
-SEND_TIMEOUT_S = 5.0      # a viewer that accepts no data for this long is dropped
+BOUNDARY = "123456789000000000000987654321"
+STREAM_WAIT_S = 2.0
+SEND_TIMEOUT_S = 5.0
 
 
+# Giữ JPEG mới nhất và chia cho mọi luồng người xem.
 class FrameRelay:
-    """Newest frame as JPEG, shared by any number of viewer threads.
-
-    Two producers:
-      * publish_jpeg(bytes): the ESP32-CAM's own JPEG (posture.mjpeg_reader), forwarded as is:
-        no decode / re-encode, original quality, the board's full frame rate;
-      * publish(ndarray): frames from a webcam or a video file, encoded only while watched.
-    """
-
+    # Khởi tạo bộ đệm và chất lượng nén.
     def __init__(self, quality: int = 85):
         self.quality = quality
         self._cond = threading.Condition()
@@ -47,28 +25,29 @@ class FrameRelay:
         self._frame: np.ndarray | None = None
         self._seq = 0
         self.viewers = 0
-        self.sent = 0                 # frames written to viewers (all viewers together)
+        self.sent = 0
         self.running = True
 
+    # Nhận khung hình thô mới từ worker.
     def publish(self, frame: np.ndarray) -> None:
-        """Called by the worker for each new frame (only keeps a reference when nobody watches)."""
         jpeg = self._encode(frame) if self.viewers > 0 else None
         with self._cond:
             self._frame, self._jpeg, self._seq = frame, jpeg, self._seq + 1
             self._cond.notify_all()
 
+    # Nhận byte JPEG của camera, chuyển tiếp nguyên vẹn.
     def publish_jpeg(self, jpeg: bytes) -> None:
-        """The camera's JPEG bytes, forwarded unchanged."""
         with self._cond:
             self._frame, self._jpeg, self._seq = None, jpeg, self._seq + 1
             self._cond.notify_all()
 
+    # Nén ảnh thành JPEG.
     def _encode(self, frame: np.ndarray) -> bytes | None:
         ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, self.quality])
         return buf.tobytes() if ok else None
 
+    # JPEG mới nhất, nén lúc cần nếu chỉ có ảnh thô.
     def _current(self) -> tuple[int, bytes | None]:
-        """Newest frame as JPEG; a raw frame published while nobody watched is encoded now, once."""
         with self._cond:
             seq, jpeg, frame = self._seq, self._jpeg, self._frame
         if jpeg is None and frame is not None:
@@ -78,35 +57,41 @@ class FrameRelay:
                     self._jpeg = jpeg
         return seq, jpeg
 
+    # Ảnh JPEG mới nhất cho đường dẫn capture.
     def snapshot(self) -> bytes | None:
-        """Newest frame as JPEG (for /capture)."""
         return self._current()[1]
 
+    # Số khung hình đã nhận.
     def frames(self) -> int:
         with self._cond:
             return self._seq
 
+    # Chờ có khung mới hơn seq hoặc hết thời gian.
     def wait_newer(self, seq: int, timeout: float = STREAM_WAIT_S) -> tuple[int, bytes | None]:
-        """Block until a frame newer than `seq` exists (or timeout / stop)."""
         with self._cond:
             self._cond.wait_for(lambda: self._seq != seq or not self.running, timeout)
             if self._seq == seq:
                 return seq, self._jpeg
         return self._current()
 
+    # Dừng relay và đánh thức người xem.
     def stop(self) -> None:
         with self._cond:
             self.running = False
             self._cond.notify_all()
 
 
+# Tạo lớp xử lý HTTP gắn với relay.
 def make_handler(relay: FrameRelay, source: str):
+    # Xử lý các đường dẫn stream, capture, status.
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
-        def log_message(self, fmt, *args) -> None:       # quiet, except viewers joining/leaving
+        # Tắt log mặc định của HTTP server.
+        def log_message(self, fmt, *args) -> None:
             pass
 
+        # Gửi header không cache và cho phép CORS.
         def _headers(self, content_type: str, length: int | None = None) -> None:
             self.send_header("Content-Type", content_type)
             if length is not None:
@@ -114,6 +99,7 @@ def make_handler(relay: FrameRelay, source: str):
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Cache-Control", "no-store")
 
+        # Định tuyến request GET.
         def do_GET(self) -> None:  # noqa: N802
             path = self.path.split("?")[0]
             if path == "/stream":
@@ -137,12 +123,14 @@ def make_handler(relay: FrameRelay, source: str):
                 return
             self.send_error(404)
 
+        # Gửi một phần JPEG của luồng multipart.
         def _write_part(self, jpeg: bytes) -> None:
             self.wfile.write(f"\r\n--{BOUNDARY}\r\nContent-Type: image/jpeg\r\n"
                              f"Content-Length: {len(jpeg)}\r\n\r\n".encode() + jpeg)
             self.wfile.flush()
             relay.sent += 1
 
+        # Gửi luồng MJPEG liên tục cho một người xem.
         def _stream(self) -> None:
             with relay._cond:
                 relay.viewers += 1
@@ -153,13 +141,12 @@ def make_handler(relay: FrameRelay, source: str):
                 self.send_response(200)
                 self._headers(f"multipart/x-mixed-replace;boundary={BOUNDARY}")
                 self.send_header("Connection", "close")
-                self.send_header("X-Accel-Buffering", "no")       # no buffering by a reverse proxy
+                self.send_header("X-Accel-Buffering", "no")
                 self.end_headers()
                 seq, jpeg = relay._current()
                 if jpeg is not None:
-                    self._write_part(jpeg)        # picture at once, not on the next camera frame
+                    self._write_part(jpeg)
                 while relay.running:
-                    # a new frame, or after STREAM_WAIT_S of silence the last one again (keep-alive)
                     seq, jpeg = relay.wait_newer(seq)
                     if jpeg is not None:
                         self._write_part(jpeg)
@@ -173,8 +160,8 @@ def make_handler(relay: FrameRelay, source: str):
     return Handler
 
 
+# IP LAN của máy này.
 def lan_ip() -> str:
-    """IP of the interface used for the default route (no packet is actually sent)."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(("8.8.8.8", 80))
@@ -185,15 +172,14 @@ def lan_ip() -> str:
         s.close()
 
 
+# HTTP server đa luồng của relay.
 class _RelayServer(ThreadingHTTPServer):
-    # On Windows SO_REUSEADDR lets a second program bind a port that is already in use
-    # (e.g. a second worker on 81) without any error; keep it only where it means "reuse after close".
     allow_reuse_address = sys.platform != "win32"
     daemon_threads = True
 
 
+# Chạy relay ở cổng cho trước trong luồng nền.
 def start_relay(relay: FrameRelay, port: int, source: str, host: str = "0.0.0.0") -> ThreadingHTTPServer:
-    """Serve `relay` on host:port in a daemon thread. Raises OSError if the port is taken."""
     server = _RelayServer((host, port), make_handler(relay, source))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server

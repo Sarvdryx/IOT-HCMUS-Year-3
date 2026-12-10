@@ -1,5 +1,4 @@
-"""Authentication business logic (register, login, refresh)."""
-
+# Nghiệp vụ xác thực: đăng ký, đăng nhập, cấp và làm mới token, tạo admin đầu tiên.
 import logging
 import uuid
 from dataclasses import dataclass
@@ -16,15 +15,16 @@ from app.schemas.user import UserCreate
 logger = logging.getLogger(__name__)
 
 
+# Lỗi nghiệp vụ kèm mã HTTP.
 class AuthError(Exception):
-    """Business-rule failure; `status_code` maps directly to an HTTP response."""
-
+    # Lưu thông báo và mã HTTP.
     def __init__(self, detail: str, status_code: int = 400) -> None:
         super().__init__(detail)
         self.detail = detail
         self.status_code = status_code
 
 
+# Cặp access token và refresh token.
 @dataclass(frozen=True)
 class TokenPair:
     access_token: str
@@ -33,11 +33,10 @@ class TokenPair:
     user: User
 
 
-# A valid hash of a random string; used to equalise timing when the user doesn't exist
-# so attackers can't enumerate accounts by measuring response time.
 _DUMMY_HASH = security.hash_password(uuid.uuid4().hex)
 
 
+# Tạo tài khoản mới sau khi kiểm tra trùng.
 async def register(db: AsyncSession, data: UserCreate) -> User:
     if await user_crud.get_by_email(db, data.email):
         raise AuthError("Email is already registered", 409)
@@ -50,13 +49,14 @@ async def register(db: AsyncSession, data: UserCreate) -> User:
             username=data.username,
             hashed_password=security.hash_password(data.password),
             full_name=data.full_name,
-            role=UserRole.USER,  # public signup can never self-assign admin
+            role=UserRole.USER,
         )
-    except IntegrityError as exc:  # race between the checks above and the insert
+    except IntegrityError as exc:
         await db.rollback()
         raise AuthError("Email or username already exists", 409) from exc
 
 
+# Kiểm tra thông tin đăng nhập.
 async def authenticate(db: AsyncSession, identifier: str, password: str) -> User:
     user = await user_crud.get_by_login(db, identifier)
     if user is None:
@@ -69,6 +69,7 @@ async def authenticate(db: AsyncSession, identifier: str, password: str) -> User
     return user
 
 
+# Cấp cặp token cho người dùng.
 def issue_tokens(user: User) -> TokenPair:
     return TokenPair(
         access_token=security.create_access_token(str(user.uuid), user.role.value, user.token_version),
@@ -78,8 +79,8 @@ def issue_tokens(user: User) -> TokenPair:
     )
 
 
+# Kiểm tra refresh token và cấp cặp token mới.
 async def refresh(db: AsyncSession, refresh_token: str | None) -> TokenPair:
-    """Validate a refresh token and rotate: returns a brand-new access + refresh pair."""
     if not refresh_token:
         raise AuthError("Missing refresh token", 401)
     try:
@@ -91,13 +92,13 @@ async def refresh(db: AsyncSession, refresh_token: str | None) -> TokenPair:
     user = await user_crud.get_by_uuid(db, user_uuid)
     if user is None or not user.is_active:
         raise AuthError("Invalid refresh token", 401)
-    if payload.get("ver", 0) != user.token_version:  # password changed/reset since this token was issued
+    if payload.get("ver", 0) != user.token_version:
         raise AuthError("Session expired, please sign in again", 401)
     return issue_tokens(user)
 
 
+# Tạo admin đầu tiên từ biến môi trường nếu chưa có.
 async def bootstrap_admin(db: AsyncSession) -> None:
-    """Create the first admin from env vars if configured and not yet present."""
     if not settings.FIRST_ADMIN_EMAIL or not settings.FIRST_ADMIN_PASSWORD:
         return
     if await user_crud.get_by_email(db, settings.FIRST_ADMIN_EMAIL):
@@ -115,5 +116,5 @@ async def bootstrap_admin(db: AsyncSession) -> None:
             role=UserRole.ADMIN,
         )
         logger.info("Created initial admin %r", settings.FIRST_ADMIN_EMAIL)
-    except IntegrityError:  # another replica created it concurrently
+    except IntegrityError:
         await db.rollback()

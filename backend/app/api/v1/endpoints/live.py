@@ -1,11 +1,4 @@
-"""Live posture: the edge worker pushes, the website reads.
-
-  POST /edge/state   edge worker, header X-Edge-Token: <EDGE_TOKEN from .env>
-                     -> replies with the owner's settings (EdgeConfig) for the worker to apply
-  GET  /edge/cameras edge worker: ESP32-CAMs heard on UDP (the backend owns that port)
-  GET  /live/state   signed-in user: their device, or an unclaimed one (to claim it)
-"""
-
+# Endpoint trạng thái trực tiếp: edge worker đẩy kết quả AI lên, trang Live đọc về.
 import secrets
 from typing import Annotated
 
@@ -23,6 +16,7 @@ from app.services.wifi import monitor
 router = APIRouter(tags=["live"])
 
 
+# Kiểm tra header X-Edge-Token của edge worker.
 def _check_edge_token(token: str | None) -> None:
     expected = settings.EDGE_TOKEN
     if not expected:
@@ -31,6 +25,7 @@ def _check_edge_token(token: str | None) -> None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid edge token")
 
 
+# Nhận trạng thái tư thế từ edge worker và trả về cài đặt của chủ thiết bị.
 @router.post("/edge/state", response_model=EdgeConfig)
 async def push_state(state: EdgeState, db: DbSession,
                      x_edge_token: Annotated[str | None, Header()] = None) -> EdgeConfig:
@@ -38,13 +33,14 @@ async def push_state(state: EdgeState, db: DbSession,
     return await monitoring.ingest(db, state)
 
 
+# Danh sách ESP32-CAM backend nghe được qua UDP để edge worker tự tìm camera.
 @router.get("/edge/cameras", response_model=CameraDiscovery)
 async def edge_cameras(x_edge_token: Annotated[str | None, Header()] = None) -> CameraDiscovery:
-    """Lets the worker find the ESP32-CAM by itself (live_posture.py --source auto)."""
     _check_edge_token(x_edge_token)
     return monitor.camera_snapshot()
 
 
+# Trạng thái trực tiếp của thiết bị người dùng cho trang Live.
 @router.get("/live/state", response_model=LiveState)
 async def get_state(user: CurrentUser) -> LiveState:
     rt = live_store.for_user(user.id)

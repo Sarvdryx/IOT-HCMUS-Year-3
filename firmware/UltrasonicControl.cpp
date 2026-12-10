@@ -1,29 +1,27 @@
-
+// Đo khoảng cách người ngồi bằng cảm biến siêu âm HC-SR04, lọc trung vị.
 #include <Arduino.h>
 
 #include "UltrasonicControl.h"
 
-// Measures only. The LED and buzzer are decided by the edge AI worker (OutputControl), which
-// reads this distance through GET/POST /output and raises "too close" itself.
 namespace {
-    // HC-SR04 pins (UART pins, free after RemoteSerial.stopUART())
     constexpr uint8_t TRIG_PIN = 1;
     constexpr uint8_t ECHO_PIN = 3;
 
     constexpr unsigned long READ_INTERVAL_MS = 100;
-    constexpr unsigned long ECHO_TIMEOUT_US = 25000;     // ~4 m
-    constexpr float MIN_CM = 2.0f;                        // HC-SR04 range
+    constexpr unsigned long ECHO_TIMEOUT_US = 25000;
+    constexpr float MIN_CM = 2.0f;
     constexpr float MAX_CM = 400.0f;
-    constexpr unsigned long STALE_MS = 1000;              // no valid echo for this long -> unknown
+    constexpr unsigned long STALE_MS = 1000;
 
-    constexpr int WINDOW = 5;                             // median of the last readings: one noisy echo
-    float readings[WINDOW];                               // cannot fake a "very close" distance
+    constexpr int WINDOW = 5;
+    float readings[WINDOW];
     int count = 0;
     int next = 0;
 
     unsigned long lastRead = 0;
     unsigned long lastValid = 0;
 
+    // Đo một lần, trả về cm hoặc âm nếu không có tiếng vọng.
     float measureDistance()
     {
         digitalWrite(TRIG_PIN, LOW);
@@ -41,7 +39,7 @@ namespace {
 }
 
 namespace UltrasonicControl {
-
+    // Khởi tạo chân TRIG và ECHO.
     void begin()
     {
         pinMode(TRIG_PIN, OUTPUT);
@@ -52,6 +50,7 @@ namespace UltrasonicControl {
         Serial.println("Ultrasonic module initialized");
     }
 
+    // Trung vị các lần đo gần đây, âm nếu số liệu cũ.
     float getDistance()
     {
         if (count == 0 || millis() - lastValid > STALE_MS) {
@@ -61,7 +60,7 @@ namespace UltrasonicControl {
         for (int i = 0; i < count; i++) {
             sorted[i] = readings[i];
         }
-        for (int i = 1; i < count; i++) {                 // insertion sort, at most 5 values
+        for (int i = 1; i < count; i++) {
             float v = sorted[i];
             int j = i - 1;
             while (j >= 0 && sorted[j] > v) {
@@ -73,6 +72,7 @@ namespace UltrasonicControl {
         return sorted[count / 2];
     }
 
+    // Đo định kỳ và lưu kết quả hợp lệ.
     void update()
     {
         if (millis() - lastRead < READ_INTERVAL_MS) {
@@ -82,7 +82,7 @@ namespace UltrasonicControl {
 
         float d = measureDistance();
         if (d < MIN_CM || d > MAX_CM) {
-            return;                                       // no echo or out of range: ignore
+            return;
         }
         readings[next] = d;
         next = (next + 1) % WINDOW;

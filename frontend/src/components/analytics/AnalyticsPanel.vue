@@ -1,5 +1,5 @@
+<!-- Khối Phân tích chuyên sâu trên trang Lịch sử: bảng cảnh báo, thời gian sửa tư thế, bản đồ nhiệt, phiên ngồi. -->
 <script setup lang="ts">
-/** History -> Phân tích: alerts, reaction time, sessions, fatigue, weekday x hour heatmap, insights. */
 import { computed, ref, watch } from 'vue'
 import { iotApi, type HistoryRange } from '@/api/iot'
 import ColumnChart from '@/components/charts/ColumnChart.vue'
@@ -17,6 +17,7 @@ const props = defineProps<{ range: HistoryRange }>()
 
 const data = ref<AnalyticsData | null>(null)
 const failed = ref(false)
+// Tải số liệu phân tích.
 async function load(): Promise<void> {
   data.value = null
   failed.value = false
@@ -31,6 +32,7 @@ watch(() => props.range, load, { immediate: true })
 const PERIOD = { week: '7 ngày', month: '30 ngày', quarter: '90 ngày' } as const
 const prevLabel = computed(() => `${PERIOD[props.range]} trước đó`)
 
+// Định dạng số giây.
 function fmtSec(s: number | null): string {
   if (s === null) return '—'
   const r = Math.round(s)
@@ -38,7 +40,9 @@ function fmtSec(s: number | null): string {
   const m = Math.floor(r / 60)
   return r % 60 ? `${m} phút ${r % 60} giây` : `${m} phút`
 }
+// Định dạng số phút.
 const fmtMin = (m: number | null) => (m === null ? '—' : m >= 60 ? `${Math.floor(m / 60)} giờ ${Math.round(m % 60)} phút` : `${Math.round(m)} phút`)
+// Định dạng phần trăm.
 const pct = (x: number | null) => (x === null ? '—' : `${Math.round(x * 100)}%`)
 
 const fix = computed(() => data.value?.fix_time ?? null)
@@ -63,11 +67,11 @@ const fatigueHours = computed(() => Math.round(fatigue.value.reduce((s, b) => s 
 
 const alerts = computed(() => data.value?.alerts_by_type ?? [])
 const totalAlerts = computed(() => alerts.value.reduce((s, a) => s + a.count, 0))
+// Mức tăng giảm so với kỳ trước kèm màu.
 function change(a: AlertTypeStat): { text: string; cls: string } {
   if (a.prev_count === 0) return a.count ? { text: 'mới', cls: 'text-muted' } : { text: '—', cls: 'text-muted' }
   const d = Math.round(((a.count - a.prev_count) / a.prev_count) * 100)
   if (d === 0) return { text: '0%', cls: 'text-muted' }
-  // fewer alerts is the good direction; the arrow carries it, the colour only repeats it
   return d < 0 ? { text: `↓ ${-d}%`, cls: 'text-safe' } : { text: `↑ ${d}%`, cls: 'text-alert' }
 }
 
@@ -90,7 +94,6 @@ const TONE = {
 
     <p v-if="failed" class="text-sm text-alert">Không tải được số liệu phân tích. Thử tải lại trang.</p>
 
-    <!-- 7. insights -->
     <div class="bento grid-cols-1">
       <BentoCell eyebrow="Nhận xét" title="Điều đáng chú ý">
         <SkeletonBlock v-if="!data" height="120px" />
@@ -103,7 +106,6 @@ const TONE = {
       </BentoCell>
     </div>
 
-    <!-- 2 + 4. reaction time and sessions -->
     <div class="bento grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
       <StatTile label="Thời gian sửa tư thế" :value="data ? fmtSec(fix?.avg_s ?? null) : null" :caption="data ? fixCaption : undefined" :tone="fixTone" />
       <StatTile
@@ -124,7 +126,6 @@ const TONE = {
       />
     </div>
 
-    <!-- 2 (trend) + 5. fatigue -->
     <div class="bento grid-cols-1 xl:grid-cols-2">
       <BentoCell eyebrow="Hiệu quả nhắc nhở" title="Thời gian sửa tư thế sau khi đèn đỏ (giây)">
         <SkeletonBlock v-if="!data" height="220px" />
@@ -150,7 +151,6 @@ const TONE = {
       </BentoCell>
     </div>
 
-    <!-- 3. heatmap -->
     <div class="bento grid-cols-1">
       <BentoCell eyebrow="Theo thời gian trong tuần" title="Khi nào bạn hay ngồi sai">
         <SkeletonBlock v-if="!data" height="240px" />
@@ -159,7 +159,6 @@ const TONE = {
       </BentoCell>
     </div>
 
-    <!-- 1. alerts by type -->
     <div class="bento grid-cols-1">
       <BentoCell eyebrow="Cảnh báo" :title="`Tổng hợp theo loại (${totalAlerts} lần)`" flush>
         <SkeletonBlock v-if="!data" height="200px" class="m-8" />

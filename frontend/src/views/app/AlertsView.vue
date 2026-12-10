@@ -1,3 +1,4 @@
+<!-- Trang Cảnh báo: danh sách, lọc, đánh dấu đã xem. -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { getErrorMessage } from '@/api/http'
@@ -15,10 +16,12 @@ import { fmtDateTime, fmtDuration, timeAgo } from '@/utils/format'
 
 const { data, loading } = useAsync(iotApi.alerts)
 const toast = useToastStore()
+// Bộ lọc danh sách.
 type Filter = 'all' | 'unread' | AlertType
 const filter = ref<Filter>('all')
 const acked = ref(new Set<string>())
 
+// Cảnh báo đã xem chưa.
 const isAcked = (a: PostureAlert) => a.acknowledged || acked.value.has(a.id)
 const list = computed(() =>
   (data.value ?? []).filter((a) => (filter.value === 'all' ? true : filter.value === 'unread' ? !isAcked(a) : a.type === filter.value)),
@@ -33,6 +36,7 @@ const ICON: Record<AlertType, string> = {
   drowsy: 'clock',
   device_offline: 'wifiOff',
 }
+// Đánh dấu đã xem một cảnh báo.
 async function ack(a: PostureAlert): Promise<void> {
   acked.value = new Set([...acked.value, a.id])
   try {
@@ -41,6 +45,7 @@ async function ack(a: PostureAlert): Promise<void> {
     toast.error(getErrorMessage(err))
   }
 }
+// Đánh dấu đã xem tất cả.
 async function ackAll(): Promise<void> {
   acked.value = new Set((data.value ?? []).map((a) => a.id))
   try {

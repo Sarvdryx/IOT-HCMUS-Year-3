@@ -1,28 +1,24 @@
+<!-- Biểu đồ cột SVG có tooltip. -->
 <script setup lang="ts">
-/**
- * Column chart, one or more stacked series. Sharp bars (CLAUDE.md: radius 0 or 8px),
- * <= 24px wide, 2px surface gap between stacked segments, hairline grid, hover tooltip.
- * Legend is rendered for >= 2 series; a single series is named by the panel title.
- */
 import { computed, ref } from 'vue'
 import { useElementWidth } from '@/composables/useElementWidth'
 import { compact, niceTicks } from './chartUtils'
 
+// Một chuỗi số liệu.
 interface Series {
   key: string
   label: string
-  color: string // CSS var() or hex
+  color: string
 }
 
 const props = withDefaults(
   defineProps<{
     labels: string[]
     series: Series[]
-    values: Record<string, number[]> // series.key -> values aligned with labels
+    values: Record<string, number[]>
     unit?: string
     height?: number
     highlightLast?: boolean
-    /** Accessible description of the chart (screen readers). */
     summary: string
   }>(),
   { unit: '', height: 220, highlightLast: false },
@@ -40,6 +36,7 @@ const plotW = computed(() => Math.max(0, width.value - PAD.left - PAD.right))
 const plotH = computed(() => props.height - PAD.top - PAD.bottom)
 const band = computed(() => plotW.value / Math.max(1, props.labels.length))
 const barW = computed(() => Math.min(24, band.value * 0.6))
+// Đổi giá trị sang tọa độ dọc.
 const y = (v: number) => PAD.top + plotH.value - (v / yMax.value) * plotH.value
 
 const bars = computed(() =>
@@ -51,15 +48,15 @@ const bars = computed(() =>
       const y0 = y(acc)
       acc += v
       const y1 = y(acc)
-      const gap = si > 0 && v > 0 ? 2 : 0 // 2px surface gap between stacked segments
+      const gap = si > 0 && v > 0 ? 2 : 0
       return { key: se.key, color: se.color, x: cx - barW.value / 2, y: y1, h: Math.max(0, y0 - y1 - gap), v }
     })
     return { label, cx, segs, total: acc, i }
   }),
 )
 
-// Show at most ~10 x labels so they never collide.
 const labelEvery = computed(() => Math.max(1, Math.ceil(props.labels.length / Math.max(2, Math.floor(plotW.value / 56)))))
+// Định dạng giá trị kèm đơn vị.
 const fmt = (v: number) => `${Math.round(v * 10) / 10}${props.unit ? ` ${props.unit}` : ''}`
 const tip = computed(() => (hover.value === null ? null : bars.value[hover.value] ?? null))
 const tipLeft = computed(() => (tip.value ? Math.min(Math.max(tip.value.cx, 80), width.value - 80) : 0))
@@ -74,7 +71,6 @@ const tipLeft = computed(() => (tip.value ? Math.min(Math.max(tip.value.cx, 80),
     </div>
     <div ref="root" class="relative w-full" :style="{ height: `${height}px` }">
       <svg :width="width" :height="height" role="img" :aria-label="summary" class="block">
-        <!-- grid + y ticks -->
         <g>
           <template v-for="t in ticks" :key="t">
             <line :x1="PAD.left" :x2="width - PAD.right" :y1="y(t)" :y2="y(t)" stroke="var(--color-line)" stroke-width="1" />
@@ -83,7 +79,6 @@ const tipLeft = computed(() => (tip.value ? Math.min(Math.max(tip.value.cx, 80),
             </text>
           </template>
         </g>
-        <!-- bars -->
         <g v-for="b in bars" :key="b.i">
           <rect
             v-for="s in b.segs"
@@ -105,7 +100,6 @@ const tipLeft = computed(() => (tip.value ? Math.min(Math.max(tip.value.cx, 80),
           >
             {{ b.label }}
           </text>
-          <!-- hit target: the whole band, bigger than the mark -->
           <rect
             :x="b.cx - band / 2"
             :y="PAD.top"

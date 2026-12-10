@@ -1,16 +1,4 @@
-"""Reusable FastAPI dependencies: DB session, current user, role guards (RBAC).
-
-Usage:
-    @router.get("/me")
-    async def me(user: CurrentUser): ...
-
-    @router.get("/admin-only", dependencies=[Depends(require_roles(UserRole.ADMIN))])
-    async def admin_only(): ...
-
-    # or, when you need the admin object itself:
-    async def handler(admin: AdminUser): ...
-"""
-
+# Các dependency dùng chung cho endpoint: lấy người dùng hiện tại, kiểm tra quyền, lấy IP.
 import uuid
 from collections.abc import Awaitable, Callable
 from typing import Annotated
@@ -36,6 +24,7 @@ _credentials_exception = HTTPException(
 )
 
 
+# Giải mã access token và trả về người dùng đang đăng nhập.
 async def get_current_user(db: DbSession, token: Annotated[str, Depends(oauth2_scheme)]) -> User:
     try:
         payload = security.decode_token(token, security.TokenType.ACCESS)
@@ -43,11 +32,8 @@ async def get_current_user(db: DbSession, token: Annotated[str, Depends(oauth2_s
     except (security.TokenError, ValueError):
         raise _credentials_exception from None
 
-    # Role is re-read from the DB on every request, so a demotion/ban takes effect
-    # immediately instead of waiting for the access token to expire.
     user = await user_crud.get_by_uuid(db, user_uuid)
     if user is None or payload.get("ver", 0) != user.token_version:
-        # unknown user, or token issued before the last password change/reset
         raise _credentials_exception
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled")
@@ -57,10 +43,11 @@ async def get_current_user(db: DbSession, token: Annotated[str, Depends(oauth2_s
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
+# Tạo dependency chỉ cho phép các vai trò được liệt kê.
 def require_roles(*roles: UserRole) -> Callable[[User], Awaitable[User]]:
-    """Dependency factory: allow only users whose role is in `roles`."""
     allowed = set(roles)
 
+    # Từ chối nếu vai trò người dùng không nằm trong danh sách.
     async def _checker(user: CurrentUser) -> User:
         if user.role not in allowed:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
@@ -72,6 +59,6 @@ def require_roles(*roles: UserRole) -> Callable[[User], Awaitable[User]]:
 AdminUser = Annotated[User, Depends(require_roles(UserRole.ADMIN))]
 
 
+# Lấy IP thật của client phía sau Nginx.
 def client_ip(request: Request) -> str:
-    """Real client IP (uvicorn runs with --proxy-headers behind Nginx)."""
     return request.client.host if request.client else "unknown"

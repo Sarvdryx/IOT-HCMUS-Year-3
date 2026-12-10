@@ -1,3 +1,4 @@
+// Cấu hình Vite: plugin Vue, Tailwind, alias @ và proxy API khi chạy dev.
 import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
@@ -10,8 +11,6 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    // Same-origin proxy in dev, mirroring Nginx in production -> the HttpOnly
-    // refresh cookie (SameSite=Strict) works without CORS gymnastics.
     proxy: {
       '/api': { target: process.env.VITE_PROXY_TARGET ?? 'http://localhost:8000', changeOrigin: true },
     },

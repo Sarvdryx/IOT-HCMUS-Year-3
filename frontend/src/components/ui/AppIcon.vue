@@ -1,5 +1,5 @@
+<!-- Bộ icon SVG dùng trong app. -->
 <script setup lang="ts">
-/** Tiny inline icon set (stroke icons, 24x24) — no external icon dependency. */
 const paths: Record<string, string> = {
   mail: 'M3 6.75A1.75 1.75 0 0 1 4.75 5h14.5A1.75 1.75 0 0 1 21 6.75v10.5A1.75 1.75 0 0 1 19.25 19H4.75A1.75 1.75 0 0 1 3 17.25V6.75Zm.5.25 8.5 6 8.5-6',
   user: 'M15.75 7.5a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.1a7.5 7.5 0 0 1 15 0',

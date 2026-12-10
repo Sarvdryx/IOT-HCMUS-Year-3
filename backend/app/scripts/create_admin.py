@@ -1,9 +1,4 @@
-"""CLI: create (or promote) an admin account.
-
-    docker compose exec backend python -m app.scripts.create_admin \
-        --email admin@example.com --username admin --password 'S3cure-pass'
-"""
-
+# Lệnh tạo tài khoản admin từ dòng lệnh.
 import argparse
 import asyncio
 
@@ -13,6 +8,7 @@ from app.db.session import AsyncSessionLocal
 from app.models.user import UserRole
 
 
+# Đọc tham số và tạo admin.
 async def main(email: str, username: str, password: str) -> None:
     async with AsyncSessionLocal() as db:
         existing = await user_crud.get_by_email(db, email)

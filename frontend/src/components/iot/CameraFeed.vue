@@ -1,10 +1,5 @@
+<!-- Khung video camera có vẽ khung xương AI, tự kết nối lại khi mất luồng. -->
 <script setup lang="ts">
-/**
- * ESP32-CAM viewport with the pose skeleton overlaid in Cyber Blue (CLAUDE.md: data lines only).
- * Without a stream URL it renders a simulated silhouette. A stream URL displays
- * MJPEG directly; pausing removes the image to close the streaming connection.
- * A failed stream (edge worker restarted, Wi-Fi blip) is retried by itself: 1 s, 2 s, 4 s, then every 5 s.
- */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { Keypoints, PostureStatus } from '@/types/iot'
 
@@ -22,17 +17,18 @@ const props = withDefaults(
 )
 
 const streamFailed = ref(false)
-const attempt = ref(0)              // retries since the last good start; also busts the image cache
+const attempt = ref(0)
 let retryTimer: number | undefined
 const RETRY_MS = [1000, 2000, 4000, 5000]
 
+// Hẹn giờ thử lại khi luồng video lỗi.
 function onStreamError(): void {
   streamFailed.value = true
   window.clearTimeout(retryTimer)
   const wait = RETRY_MS[Math.min(attempt.value, RETRY_MS.length - 1)]
   retryTimer = window.setTimeout(() => {
     attempt.value += 1
-    streamFailed.value = false        // mount a fresh <img>; a new error schedules the next retry
+    streamFailed.value = false
   }, wait)
 }
 watch(() => [props.streamUrl, props.paused], () => {
@@ -55,6 +51,7 @@ const streamLabel = computed(() => {
 
 const W = 640
 const H = 480
+// Đổi tọa độ chuẩn hóa sang tọa độ khung vẽ.
 const P = (p: { x: number; y: number }) => ({ x: p.x * W, y: p.y * H })
 const k = computed(() => {
   if (!props.keypoints) return null
@@ -83,7 +80,7 @@ const bones = computed(() => {
   ]
 })
 const joints = computed(() => (k.value ? Object.values(k.value) : []))
-// Plain function (not computed): re-evaluated on every render, i.e. on every new frame.
+// Giờ hiện tại để hiển thị góc khung.
 const timeNow = () => new Date().toLocaleTimeString('vi-VN')
 </script>
 
@@ -100,13 +97,11 @@ const timeNow = () => new Date().toLocaleTimeString('vi-VN')
     />
 
     <svg :viewBox="`0 0 ${W} ${H}`" class="absolute inset-0 size-full" aria-hidden="true">
-      <!-- simulated silhouette (only without a real stream) -->
       <g v-if="!streamUrl && k" fill="#ffffff" fill-opacity="0.06">
         <circle :cx="k.head.x" :cy="k.head.y" r="46" />
         <path :d="`M${k.ls.x - 20},${k.ls.y} Q${k.neck.x},${k.neck.y - 20} ${k.rs.x + 20},${k.rs.y} L${k.rh.x + 30},${H} L${k.lh.x - 30},${H} Z`" />
       </g>
 
-      <!-- vertical reference through the hip: deviation of the neck from it = forward head -->
       <line v-if="k" :x1="k.hip.x" :y1="k.hip.y" :x2="k.hip.x" y2="40" stroke="#0EA5E9" stroke-opacity="0.35" stroke-width="1" />
 
       <g v-if="k" stroke="#0EA5E9" stroke-width="3" stroke-linecap="round">
@@ -114,12 +109,10 @@ const timeNow = () => new Date().toLocaleTimeString('vi-VN')
       </g>
       <g v-if="k">
         <circle v-for="(j, i) in joints" :key="i" :cx="j.x" :cy="j.y" r="7" fill="#111827" stroke="#0EA5E9" stroke-width="3" />
-        <!-- neck joint carries the verdict colour -->
         <circle :cx="k.neck.x" :cy="k.neck.y" r="9" :fill="status === 'bad' ? '#DC2626' : '#059669'" stroke="#111827" stroke-width="3" />
       </g>
     </svg>
 
-    <!-- HUD -->
     <div class="absolute inset-x-0 top-0 flex items-center justify-between px-4 py-3 text-[11px] font-medium tracking-[0.08em] text-white/80 uppercase">
       <span class="flex items-center gap-2">
         <span class="size-2 rounded-md" :class="paused || streamFailed ? 'bg-white/50' : 'animate-pulse-dot bg-alert'" />

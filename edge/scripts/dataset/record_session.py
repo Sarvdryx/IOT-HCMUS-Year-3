@@ -1,29 +1,4 @@
-"""Record a guided posture-data session from the ESP32-CAM (or a webcam).
-
-The sitter is walked through the posture script in record_script.yaml: the
-preview shows the current posture and a countdown, and every change is
-announced with a beep plus a Vietnamese voice prompt. Because the script
-decides when each posture starts, the recording comes out already labelled.
-
-Output (edge/datasets/raw/):
-    <base>.mp4            clean video, no overlay
-    <base>_frames.csv     frame_idx, t_s, segment_id   (real timestamp per frame)
-    <base>_segments.csv   segment_id, label, start_s, end_s, usable_from_s, bad, note
-and one row appended to edge/datasets/manifest.csv.
-<base> = <person>_<session>_<angle>_<light>, e.g. p01_s01_45_bright.
-
-Keys:
-    SPACE  start / pause (resuming restarts the paused segment from the beginning)
-    X      mark the current segment bad (the previous one if pressed within 3 s of a change)
-    Q/ESC  stop and save
-
-Examples:
-    python scripts/record_session.py --person p01 --session s01 --angle 45 --light bright --source 0
-    python scripts/record_session.py --person p01 --session s01 --angle 45 --light bright \
-        --source http://192.168.1.50:81/stream
-    python scripts/record_session.py --person p99 --session s01 --angle 45 --light bright --scale 0.1   # dry run
-"""
-
+# Quay video dataset tư thế có hướng dẫn bằng chữ, tiếng bíp và giọng nói.
 from __future__ import annotations
 
 import argparse
@@ -46,13 +21,13 @@ import cv2
 import numpy as np
 import yaml
 
-EDGE_DIR = Path(__file__).resolve().parents[1]
+EDGE_DIR = Path(__file__).resolve().parents[2]
 DATASETS = EDGE_DIR / "datasets"
 TTS_CACHE = EDGE_DIR / ".cache" / "tts"
 
 COUNTDOWN_S = 3
-LATE_MARK_S = 3.0  # X pressed this soon after a change marks the previous segment
-GAP_S = 1.0  # a frame gap longer than this is noted on the segment
+LATE_MARK_S = 3.0
+GAP_S = 1.0
 SAY_PAUSE = "Tạm dừng."
 SAY_DONE = "Hoàn thành. Cảm ơn bạn."
 
@@ -66,22 +41,16 @@ WHITE, GRAY = (255, 255, 255), (175, 175, 175)
 GREEN, ORANGE, RED = (70, 220, 100), (255, 170, 40), (255, 75, 75)
 
 
+# Bỏ dấu tiếng Việt.
 def ascii_fold(text: str) -> str:
     text = text.replace("đ", "d").replace("Đ", "D")
     text = "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
     return text.encode("ascii", "ignore").decode()
 
 
-# --------------------------------------------------------------------------- capture
-
-
+# Đọc camera trong luồng nền, chỉ giữ khung mới nhất.
 class LatestFrameReader:
-    """Reads the camera on a background thread and keeps only the newest frame.
-
-    Reading an MJPEG stream in the main loop lets frames pile up in the buffer and
-    the preview drifts seconds behind; here old frames are simply overwritten.
-    """
-
+    # Lưu nguồn camera.
     def __init__(self, source: int | str, width: int, height: int):
         self.source = source
         self.size = (width, height)
@@ -92,18 +61,22 @@ class LatestFrameReader:
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="capture", daemon=True)
 
+    # Bắt đầu luồng đọc.
     def start(self) -> LatestFrameReader:
         self._thread.start()
         return self
 
+    # Dừng luồng đọc.
     def stop(self) -> None:
         self._stop.set()
         self._thread.join(timeout=2)
 
+    # Khung hình mới nhất.
     def latest(self) -> tuple[int, float, np.ndarray | None]:
         with self._lock:
             return self._seq, self._ts, self._frame
 
+    # Mở camera.
     def _open(self) -> cv2.VideoCapture:
         if isinstance(self.source, int):
             backend = cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY
@@ -115,6 +88,7 @@ class LatestFrameReader:
         cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         return cap
 
+    # Vòng lặp đọc khung hình.
     def _run(self) -> None:
         while not self._stop.is_set():
             cap = self._open()
@@ -122,7 +96,6 @@ class LatestFrameReader:
                 cap.release()
                 self._stop.wait(1.0)
                 continue
-            # a video file is replayed at its own fps so it behaves like a live camera
             delay = 1.0 / (cap.get(cv2.CAP_PROP_FPS) or 15) if self.is_file else 0.0
             while not self._stop.is_set():
                 ok, frame = cap.read()
@@ -140,29 +113,25 @@ class LatestFrameReader:
             self._stop.wait(0.5)
 
 
-# --------------------------------------------------------------------------- prompts
-
-
+# Phát tiếng bíp và giọng nói tiếng Việt trong luồng riêng.
 class Prompter:
-    """Beeps and Vietnamese voice prompts on a worker thread, so capture never blocks.
-
-    Windows SAPI usually ships without a Vietnamese voice, so prompts are generated
-    once with edge-tts (or gTTS) into edge/.cache/tts and replayed from there.
-    """
-
+    # Chuẩn bị giọng nói và hàng đợi.
     def __init__(self, engine: str, voice: str, texts: list[str]):
         self._q: queue.Queue = queue.Queue()
         self._clips = self._prepare(engine, voice, texts) if engine != "off" else {}
         threading.Thread(target=self._run, name="prompter", daemon=True).start()
 
+    # Xếp một tiếng bíp vào hàng đợi.
     def beep(self, freq: int = 1200, ms: int = 120) -> None:
         self._q.put(("beep", freq, ms))
 
+    # Xếp một câu nói vào hàng đợi.
     def say(self, text: str) -> None:
         self.beep()
         if text in self._clips:
             self._q.put(("play", self._clips[text]))
 
+    # Tạo trước file giọng nói cho mọi câu nhắc.
     @staticmethod
     def _prepare(engine: str, voice: str, texts: list[str]) -> dict[str, Path]:
         if sys.platform != "win32":
@@ -177,6 +146,7 @@ class Prompter:
             try:
                 import edge_tts
 
+                # Tạo file mp3 bằng edge-tts.
                 def make_edge(text: str, path: Path) -> None:
                     asyncio.run(edge_tts.Communicate(text, voice).save(str(path)))
 
@@ -206,7 +176,7 @@ class Prompter:
                         make(text, tmp)
                         tmp.replace(path)
                     clips[text] = path
-            except Exception as exc:  # network down, voice name wrong, ...
+            except Exception as exc:
                 print(f"[voice] {name} lỗi: {exc}")
                 continue
             print(f"[voice] {len(clips)} câu nhắc sẵn sàng ({name})")
@@ -214,6 +184,7 @@ class Prompter:
         print("[voice] không tạo được giọng nói (lần đầu cần Internet) → chỉ dùng tiếng bíp")
         return {}
 
+    # Vòng lặp phát âm thanh.
     def _run(self) -> None:
         while True:
             kind, *args = self._q.get()
@@ -225,6 +196,7 @@ class Prompter:
             except Exception as exc:
                 print(f"[voice] lỗi phát âm thanh: {exc}")
 
+    # Phát tiếng bíp.
     @staticmethod
     def _beep(freq: int, ms: int) -> None:
         if sys.platform == "win32":
@@ -235,6 +207,7 @@ class Prompter:
             sys.stdout.write("\a")
             sys.stdout.flush()
 
+    # Phát một file âm thanh.
     @staticmethod
     def _play(path: Path) -> None:
         if sys.platform == "win32":
@@ -256,18 +229,15 @@ class Prompter:
                 time.sleep(0.05)
 
 
-# --------------------------------------------------------------------------- overlay
-
-
+# Vẽ bảng nhắc tiếng Việt lên khung hình.
 class Overlay:
-    """Draws the prompt panel on a copy of the frame; Pillow is used so Vietnamese renders."""
-
     FONT_CANDIDATES = (
         "C:/Windows/Fonts/arial.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/System/Library/Fonts/Supplemental/Arial.ttf",
     )
 
+    # Nạp font và kích thước bảng chữ.
     def __init__(self):
         self._fonts: dict[int, object] = {}
         self._font_path = None
@@ -280,6 +250,7 @@ class Overlay:
         if self._font_path is None:
             print("[overlay] thiếu Pillow hoặc font Unicode → chữ trên preview không dấu")
 
+    # Nạp font theo cỡ chữ.
     def _font(self, size: int):
         from PIL import ImageFont
 
@@ -287,8 +258,8 @@ class Overlay:
             self._fonts[size] = ImageFont.truetype(self._font_path, size)
         return self._fonts[size]
 
+    # Vẽ các dòng chữ lên bảng tối.
     def render(self, frame: np.ndarray, lines: list[tuple[str, tuple, float]]) -> np.ndarray:
-        """lines: (text, rgb, size factor), drawn top-down on a darkened panel."""
         out = frame.copy()
         scale = out.shape[1] / 640
         sizes = [max(12, int(18 * f * scale)) for _, _, f in lines]
@@ -313,9 +284,7 @@ class Overlay:
         return out
 
 
-# --------------------------------------------------------------------------- recording
-
-
+# Một đoạn tư thế trong kịch bản quay.
 @dataclass
 class Segment:
     id: int
@@ -328,9 +297,9 @@ class Segment:
     notes: list[str] = field(default_factory=list)
 
 
+# Quản lý các file đầu ra của một phiên quay.
 class Recording:
-    """Owns the output files of one session."""
-
+    # Mở file video và CSV của phiên.
     def __init__(self, base: Path, fps: float, size: tuple[int, int], skip_s: float):
         self.base = base
         self.size = size
@@ -345,6 +314,7 @@ class Recording:
         self.segments: list[Segment] = []
         self.n_frames = 0
 
+    # Ghi một khung hình.
     def write(self, frame: np.ndarray, t_s: float, segment_id: int) -> None:
         if (frame.shape[1], frame.shape[0]) != self.size:
             frame = cv2.resize(frame, self.size)
@@ -354,9 +324,11 @@ class Recording:
         if self.n_frames % 30 == 0:
             self._frames_f.flush()
 
+    # Thời điểm bắt đầu phần dùng được của đoạn.
     def usable_from(self, seg: Segment) -> float:
         return min(seg.start_s + self.skip_s, seg.end_s)
 
+    # Ghi danh sách đoạn ra CSV.
     def save_segments(self) -> None:
         path = self.base.parent / f"{self.base.name}_segments.csv"
         with open(path, "w", newline="", encoding="utf-8") as f:
@@ -366,14 +338,15 @@ class Recording:
                 w.writerow([s.id, s.label, f"{s.start_s:.3f}", f"{s.end_s:.3f}",
                             f"{self.usable_from(s):.3f}", int(s.bad), "; ".join(s.notes)])
 
+    # Đóng các file.
     def close(self) -> None:
         self.writer.release()
         self._frames_f.close()
 
 
+# Máy trạng thái chờ, đếm ngược, quay, tạm dừng, xong.
 class GuidedSession:
-    """State machine WAIT → COUNTDOWN → RUN ⇄ PAUSE → DONE driven by the main loop."""
-
+    # Khởi tạo trạng thái phiên quay.
     def __init__(self, plan: list[dict], skip_s: float, base: Path, prompter: Prompter):
         self.plan = plan
         self.skip_s = skip_s
@@ -390,11 +363,11 @@ class GuidedSession:
         self.last_ts: float | None = None
         self.flash_text, self.flash_until = "", 0.0
 
+    # Số giây đã quay của đoạn hiện tại.
     def elapsed(self, now: float) -> float:
         return now - self.t0 if self.t0 is not None else 0.0
 
-    # ---- input
-
+    # Xử lý phím cách: bắt đầu hoặc tạm dừng.
     def press_space(self, now: float, frame: np.ndarray | None, fps: float) -> None:
         if self.state == "WAIT":
             if frame is None:
@@ -410,6 +383,7 @@ class GuidedSession:
         elif self.state == "PAUSE":
             self._begin_countdown(now)
 
+    # Xử lý phím X: quay lại đoạn hiện tại.
     def press_x(self, now: float) -> None:
         if self.state != "RUN":
             return
@@ -424,6 +398,7 @@ class GuidedSession:
             self.rec.save_segments()
         self._flash(f"Đã đánh dấu hỏng: #{target.id} {target.label}", now)
 
+    # Kết thúc phiên quay.
     def stop(self, now: float) -> None:
         if self.state == "RUN":
             self._close_cur(now, bad=True, note="aborted")
@@ -431,8 +406,7 @@ class GuidedSession:
             self.status = "aborted"
         self.state = "DONE"
 
-    # ---- clock
-
+    # Chuyển trạng thái theo thời gian.
     def update(self, now: float) -> None:
         if self.state == "COUNTDOWN":
             if self.next_beep <= now < self.countdown_end:
@@ -452,6 +426,7 @@ class GuidedSession:
                 self.state = "DONE"
                 self.prompter.say(SAY_DONE)
 
+    # Xử lý một khung hình mới.
     def on_frame(self, frame: np.ndarray, ts: float) -> None:
         if self.state != "RUN":
             return
@@ -460,11 +435,13 @@ class GuidedSession:
         self.last_ts = ts
         self.rec.write(frame, ts - self.t0, self.cur.id)
 
+    # Bắt đầu đếm ngược.
     def _begin_countdown(self, now: float) -> None:
         self.state = "COUNTDOWN"
         self.countdown_end = now + COUNTDOWN_S
         self.next_beep = now
 
+    # Mở đoạn hiện tại.
     def _open_cur(self, now: float) -> None:
         item = self.plan[self.plan_i]
         self.cur = Segment(len(self.rec.segments), item["label"], item["text"], item["duration"],
@@ -472,6 +449,7 @@ class GuidedSession:
         self.last_ts = None
         self.prompter.say(item["say"])
 
+    # Đóng đoạn hiện tại.
     def _close_cur(self, now: float, bad: bool = False, note: str = "") -> None:
         self.cur.end_s = self.elapsed(now)
         self.cur.bad = self.cur.bad or bad
@@ -481,11 +459,11 @@ class GuidedSession:
         self.rec.save_segments()
         self.cur = None
 
+    # Hiện một thông báo ngắn.
     def _flash(self, text: str, now: float) -> None:
         self.flash_text, self.flash_until = text, now + 2.5
 
-    # ---- preview
-
+    # Các dòng chữ hiển thị theo trạng thái.
     def panel(self, now: float, connected: bool, fps: float) -> list[tuple[str, tuple, float]]:
         lines: list[tuple[str, tuple, float]] = []
         if self.state == "WAIT":
@@ -522,9 +500,7 @@ class GuidedSession:
         return lines
 
 
-# --------------------------------------------------------------------------- main
-
-
+# Đọc tham số dòng lệnh.
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Quay dữ liệu tư thế có nhắc (ESP32-CAM / webcam).")
     p.add_argument("--person", required=True, help="mã người, vd. p01 (không dùng tên thật)")
@@ -554,6 +530,7 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
+# Đọc kịch bản quay từ YAML.
 def load_script(path: Path, scale: float) -> tuple[list[dict], float, str]:
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     plan = []
@@ -572,12 +549,14 @@ def load_script(path: Path, scale: float) -> tuple[list[dict], float, str]:
     return plan, float(data.get("skip_s", 2)), str(data.get("voice", "vi-VN-HoaiMyNeural"))
 
 
+# Tốc độ khung đo được thực tế.
 def measured_fps(stamps: deque) -> float:
     if len(stamps) < 2 or stamps[-1] == stamps[0]:
         return 0.0
     return (len(stamps) - 1) / (stamps[-1] - stamps[0])
 
 
+# Ghi thông tin phiên vào manifest.csv.
 def append_manifest(path: Path, row: dict, replace: bool) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fields, rows = MANIFEST_FIELDS, []
@@ -589,13 +568,13 @@ def append_manifest(path: Path, row: dict, replace: bool) -> None:
     if replace:
         rows = [r for r in rows if r.get("file") != row["file"]]
     rows.append(row)
-    # utf-8-sig so Excel shows Vietnamese notes correctly
     with open(path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
 
 
+# In tóm tắt phiên quay.
 def summarize(rec: Recording, status: str) -> tuple[int, int]:
     duration = rec.segments[-1].end_s if rec.segments else 0.0
     usable: dict[str, float] = {}
@@ -615,6 +594,7 @@ def summarize(rec: Recording, status: str) -> tuple[int, int]:
     return len(rec.segments) - len(bad), len(bad)
 
 
+# Chạy một phiên quay có hướng dẫn.
 def main() -> None:
     args = parse_args()
     plan, skip_s, voice = load_script(args.script, args.scale)
@@ -662,7 +642,6 @@ def main() -> None:
                     key = ord(" ")
 
             if key == ord(" "):
-                # the writer needs a fixed fps; the real timing lives in _frames.csv
                 session.press_space(now, frame, min(max(fps or 15.0, 5.0), 30.0))
             elif key in (ord("x"), ord("X")):
                 session.press_x(now)

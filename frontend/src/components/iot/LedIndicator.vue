@@ -1,9 +1,5 @@
+<!-- Đèn LED ảo hiển thị màu cảnh báo của thiết bị. -->
 <script setup lang="ts">
-/**
- * Mirrors the physical RGB LED on the device.
- * Palette note (CLAUDE.md is strict): green -> Emerald, red -> Crimson. The physical "yellow"
- * state has no palette colour, so it is drawn as a hatched charcoal lamp + explicit label.
- */
 import { computed } from 'vue'
 import type { LedColor } from '@/types/iot'
 

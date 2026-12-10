@@ -1,3 +1,4 @@
+# Image backend FastAPI.
 FROM python:3.12-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -11,10 +12,8 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY . .
-# Guard against CRLF line endings when the repo is cloned on Windows
 RUN sed -i 's/\r$//' entrypoint.sh && chmod +x entrypoint.sh
 
-# Run as an unprivileged user
 RUN useradd --create-home --uid 1000 appuser && chown -R appuser /app
 USER appuser
 

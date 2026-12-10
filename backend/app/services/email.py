@@ -1,9 +1,4 @@
-"""Outgoing e-mail. Uses stdlib smtplib in a worker thread (no extra dependency).
-
-When SMTP is not configured (local dev), messages are written to the log instead,
-so the password-reset flow can still be tested end-to-end: `docker compose logs backend`.
-"""
-
+# Gửi email qua SMTP.
 import asyncio
 import logging
 import smtplib
@@ -16,6 +11,7 @@ from app.core.config import settings
 logger = logging.getLogger("app.email")
 
 
+# Gửi một email, chạy đồng bộ.
 def _send_sync(msg: EmailMessage) -> None:
     assert settings.SMTP_HOST
     context = ssl.create_default_context()
@@ -33,6 +29,7 @@ def _send_sync(msg: EmailMessage) -> None:
             s.send_message(msg)
 
 
+# Gửi email trong luồng riêng để không chặn server.
 async def send_email(to: str, subject: str, text_body: str, html_body: str | None = None) -> None:
     if not settings.smtp_enabled:
         logger.warning("[EMAIL NOT SENT - SMTP not configured] to=%s subject=%s\n%s", to, subject, text_body)
@@ -46,10 +43,11 @@ async def send_email(to: str, subject: str, text_body: str, html_body: str | Non
         msg.add_alternative(html_body, subtype="html")
     try:
         await asyncio.to_thread(_send_sync, msg)
-    except Exception:  # never surface SMTP errors to the client (would leak account existence)
+    except Exception:
         logger.exception("Failed to send e-mail to %s", to)
 
 
+# Gửi email chứa link đặt lại mật khẩu.
 async def send_password_reset_email(to: str, name: str, link: str) -> None:
     minutes = settings.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES
     text_body = (
@@ -71,6 +69,7 @@ async def send_password_reset_email(to: str, name: str, link: str) -> None:
     await send_email(to, "Đặt lại mật khẩu PostureAI", text_body, html_body)
 
 
+# Báo cho người dùng mật khẩu vừa đổi.
 async def send_password_changed_email(to: str, name: str) -> None:
     text_body = (
         f"Xin chào {name},\n\n"

@@ -1,3 +1,4 @@
+<!-- Khối hiển thị khi không có dữ liệu. -->
 <script setup lang="ts">
 import AppIcon from './AppIcon.vue'
 

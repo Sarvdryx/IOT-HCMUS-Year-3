@@ -1,9 +1,8 @@
+// Khai báo module Wi-Fi.
 #pragma once
 
-namespace WiFiControl 
+namespace WiFiControl
 {
-
     bool begin();
     void update();
-
 }

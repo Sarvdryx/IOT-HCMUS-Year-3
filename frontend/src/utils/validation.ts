@@ -1,7 +1,8 @@
-/** Client-side mirrors of the backend Pydantic rules (server stays the source of truth). */
+// Kiểm tra dữ liệu form.
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export const USERNAME_RE = /^[a-zA-Z0-9_.-]{3,100}$/
 
+// Lỗi độ mạnh mật khẩu, rỗng nếu hợp lệ.
 export function passwordError(pw: string): string | null {
   if (pw.length < 8) return 'Tối thiểu 8 ký tự'
   if (new TextEncoder().encode(pw).length > 72) return 'Tối đa 72 byte'

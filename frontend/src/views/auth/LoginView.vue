@@ -1,3 +1,4 @@
+<!-- Trang Đăng nhập. -->
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -18,25 +19,26 @@ const serverError = ref<string | null>(null)
 const loading = ref(false)
 const shakeKey = ref(0)
 
-// Messages carried over from other flows (reset done / session expired).
 const notice = typeof route.query.notice === 'string' ? route.query.notice : null
 const NOTICES: Record<string, string> = {
   'password-reset': 'Mật khẩu đã được đặt lại. Hãy đăng nhập bằng mật khẩu mới.',
   'session-expired': 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
 }
 
+// Kiểm tra form.
 function validate(): boolean {
   errors.identifier = form.identifier.trim() ? null : 'Nhập email hoặc tên đăng nhập'
   errors.password = form.password ? null : 'Nhập mật khẩu'
   return !errors.identifier && !errors.password
 }
 
-/** Only follow same-app redirects (prevents open-redirect via ?redirect=https://evil). */
+// Chỉ chuyển hướng trong app để tránh chuyển sang trang lạ.
 function safeRedirect(): string | null {
   const r = route.query.redirect
   return typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') ? r : null
 }
 
+// Đăng nhập.
 async function onSubmit(): Promise<void> {
   serverError.value = null
   if (!validate()) return

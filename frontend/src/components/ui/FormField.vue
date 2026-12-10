@@ -1,3 +1,4 @@
+<!-- Ô nhập liệu có nhãn, lỗi và nút hiện mật khẩu. -->
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
 import AppIcon from './AppIcon.vue'

@@ -1,15 +1,4 @@
-"""Monitoring logic: edge ingest (state -> DB), per-user settings, dashboard / history / alerts queries.
-
-Data flow (one POST /edge/state, up to 5 per second):
-  1. find or create the device by edge_key, remember its live state in memory
-  2. if the device has an owner:
-       - alert started / ended (compared with the previous state) -> table alerts
-       - every SAVE_EVERY_S seconds one row -> table posture_readings
-       - sos flag -> mark the alert, send Telegram / e-mail in the background
-       - calibration result -> monitor_settings baselines
-  3. reply with the owner's settings (EdgeConfig) so the worker applies them
-"""
-
+# Nghiệp vụ giám sát: nhận dữ liệu edge, cài đặt ngưỡng, thiết bị, dashboard, lịch sử, cảnh báo.
 import asyncio
 import logging
 import time
@@ -38,9 +27,9 @@ from app.services.live_state import DeviceRuntime, live_store
 
 logger = logging.getLogger(__name__)
 
-SAVE_EVERY_S = 5.0          # report 2.5: one history row every 5 s
-ONLINE_S = 10.0             # device counts as online if it sent something in the last 10 s
-SEGMENT_GAP_S = 20.0        # timeline: a gap longer than this splits a segment
+SAVE_EVERY_S = 5.0
+ONLINE_S = 10.0
+SEGMENT_GAP_S = 20.0
 TRACKED_ALERTS = {"bad_posture", "too_close", "long_sitting", "poor_environment", "slumped", "drowsy"}
 
 ALERT_MESSAGE = {
@@ -56,23 +45,25 @@ SETTING_FIELDS = list(MonitorSettingsUpdate.model_fields)
 _bg_tasks: set[asyncio.Task] = set()
 
 
+# Chạy coroutine nền và giữ tham chiếu tới khi xong.
 def _bg(coro) -> None:
     task = asyncio.create_task(coro)
     _bg_tasks.add(task)
     task.add_done_callback(_bg_tasks.discard)
 
 
-# ------------------------------------------------------------------ settings
+# Đọc cài đặt của người dùng, tạo mặc định nếu chưa có.
 async def get_settings(db: AsyncSession, user_id: int) -> MonitorSettings:
     ms = await db.get(MonitorSettings, user_id)
     if ms is None:
         ms = MonitorSettings(user_id=user_id)
         db.add(ms)
         await db.flush()
-        await db.refresh(ms)   # load the server defaults
+        await db.refresh(ms)
     return ms
 
 
+# Đổi model cài đặt thành schema trả về.
 def settings_read(ms: MonitorSettings) -> MonitorSettingsRead:
     data = {f: getattr(ms, f) for f in SETTING_FIELDS}
     return MonitorSettingsRead(
@@ -86,6 +77,7 @@ def settings_read(ms: MonitorSettings) -> MonitorSettingsRead:
     )
 
 
+# Lưu cài đặt người dùng sửa.
 async def update_settings(db: AsyncSession, user_id: int, data: MonitorSettingsUpdate) -> MonitorSettingsRead:
     ms = await get_settings(db, user_id)
     for f in SETTING_FIELDS:
@@ -95,8 +87,8 @@ async def update_settings(db: AsyncSession, user_id: int, data: MonitorSettingsU
     return settings_read(ms)
 
 
+# Đưa ngưỡng về mặc định, giữ hiệu chỉnh và kênh SOS.
 async def reset_settings(db: AsyncSession, user_id: int) -> MonitorSettingsRead:
-    """Back to the report defaults (table tab:nguong); keeps calibration and emergency contacts."""
     ms = await get_settings(db, user_id)
     defaults = EdgeConfig(owned=True)
     for f in SETTING_FIELDS:
@@ -107,6 +99,7 @@ async def reset_settings(db: AsyncSession, user_id: int) -> MonitorSettingsRead:
     return settings_read(ms)
 
 
+# Bật hoặc tắt chế độ demo.
 async def set_demo(db: AsyncSession, user_id: int, on: bool) -> MonitorSettingsRead:
     ms = await get_settings(db, user_id)
     ms.demo_mode = on
@@ -115,6 +108,7 @@ async def set_demo(db: AsyncSession, user_id: int, on: bool) -> MonitorSettingsR
     return settings_read(ms)
 
 
+# Dựng cài đặt gửi về edge worker.
 def edge_config(ms: MonitorSettings | None) -> EdgeConfig:
     if ms is None:
         return EdgeConfig(owned=False)
@@ -123,7 +117,7 @@ def edge_config(ms: MonitorSettings | None) -> EdgeConfig:
                       buzzer_test_id=live_store.buzzer_test_req.get(ms.user_id, 0))
 
 
-# ------------------------------------------------------------------ devices
+# Lấy hoặc tạo trạng thái trực tiếp của thiết bị.
 async def _runtime(db: AsyncSession, edge_key: str) -> DeviceRuntime:
     rt = live_store.devices.get(edge_key)
     if rt is not None:
@@ -139,6 +133,7 @@ async def _runtime(db: AsyncSession, edge_key: str) -> DeviceRuntime:
     return rt
 
 
+# Cập nhật chủ thiết bị trong bộ nhớ từ database.
 def _refresh_owner(device: Device) -> None:
     rt = live_store.devices.get(device.edge_key)
     if rt is not None:
@@ -147,11 +142,11 @@ def _refresh_owner(device: Device) -> None:
         rt.open_alert_ids.clear()
 
 
+# Danh sách thiết bị của người dùng và thiết bị chưa có chủ đang online.
 async def list_devices(db: AsyncSession, user: User) -> list[DeviceRead]:
     rows = (await db.execute(
         select(Device, User.username).outerjoin(User, User.id == Device.owner_id)
         .where((Device.owner_id == user.id)
-               # unclaimed devices can be claimed; sample-data devices (seed_demo) never are
                | (Device.owner_id.is_(None) & ~Device.edge_key.startswith("demo-seed-")))
         .order_by(Device.id)
     )).all()
@@ -169,7 +164,6 @@ async def list_devices(db: AsyncSession, user: User) -> list[DeviceRead]:
             camera={"resolution": "", "fps": round(st.fps) if st else 0},
             led=st.led if online else "off",
             buzzer_enabled=ms.buzzer_enabled if ms else True,
-            # what the edge worker actually gets from the board right now
             sensors={"ultrasonic": online and st.distance_cm is not None, "camera": online,
                      "led": online and st.board_output, "buzzer": online and st.board_output},
             claimable=dev.owner_id is None, owned_by_me=dev.owner_id == user.id,
@@ -177,6 +171,7 @@ async def list_devices(db: AsyncSession, user: User) -> list[DeviceRead]:
     return out
 
 
+# Gán thiết bị chưa có chủ cho người dùng.
 async def claim_device(db: AsyncSession, user: User, device_uuid: str) -> DeviceRead | None:
     dev = await db.scalar(select(Device).where(Device.uuid == device_uuid).with_for_update())
     if dev is None or dev.owner_id not in (None, user.id):
@@ -188,6 +183,7 @@ async def claim_device(db: AsyncSession, user: User, device_uuid: str) -> Device
     return next(d for d in await list_devices(db, user) if d.id == device_uuid)
 
 
+# Bỏ chủ của thiết bị.
 async def release_device(db: AsyncSession, user: User, device_uuid: str) -> bool:
     dev = await db.scalar(select(Device).where(Device.uuid == device_uuid, Device.owner_id == user.id))
     if dev is None:
@@ -198,6 +194,7 @@ async def release_device(db: AsyncSession, user: User, device_uuid: str) -> bool
     return True
 
 
+# Đổi tên thiết bị.
 async def rename_device(db: AsyncSession, user: User, device_uuid: str, name: str) -> bool:
     dev = await db.scalar(select(Device).where(Device.uuid == device_uuid, Device.owner_id == user.id))
     if dev is None:
@@ -208,7 +205,7 @@ async def rename_device(db: AsyncSession, user: User, device_uuid: str, name: st
     return True
 
 
-# ------------------------------------------------------------------ edge ingest
+# Xử lý một trạng thái từ edge: lưu cảnh báo, bản ghi 5 giây, SOS, hiệu chỉnh.
 async def ingest(db: AsyncSession, state: EdgeState) -> EdgeConfig:
     rt = await _runtime(db, state.device_key)
     live_store.put(rt, state)
@@ -223,7 +220,6 @@ async def ingest(db: AsyncSession, state: EdgeState) -> EdgeConfig:
     user_id = rt.owner_id
     ms = await get_settings(db, user_id)
 
-    # calibration finished on the worker -> store the user's baseline
     cal = state.calibration
     if cal is not None:
         if cal.ok:
@@ -232,7 +228,6 @@ async def ingest(db: AsyncSession, state: EdgeState) -> EdgeConfig:
         if live_store.calibrate_req.get(user_id) == cal.id or cal.ok:
             live_store.calibrate_req.pop(user_id, None)
 
-    # alerts: stored once when they start, closed when they end
     active = {a for a in state.active_alerts if a in TRACKED_ALERTS}
     for kind in sorted(active - rt.active_alerts):
         alert = Alert(device_id=rt.device_id, user_id=user_id, type=kind)
@@ -270,11 +265,12 @@ async def ingest(db: AsyncSession, state: EdgeState) -> EdgeConfig:
     return config
 
 
-# ------------------------------------------------------------------ queries
+# Múi giờ hiển thị.
 def _tz() -> str:
     return app_settings.APP_TIMEZONE
 
 
+# Tổng hợp tư thế theo ngày.
 async def _daily(db: AsyncSession, user_id: int, days: int) -> list[DailySummary]:
     tz = _tz()
     rows = (await db.execute(text("""
@@ -311,14 +307,17 @@ async def _daily(db: AsyncSession, user_id: int, days: int) -> list[DailySummary
     return out
 
 
+# Dữ liệu trang Lịch sử.
 async def history(db: AsyncSession, user_id: int, days: int) -> list[DailySummary]:
     return await _daily(db, user_id, days)
 
 
+# Đổi trạng thái lưu trữ thành trạng thái hiển thị.
 def _ui_status(s: str) -> str:
     return "good" if s == "good" else "bad" if s in ("bad", "slumped") else "away"
 
 
+# Dựng dòng thời gian trạng thái trong ngày.
 async def _timeline(db: AsyncSession, user_id: int) -> list[StatusSegment]:
     rows = (await db.execute(text("""
         SELECT ts, status FROM posture_readings
@@ -342,6 +341,7 @@ async def _timeline(db: AsyncSession, user_id: int) -> list[StatusSegment]:
     return segs
 
 
+# Góc cổ trung bình theo giờ.
 async def _hourly_neck(db: AsyncSession, user_id: int) -> list[HourValue]:
     rows = dict((await db.execute(text("""
         SELECT extract(hour FROM ts AT TIME ZONE :tz)::int, avg(neck_angle_deg)
@@ -352,6 +352,7 @@ async def _hourly_neck(db: AsyncSession, user_id: int) -> list[HourValue]:
     return [HourValue(hour=h, value=round(float(rows[h]), 1) if rows.get(h) is not None else None) for h in range(24)]
 
 
+# Đổi model cảnh báo thành schema trả về.
 def _alert_read(a: Alert, device_uuid: str) -> PostureAlertRead:
     if a.duration_s is not None:
         dur = a.duration_s
@@ -364,6 +365,7 @@ def _alert_read(a: Alert, device_uuid: str) -> PostureAlertRead:
     )
 
 
+# Danh sách cảnh báo gần đây.
 async def alerts(db: AsyncSession, user_id: int, limit: int = 200) -> list[PostureAlertRead]:
     rows = (await db.execute(
         select(Alert, Device.uuid).join(Device, Device.id == Alert.device_id)
@@ -372,6 +374,7 @@ async def alerts(db: AsyncSession, user_id: int, limit: int = 200) -> list[Postu
     return [_alert_read(a, str(dev_uuid)) for a, dev_uuid in rows]
 
 
+# Đánh dấu đã xem cảnh báo.
 async def ack_alerts(db: AsyncSession, user_id: int, alert_uuid: str | None) -> int:
     q = update(Alert).where(Alert.user_id == user_id, Alert.acknowledged.is_(False))
     if alert_uuid:
@@ -381,10 +384,11 @@ async def ack_alerts(db: AsyncSession, user_id: int, alert_uuid: str | None) -> 
     return res.rowcount or 0
 
 
+# Dữ liệu trang Dashboard.
 async def dashboard(db: AsyncSession, user: User) -> DashboardData:
     week = await _daily(db, user.id, 7)
     devices = [d for d in await list_devices(db, user) if d.owned_by_me]
-    devices.sort(key=lambda d: d.status != "online")     # the live one first (not the sample-data device)
+    devices.sort(key=lambda d: d.status != "online")
     return DashboardData(
         today=week[-1], week=week, timeline=await _timeline(db, user.id),
         hourly_neck_angle=await _hourly_neck(db, user.id),

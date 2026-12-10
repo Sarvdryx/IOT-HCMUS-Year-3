@@ -1,9 +1,4 @@
-"""create users table + user_role enum
-
-Revision ID: 0001
-Revises:
-Create Date: 2026-10-15
-"""
+# Migration 0001: tạo bảng users.
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -18,6 +13,7 @@ depends_on: str | Sequence[str] | None = None
 user_role = postgresql.ENUM("user", "admin", name="user_role", create_type=False)
 
 
+# Tạo bảng users và các chỉ mục.
 def upgrade() -> None:
     op.execute('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"')
     user_role.create(op.get_bind(), checkfirst=True)
@@ -43,6 +39,7 @@ def upgrade() -> None:
     op.create_index("idx_users_username", "users", ["username"])
 
 
+# Xóa bảng users.
 def downgrade() -> None:
     op.drop_index("idx_users_username", table_name="users")
     op.drop_index("idx_users_email", table_name="users")

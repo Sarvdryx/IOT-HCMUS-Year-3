@@ -1,76 +1,60 @@
-/**
- * Data shapes for the IoT side of the system, derived from the team's hardware list:
- *
- *   ESP32-CAM ............ camera stream + Wi-Fi; frames go to the edge AI worker for pose estimation
- *   Pan-Tilt + 2x SG90 .... pan (horizontal) / tilt (vertical) servos aiming the camera, 0–180°
- *   Ultrasonic sensor ..... distance from the user to the desk/screen (cm)
- *   RGB LED module ........ green = posture OK, red = bad posture / sat too long, yellow = poor environment / drowsy
- *   Buzzer ................ audible reminder
- *
- * Pages read them through src/api/iot.ts and src/api/live.ts (backend /api/v1).
- */
+// Kiểu dữ liệu giám sát tư thế dùng chung cho các trang.
 
+// Trạng thái tư thế hiển thị.
 export type PostureStatus = 'good' | 'bad' | 'away'
+// Trạng thái ánh sáng.
 export type EnvironmentStatus = 'ok' | 'poor'
+// Màu LED.
 export type LedColor = 'green' | 'red' | 'yellow' | 'off'
+// Trạng thái kết nối thiết bị.
 export type ConnectionStatus = 'online' | 'offline'
 
-/** One processed frame / measurement from a device. */
+// Một số liệu tư thế của thiết bị.
 export interface PostureReading {
-  ts: string // ISO timestamp
+  ts: string
   status: PostureStatus
-  /** Forward-head angle: ear vs. shoulder line from vertical (°). Lower is better. */
   neck_angle_deg: number
-  /** Shoulder line tilt from horizontal (°). 0 = level. */
   shoulder_tilt_deg: number
-  /** Trunk lean from vertical (°). */
   back_angle_deg: number
-  /** Ultrasonic distance user ↔ sensor (cm); null when no sensor reading. */
   distance_cm: number | null
-  /** Pose-estimation confidence 0–1. */
   confidence: number
   environment: EnvironmentStatus
-  /** Mean scene brightness from the camera 0–255 (drives `environment`). */
   brightness: number
-  /** Continuous seated time in the current session (s). */
   sitting_seconds: number
   led: LedColor
-  /** 2D keypoints (normalised 0–1) for the skeleton overlay; null when nobody is detected. */
   keypoints: Keypoints | null
-  /** 'ai' = pushed by the edge AI worker, 'mock' = simulated in the browser. */
   source?: 'ai' | 'mock'
-  /** Extra fields from the edge AI (only when source = 'ai'). */
   ai?: AiExtras
 }
 
+// Trạng thái gốc từ AI.
 export type AiStatus = 'good' | 'bad' | 'slumped' | 'no_person' | 'unknown'
 
+// Thông tin thêm từ edge worker.
 export interface AiExtras {
   status: AiStatus
-  /** Nose height vs. shoulder line in shoulder widths (> 0: nose below shoulders). */
   nose_rel: number | null
   nose_limit: number | null
   neck_limit_deg: number | null
   ear_in_frame: boolean
-  /** Too close to the camera: frame lost (or nose "below" shoulders) and the HC-SR04 reads close. */
   close_up: boolean
   calibrated: boolean
   buzzer: 'off' | 'beep' | 'continuous'
   active_alerts: string[]
   fps: number
-  /** Frame rate of the camera video (relay); 0 when the worker does not report it. */
   camera_fps: number
   inference_ms: number
-  /** Ground-truth label of the replayed video (fake ESP32 only). */
   truth_label: string
   age_s: number
 }
 
+// Một điểm trên khung vẽ.
 export interface Point {
   x: number
   y: number
 }
 
+// Các điểm khung xương để vẽ.
 export interface Keypoints {
   head: Point
   neck: Point
@@ -81,6 +65,7 @@ export interface Keypoints {
   r_hip: Point
 }
 
+// Thông tin thiết bị.
 export interface Device {
   id: string
   name: string
@@ -88,18 +73,18 @@ export interface Device {
   status: ConnectionStatus
   firmware: string
   ip: string | null
-  rssi_dbm: number | null // Wi-Fi signal
+  rssi_dbm: number | null
   last_seen: string
   camera: { resolution: string; fps: number }
   servo: { pan_deg: number; tilt_deg: number }
   led: LedColor
   buzzer_enabled: boolean
   sensors: { ultrasonic: boolean; camera: boolean; led: boolean; buzzer: boolean }
-  /** Not owned by anyone yet: the signed-in user can claim it. */
   claimable?: boolean
   owned_by_me?: boolean
 }
 
+// Loại cảnh báo.
 export type AlertType =
   | 'bad_posture'
   | 'long_sitting'
@@ -109,6 +94,7 @@ export type AlertType =
   | 'drowsy'
   | 'device_offline'
 
+// Một cảnh báo.
 export interface PostureAlert {
   id: string
   ts: string
@@ -117,11 +103,10 @@ export interface PostureAlert {
   duration_seconds: number
   device_id: string
   acknowledged: boolean
-  /** Emergency notification sent (slumped longer than the SOS threshold). */
   sos_sent?: boolean
 }
 
-/** Per-user monitoring settings (GET/PUT /settings/monitoring), report table tab:nguong. */
+// Cài đặt ngưỡng của người dùng.
 export interface MonitorSettings {
   neck_max_deg: number
   neck_delta_deg: number
@@ -145,10 +130,10 @@ export interface MonitorSettings {
   email_enabled: boolean
 }
 
-/** Aggregate for one calendar day. */
+// Tổng hợp một ngày.
 export interface DailySummary {
-  date: string // YYYY-MM-DD
-  score: number // 0–100
+  date: string
+  score: number
   good_minutes: number
   bad_minutes: number
   away_minutes: number
@@ -156,13 +141,14 @@ export interface DailySummary {
   avg_neck_angle_deg: number
 }
 
-/** A contiguous run of one status, for the timeline strip. */
+// Một đoạn trạng thái liên tục.
 export interface StatusSegment {
   start: string
   end: string
   status: PostureStatus
 }
 
+// Dữ liệu trang Dashboard.
 export interface DashboardData {
   today: DailySummary
   week: DailySummary[]
@@ -172,7 +158,7 @@ export interface DashboardData {
   recent_alerts: PostureAlert[]
 }
 
-/** Thresholds used by the Live page (fallbacks in constants/iot.ts, real values from MonitorSettings). */
+// Ngưỡng dùng trên trang Live.
 export interface AlertThresholds {
   neck_angle_max_deg: number
   shoulder_tilt_max_deg: number
@@ -185,7 +171,7 @@ export interface AlertThresholds {
   quiet_hours: { start: string; end: string } | null
 }
 
-/** History -> Phân tích (GET /posture/analytics), mirrors backend/app/schemas/analytics.py. */
+// Thống kê một loại cảnh báo.
 export interface AlertTypeStat {
   type: AlertType
   count: number
@@ -196,11 +182,11 @@ export interface AlertTypeStat {
   ack_rate: number | null
 }
 
+// Dữ liệu trang Phân tích.
 export interface AnalyticsData {
   days: number
   start: string
   alerts_by_type: AlertTypeStat[]
-  /** Time from the red LED to sitting properly again (bad posture, too close). */
   fix_time: {
     avg_s: number | null
     median_s: number | null

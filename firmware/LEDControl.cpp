@@ -1,16 +1,13 @@
-
+// Điều khiển ba LED xanh, vàng, đỏ và còi qua thanh ghi dịch 74HC595.
 #include <Arduino.h>
 #include "LEDControl.h"
 #include "WirelessSerial.h"
 
 namespace {
-    // ESP32-CAM -> 74HC595
     constexpr uint8_t DATA_PIN = 12;
     constexpr uint8_t CLOCK_PIN = 14;
     constexpr uint8_t LATCH_PIN = 15;
 
-    // 74HC595 outputs
-    // QA = bit 0, QB = bit 1, QC = bit 2
     constexpr uint8_t GREEN_BIT = 0;
     constexpr uint8_t YELLOW_BIT = 1;
     constexpr uint8_t RED_BIT = 2;
@@ -24,6 +21,7 @@ namespace {
     unsigned long lastUpdate = 0;
     uint8_t step = 0;
 
+    // Ghi một byte ra thanh ghi dịch.
     void writeRegister(uint8_t data)
     {
         digitalWrite(LATCH_PIN, LOW);
@@ -37,12 +35,10 @@ namespace {
 
         digitalWrite(LATCH_PIN, HIGH);
     }
-
-    
 }
 
 namespace LEDControl {
-
+    // Khởi tạo chân điều khiển và tắt mọi LED.
     void begin()
     {
         pinMode(DATA_PIN, OUTPUT);
@@ -58,11 +54,13 @@ namespace LEDControl {
         lastUpdate = millis();
         Serial.println("LED module initialized");
     }
+    // Tắt cả ba LED.
     void off()
     {
         registerState &= ~LED_MASK;
         writeRegister(registerState);
     }
+    // Bật tắt từng LED xanh, vàng, đỏ.
     void set(bool green, bool yellow, bool red)
     {
         uint8_t ledData = 0;
@@ -71,12 +69,12 @@ namespace LEDControl {
         if (yellow) ledData |= (1 << YELLOW_BIT);
         if (red)    ledData |= (1 << RED_BIT);
 
-        // Chỉ thay đổi ba bit LED
         registerState = (registerState & ~LED_MASK) | ledData;
 
         writeRegister(registerState);
     }
 
+    // Bật tắt bit còi trên thanh ghi.
     void setBuzzer(bool enabled)
     {
         if (enabled) {
@@ -88,7 +86,7 @@ namespace LEDControl {
         writeRegister(registerState);
     }
 
-
+    // Chạy thử lần lượt các LED, chỉ dùng khi kiểm tra phần cứng.
     void update()
     {
         if (millis() - lastUpdate < TEST_INTERVAL_MS) {
