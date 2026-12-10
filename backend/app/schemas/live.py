@@ -44,11 +44,13 @@ class EdgeState(BaseModel):
     nose_limit: float | None = None
     keypoints: dict[str, Point] = Field(default_factory=dict, max_length=20)
     inference_ms: float = 0
-    fps: float = 0
+    fps: float = 0                          # frames the AI analysed per second
+    camera_fps: float = 0                   # frames per second arriving from the camera (= relay video)
     source: str = Field(default="", max_length=200)
     relay_port: int | None = Field(default=None, ge=1, le=65535)  # worker re-serves the camera here
     truth_label: str = Field(default="", max_length=100)   # only when replaying a labelled video
     device_key: str = Field(default="edge-1", min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
+    close_up: bool = False                  # too close to the camera (HC-SR04), sent as status "bad"
     sos: bool = False                       # rising edge: slumped longer than slump_sos_s
     board_output: bool = False              # worker reached the board's /output lately (LED + buzzer work)
     calibration: Calibration | None = None  # set once when a calibration window finishes

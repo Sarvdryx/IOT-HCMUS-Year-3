@@ -1,16 +1,13 @@
 /**
  * Data shapes for the IoT side of the system, derived from the team's hardware list:
  *
- *   ESP32-CAM ............ camera stream + Wi-Fi; frames go to the server for pose estimation
+ *   ESP32-CAM ............ camera stream + Wi-Fi; frames go to the edge AI worker for pose estimation
  *   Pan-Tilt + 2x SG90 .... pan (horizontal) / tilt (vertical) servos aiming the camera, 0–180°
  *   Ultrasonic sensor ..... distance from the user to the desk/screen (cm)
- *   RGB LED module ........ green = posture OK, red = bad posture / sat too long, yellow = poor environment
+ *   RGB LED module ........ green = posture OK, red = bad posture / sat too long, yellow = poor environment / drowsy
  *   Buzzer ................ audible reminder
- *   Arduino UNO ........... used only to flash the ESP32-CAM (not an online device)
  *
- * These types are the contract the future backend endpoints (devices, posture_readings,
- * alerts, thresholds) must return. Pages read them through src/api/iot.ts, which currently
- * serves mock data (src/mocks/iot.ts) — swap the implementation, keep the types.
+ * Pages read them through src/api/iot.ts and src/api/live.ts (backend /api/v1).
  */
 
 export type PostureStatus = 'good' | 'bad' | 'away'
@@ -55,10 +52,14 @@ export interface AiExtras {
   nose_limit: number | null
   neck_limit_deg: number | null
   ear_in_frame: boolean
+  /** Too close to the camera: frame lost (or nose "below" shoulders) and the HC-SR04 reads close. */
+  close_up: boolean
   calibrated: boolean
   buzzer: 'off' | 'beep' | 'continuous'
   active_alerts: string[]
   fps: number
+  /** Frame rate of the camera video (relay); 0 when the worker does not report it. */
+  camera_fps: number
   inference_ms: number
   /** Ground-truth label of the replayed video (fake ESP32 only). */
   truth_label: string
@@ -171,7 +172,7 @@ export interface DashboardData {
   recent_alerts: PostureAlert[]
 }
 
-/** Admin-tunable thresholds (defaults; per-user overrides later). */
+/** Thresholds used by the Live page (fallbacks in constants/iot.ts, real values from MonitorSettings). */
 export interface AlertThresholds {
   neck_angle_max_deg: number
   shoulder_tilt_max_deg: number
@@ -182,25 +183,6 @@ export interface AlertThresholds {
   buzzer_enabled: boolean
   buzzer_repeat_seconds: number
   quiet_hours: { start: string; end: string } | null
-}
-
-export interface AiInferenceLog {
-  id: string
-  ts: string
-  device_id: string
-  model: string
-  latency_ms: number
-  confidence: number
-  result: PostureStatus
-}
-
-export interface SystemOverview {
-  devices_online: number
-  devices_total: number
-  readings_24h: number
-  alerts_24h: number
-  avg_latency_ms: number
-  readings_per_hour: { hour: number; value: number }[]
 }
 
 /** History -> Phân tích (GET /posture/analytics), mirrors backend/app/schemas/analytics.py. */

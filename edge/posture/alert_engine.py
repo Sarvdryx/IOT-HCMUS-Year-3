@@ -35,6 +35,10 @@ class Thresholds:                      # defaults; each user can override them
     still_motion: float = 0.03         # share of changed pixels around the user; below = lying still
     move_cancel_s: float = 3.0         # moving this long ends the episode (picking something up)
     leave_cm: float = 25.0             # HC-SR04 distance grows this much -> leaned back / left
+    # too close to the camera: the frame is lost as well, see drowsiness.HiddenSlump
+    close_lost_cm: float = 30.0        # camera lost the user and the HC-SR04 reads closer -> leaning in
+    approach_cm: float = 20.0          # ... or the distance dropped this much below the seated level
+    seated_window_s: float = 20.0      # seated level = median distance while the camera saw them upright
     # nodding off, see drowsiness.NodCounter
     nod_amp: float = 0.25              # nose dips this far (shoulder widths) below the usual level
     nod_max_s: float = 3.0             # ... and comes back within this time
@@ -53,6 +57,7 @@ class Decision:
     sitting_s: float = 0.0
     hidden_slump: bool = False         # slumped while the camera cannot see the face (status -> slumped)
     nods: int = 0                      # nods in the last nod_window_s
+    close_up: bool = False             # too close to the camera (frame lost or "slumped" nose), not a slump
 
 
 class _Timer:
@@ -116,8 +121,9 @@ class AlertEngine:
         still_there = (not has_dist and dark_now and self.last_seen is not None
                        and now - self.last_seen <= th.dark_presence_s)
         hidden = self.hidden.update(now, frame, distance_cm)
+        close_up = self.hidden.close_up
         nods = self.nodding.update(now, frame)
-        present = seen or still_there or hidden
+        present = seen or still_there or hidden or close_up
 
         # Sitting time: short breaks keep the session, long ones reset it
         if present:
@@ -129,12 +135,14 @@ class AlertEngine:
         sitting_s = (now - self.sit_start) * self.speed if (present and self.sit_start is not None) else 0.0
 
         bad_for = self.bad.update(present and frame.status == PostureStatus.BAD, now)
-        # "Too close" is about the user: only while the camera sees someone
-        close_for = self.close.update(camera_sees and not hidden and has_dist
-                                      and distance_cm < th.too_close_cm, now)
+        # "Too close" is about the user: only while the camera sees someone, or right after it lost
+        # them because their face came up to the lens (HiddenSlump.close_up)
+        close_for = self.close.update(close_up or (camera_sees and not hidden and has_dist
+                                                   and distance_cm < th.too_close_cm), now)
         dark = frame.brightness < th.dark_brightness or frame.status == PostureStatus.UNKNOWN
-        poor_for = self.poor.update(present and dark and not hidden, now)
-        slump_for = self.slump.update(frame.status == PostureStatus.SLUMPED or hidden, now)
+        poor_for = self.poor.update(present and dark and not hidden and not close_up, now)
+        slumped_frame = frame.status == PostureStatus.SLUMPED and not close_up
+        slump_for = self.slump.update(slumped_frame or hidden, now)
 
         conditions = {
             "bad_posture": bad_for >= th.bad_hold_s,
@@ -173,4 +181,5 @@ class AlertEngine:
             elif red and red_for >= th.buzzer_after_s:
                 buzzer = "beep"
         return Decision(led, buzzer, new_alerts, sorted(self.active), sos, sitting_s,
-                        hidden_slump=hidden and frame.status != PostureStatus.SLUMPED, nods=nods)
+                        hidden_slump=hidden and frame.status != PostureStatus.SLUMPED, nods=nods,
+                        close_up=close_up)

@@ -33,3 +33,16 @@ report/*.run.xml
 report/*.synctex.gz
 report/*.toc
 report/*.pdf
+
+# slides: LaTeX beamer build output; keep only sources in git
+slides/*.aux
+slides/*.fdb_latexmk
+slides/*.fls
+slides/*.log
+slides/*.nav
+slides/*.out
+slides/*.snm
+slides/*.synctex.gz
+slides/*.toc
+slides/*.vrb
+slides/*.pdf

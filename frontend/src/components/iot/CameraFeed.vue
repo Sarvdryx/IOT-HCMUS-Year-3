@@ -3,8 +3,9 @@
  * ESP32-CAM viewport with the pose skeleton overlaid in Cyber Blue (CLAUDE.md: data lines only).
  * Without a stream URL it renders a simulated silhouette. A stream URL displays
  * MJPEG directly; pausing removes the image to close the streaming connection.
+ * A failed stream (edge worker restarted, Wi-Fi blip) is retried by itself: 1 s, 2 s, 4 s, then every 5 s.
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { Keypoints, PostureStatus } from '@/types/iot'
 
 const props = withDefaults(
@@ -21,11 +22,35 @@ const props = withDefaults(
 )
 
 const streamFailed = ref(false)
-watch(() => [props.streamUrl, props.paused], () => { streamFailed.value = false })
+const attempt = ref(0)              // retries since the last good start; also busts the image cache
+let retryTimer: number | undefined
+const RETRY_MS = [1000, 2000, 4000, 5000]
+
+function onStreamError(): void {
+  streamFailed.value = true
+  window.clearTimeout(retryTimer)
+  const wait = RETRY_MS[Math.min(attempt.value, RETRY_MS.length - 1)]
+  retryTimer = window.setTimeout(() => {
+    attempt.value += 1
+    streamFailed.value = false        // mount a fresh <img>; a new error schedules the next retry
+  }, wait)
+}
+watch(() => [props.streamUrl, props.paused], () => {
+  window.clearTimeout(retryTimer)
+  streamFailed.value = false
+  attempt.value = 0
+})
+onBeforeUnmount(() => window.clearTimeout(retryTimer))
+
+const src = computed(() => {
+  if (!props.streamUrl) return null
+  if (!attempt.value) return props.streamUrl
+  return `${props.streamUrl}${props.streamUrl.includes('?') ? '&' : '?'}r=${attempt.value}`
+})
 const streamLabel = computed(() => {
   if (props.paused) return 'Tạm dừng'
   if (!props.streamUrl) return 'Mô phỏng'
-  return streamFailed.value ? 'Lỗi camera' : 'Luồng camera'
+  return streamFailed.value ? 'Đang kết nối lại' : 'Luồng camera'
 })
 
 const W = 640
@@ -65,13 +90,13 @@ const timeNow = () => new Date().toLocaleTimeString('vi-VN')
 <template>
   <div class="data-grid relative aspect-[4/3] w-full overflow-hidden rounded-md">
     <img
-      v-if="streamUrl && !paused"
-      :key="streamUrl"
-      :src="streamUrl"
+      v-if="src && !paused && !streamFailed"
+      :key="src"
+      :src="src"
       alt="Luồng camera ESP32-CAM"
       class="absolute inset-0 size-full object-contain"
-      :class="{ 'opacity-0': streamFailed }"
-      @error="streamFailed = true"
+      decoding="async"
+      @error="onStreamError"
     />
 
     <svg :viewBox="`0 0 ${W} ${H}`" class="absolute inset-0 size-full" aria-hidden="true">
@@ -107,7 +132,7 @@ const timeNow = () => new Date().toLocaleTimeString('vi-VN')
       <span v-if="neckAngle !== null" class="num font-semibold text-white">Góc cổ {{ neckAngle }}°</span>
     </div>
     <div v-if="streamUrl && (paused || streamFailed)" class="absolute inset-0 grid place-items-center px-8 text-center text-sm text-white/80" role="status">
-      {{ paused ? 'Camera đã tạm dừng. Bấm Tiếp tục để mở lại luồng.' : 'Không tải được camera. Kiểm tra IP, Wi-Fi và cổng 81 rồi bấm Kết nối lại.' }}
+      {{ paused ? 'Camera đã tạm dừng. Bấm Tiếp tục để mở lại luồng.' : 'Mất luồng camera, đang tự kết nối lại. Nếu kéo dài, kiểm tra edge worker, Wi-Fi và cổng 81.' }}
     </div>
     <div v-else-if="!streamUrl && !k" class="absolute inset-0 grid place-items-center text-sm text-white/70">Không phát hiện người trong khung hình</div>
   </div>

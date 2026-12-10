@@ -129,6 +129,63 @@ def test_short_dropout_while_upright_is_nothing():
     assert not d.hidden_slump and "slumped" not in s.alerts
 
 
+# ---------------------------------------------------------------- too close to the camera
+def lean_in(s: Sim) -> None:
+    for v, dist in ((-0.35, 50), (-0.1, 38), (0.15, 30)):   # nose seems to sink, face comes closer
+        s.feed(0.5, "bad", v, dist)
+
+
+def test_face_at_the_camera_is_too_close_not_a_slump():
+    s = Sim()
+    s.feed(10, "good", distance=60)
+    lean_in(s)
+    d = s.feed(12, "no_person", distance=22)            # only the face fills the frame
+    assert d.close_up and not d.hidden_slump
+    assert "slumped" not in s.alerts and "too_close" in s.alerts and d.led == "red"
+    d = s.feed(25, "no_person", distance=22)
+    assert s.sos == 0 and d.buzzer != "continuous"
+    d = s.feed(3, "good", distance=60)                  # sat back
+    assert not d.close_up and d.led == "green"
+
+
+def test_big_approach_counts_even_above_the_absolute_limit():
+    s = Sim()
+    s.feed(10, "good", distance=80)
+    s.head_goes_down(distance=70)
+    d = s.feed(12, "unknown", distance=55)              # 25 cm closer than when seated
+    assert d.close_up and "slumped" not in s.alerts and "too_close" in s.alerts
+
+
+def test_low_nose_close_to_the_lens_is_not_slumped():
+    s = Sim()
+    s.feed(10, "good", distance=60)
+    d = s.feed(12, "slumped", 0.5, distance=25)         # camera still tracks, nose "below" shoulders
+    assert d.close_up and "slumped" not in s.alerts and "too_close" in s.alerts
+
+
+def test_slump_still_detected_when_the_sensor_sees_the_back():
+    s = Sim()
+    s.feed(10, "good", distance=60)
+    s.head_goes_down(distance=58)
+    d = s.feed(12, "no_person", distance=48)            # 12 cm closer: bending over, not leaning in
+    assert d.hidden_slump and not d.close_up and "slumped" in s.alerts
+
+
+def test_leaning_in_then_face_on_the_desk_needs_the_head_to_go_down_again():
+    s = Sim()
+    s.feed(10, "good", distance=60)
+    lean_in(s)
+    s.feed(5, "no_person", distance=22)
+    d = s.feed(12, "no_person", distance=55)            # sensor back to normal, camera still blind
+    assert not d.hidden_slump and "slumped" not in s.alerts
+
+
+def test_close_echo_without_a_tracked_user_is_nothing():
+    s = Sim()
+    d = s.feed(20, "no_person", distance=20)            # nobody was ever seen
+    assert not d.close_up and d.led == "off" and s.alerts == []
+
+
 # ---------------------------------------------------------------- level 2: nodding off
 def nod(s: Sim, depth: float = 0.35, seconds: float = 1.0) -> None:
     s.feed(seconds, "bad" if depth > 0.3 else "good", -0.5 + depth)

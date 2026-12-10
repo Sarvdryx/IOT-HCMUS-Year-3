@@ -13,7 +13,7 @@ import FormAlert from '@/components/ui/FormAlert.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 import { useLiveStream } from '@/composables/useLiveStream'
-import { ALERT_LABEL, DEFAULT_THRESHOLDS } from '@/mocks/iot'
+import { ALERT_LABEL, DEFAULT_THRESHOLDS } from '@/constants/iot'
 import { useToastStore } from '@/stores/toast'
 import type { AlertType, MonitorSettings } from '@/types/iot'
 import { fmtClock } from '@/utils/format'
@@ -84,6 +84,7 @@ const verdict = computed(() => {
   if (!v) return { title: 'Đang kết nối thiết bị…', text: '' }
   if (v.ai) {
     const s = v.ai.status
+    if (v.ai.close_up) return { title: 'Bạn đang ở quá gần camera', text: `Camera không thấy đủ vai và đầu. Ngồi lùi ra, cách thiết bị ít nhất ${T.value.distance_min_cm} cm.` }
     if (s === 'no_person') return { title: 'Không thấy người dùng', text: 'Hãy ngồi vào giữa khung hình camera.' }
     if (s === 'unknown') return { title: 'Chưa nhìn rõ', text: 'Camera chưa thấy rõ mũi và hai vai. Chỉnh lại góc camera hoặc ánh sáng.' }
     if (s === 'slumped') return { title: 'Nghi gục xuống bàn', text: `Đầu thấp hơn vai hoặc úp xuống bàn. Nếu kéo dài ${settings.value?.slump_sos_s ?? 30} giây, hệ thống báo khẩn cấp.` }
@@ -155,7 +156,7 @@ async function testBuzzer(): Promise<void> {
       <!-- Camera -->
       <BentoCell eyebrow="ESP32-CAM" :title="streamUrl ? 'Camera trực tiếp' : 'Khung xương tư thế · Mô phỏng'">
         <template #actions>
-          <span v-if="isAi && r?.ai" class="num text-xs text-muted">AI · {{ Math.round(r.ai.fps) }} fps · {{ Math.round(r.ai.inference_ms) }} ms · tin cậy {{ Math.round(r.confidence * 100) }}%</span>
+          <span v-if="isAi && r?.ai" class="num text-xs text-muted"><template v-if="r.ai.camera_fps">Camera {{ Math.round(r.ai.camera_fps) }} fps · </template>AI · {{ Math.round(r.ai.fps) }} fps · {{ Math.round(r.ai.inference_ms) }} ms · tin cậy {{ Math.round(r.confidence * 100) }}%</span>
           <span v-else-if="!streamUrl" class="num text-xs text-muted">Độ tin cậy mô phỏng {{ r ? Math.round(r.confidence * 100) : '—' }}%</span>
         </template>
         <FormAlert v-if="relayPort && isHttps" class="mb-6">Trang HTTPS không nhúng được luồng camera HTTP của máy chạy AI. Hãy mở giao diện bằng HTTP trong mạng nội bộ.</FormAlert>

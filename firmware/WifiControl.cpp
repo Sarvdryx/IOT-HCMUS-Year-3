@@ -3,7 +3,7 @@
 #include <WebServer.h>
 #include <Preferences.h>
 
-#include "WiFiControl.h"
+#include "WifiControl.h"
 #include "Config.h"
 #include "ServoControl.h"
 #include "OutputControl.h"

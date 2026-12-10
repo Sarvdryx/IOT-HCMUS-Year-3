@@ -9,7 +9,7 @@ import AppIcon from '@/components/ui/AppIcon.vue'
 import BentoCell from '@/components/ui/BentoCell.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
 import StatTile from '@/components/ui/StatTile.vue'
-import { ALERT_LABEL } from '@/mocks/iot'
+import { ALERT_LABEL } from '@/constants/iot'
 import type { AlertTypeStat, AnalyticsData } from '@/types/iot'
 import { fmtDayShort } from '@/utils/format'
 

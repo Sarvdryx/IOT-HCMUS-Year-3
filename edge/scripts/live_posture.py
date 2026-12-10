@@ -55,6 +55,7 @@ import numpy as np  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from posture.alert_engine import AlertEngine, Thresholds  # noqa: E402
 from posture.features import PoseEstimator, PostureParams, PostureStatus, draw_skeleton  # noqa: E402
+from posture.mjpeg_reader import MjpegReader  # noqa: E402
 from posture.mjpeg_relay import FrameRelay, lan_ip, start_relay  # noqa: E402
 from posture.video_source import VideoPlayer  # noqa: E402
 
@@ -394,14 +395,18 @@ class RecordedVideo:
         self.player.stop()
 
 
-def open_source(source: str, speed: float, finder: CameraFinder | None = None):
+def open_source(source: str, speed: float, finder: CameraFinder | None = None, reader: str = "auto"):
+    """reader: "mjpeg" = posture.mjpeg_reader (ESP32 stream, JPEG bytes forwarded to the relay),
+    "opencv" = cv2.VideoCapture, "auto" = mjpeg for http:// and --source auto, else opencv."""
     if finder is not None:
-        return LatestFrame(finder)
+        return LatestFrame(finder) if reader == "opencv" else MjpegReader(finder)
     path = Path(source)
     if not path.is_absolute() and not path.exists():
         path = EDGE_DIR / source                     # allow paths relative to edge/
     if path.exists():
         return RecordedVideo(path, speed)
+    if source.startswith("http") and reader != "opencv":
+        return MjpegReader(source)
     return LatestFrame(int(source) if source.isdigit() else source)
 
 
@@ -464,7 +469,8 @@ class StatePoster:
 
 
 def state_payload(r, d, params: PostureParams, distance: float, fps: float, source: str, truth: str,
-                  device: str = "edge-1", relay_port: int | None = None, board_ok: bool = False) -> dict:
+                  device: str = "edge-1", relay_port: int | None = None, board_ok: bool = False,
+                  camera_fps: float = 0.0) -> dict:
     kps = {}
     if r.landmarks:
         for name, i in KP_INDEX.items():
@@ -473,15 +479,18 @@ def state_payload(r, d, params: PostureParams, distance: float, fps: float, sour
                          "v": round(min(max(vis, 0), 1), 3)}
     rnd = lambda v, n=2: None if v is None else round(v, n)  # noqa: E731
     return {
-        # head on the desk: the camera lost the face, the engine still knows the user slumped
-        "status": "slumped" if d.hidden_slump else r.status.value, "neck_angle_deg": rnd(r.neck_angle_deg, 1), "ear_in_frame": r.ear_in_frame,
+        # head on the desk: the camera lost the face, the engine still knows the user slumped.
+        # face at the lens (close_up): sitting too close counts as bad posture, not as away / slumped
+        "status": "slumped" if d.hidden_slump else "bad" if d.close_up else r.status.value,
+        "close_up": d.close_up, "neck_angle_deg": rnd(r.neck_angle_deg, 1), "ear_in_frame": r.ear_in_frame,
         "shoulder_tilt_deg": rnd(r.shoulder_tilt_deg, 1), "nose_rel": rnd(r.nose_rel, 3),
         "shoulder_width": rnd(r.shoulder_width, 3), "brightness": round(min(max(r.brightness, 0), 255), 1),
         "confidence": round(min(max(r.confidence, 0), 1), 3), "distance_cm": distance or None,
         "led": d.led, "buzzer": d.buzzer, "active_alerts": d.active, "sitting_s": round(d.sitting_s, 1),
         "calibrated": params.calibrated, "neck_limit_deg": round(params.neck_limit(), 1),
         "nose_limit": round(params.nose_limit(), 3), "keypoints": kps,
-        "inference_ms": round(r.inference_ms, 1), "fps": round(fps, 1), "source": source[:200],
+        "inference_ms": round(r.inference_ms, 1), "fps": round(fps, 1), "camera_fps": round(camera_fps, 1),
+        "source": source[:200],
         "truth_label": truth[:100], "device_key": device, "relay_port": relay_port,
         "board_output": board_ok,
     }
@@ -548,6 +557,12 @@ def main() -> None:
                     help="do not drive the LED / buzzer of the ESP32-CAM (POST :8080/output)")
     ap.add_argument("--ignore-distance", action="store_true",
                     help="ignore the HC-SR04 distance reported by the board (no 'too close' alert)")
+    ap.add_argument("--reader", choices=("auto", "mjpeg", "opencv"), default="auto",
+                    help="how to read a stream URL: mjpeg (default for ESP32: video forwarded untouched "
+                         "at the camera's frame rate) or opencv (old path, every frame decoded)")
+    ap.add_argument("--ai-fps", type=float, default=15.0,
+                    help="analyse at most this many frames per second (0 = every frame). The website "
+                         "video keeps the camera's frame rate; posture does not change faster than this")
     args = ap.parse_args()
     if args.no_post:
         args.post = None
@@ -567,12 +582,15 @@ def main() -> None:
     params = load_params(args.model)
     est = PoseEstimator(params, variant=args.model)
     engine = AlertEngine(Thresholds(), speed=90.0 if args.demo else 1.0)
-    reader = open_source(args.source, args.speed, finder)
+    reader = open_source(args.source, args.speed, finder, args.reader)
     if finder is not None:
         finder.healthy = lambda: time.monotonic() - reader.last_frame_at < 10
     relay = server = None
+    passthrough = isinstance(reader, MjpegReader)       # relay gets the camera's JPEG bytes directly
     if args.serve:
         relay = FrameRelay()
+        if passthrough:
+            reader.on_jpeg = relay.publish_jpeg
         try:
             server = start_relay(relay, args.serve, str(args.source))
         except OSError as exc:
@@ -592,7 +610,11 @@ def main() -> None:
     calib_until = 0.0
     rec_writer = rec_file = None
     last_seq = -1
+    last_pub = -1                     # last frame given to the relay (webcam / video sources)
     fps_t = deque(maxlen=30)
+    ai_period = 1.0 / args.ai_fps if args.ai_fps > 0 else 0.0
+    next_ai = 0.0
+    cam_frames0, cam_t0, camera_fps = 0, time.monotonic(), 0.0
     t_start = time.monotonic()
     poster = StatePoster(args.post, args.token) if args.post else None
     calib_pending = args.calibrate_at_start
@@ -607,6 +629,19 @@ def main() -> None:
     print(__doc__.split("Keys:")[1].split("Thresholds:")[0])
     try:
         while True:
+            if ai_period and time.monotonic() < next_ai:
+                # AI rate cap: frames in between are not analysed (an ESP32 stream is not even decoded);
+                # the website video still gets every camera frame
+                if relay and not passthrough:
+                    pub_seq, pub_frame = reader.get()
+                    if pub_frame is not None and pub_seq != last_pub:
+                        relay.publish(pub_frame)
+                        last_pub = pub_seq
+                if args.headless:
+                    time.sleep(max(0.0, min(0.005, next_ai - time.monotonic())))
+                elif cv2.waitKey(5) & 0xFF in (ord("q"), 27):
+                    break
+                continue
             seq, frame = reader.get()
             if frame is None or seq == last_seq:
                 if args.headless:
@@ -615,10 +650,17 @@ def main() -> None:
                     break
                 continue
             last_seq = seq
-            if relay:
+            if relay and not passthrough and seq != last_pub:
                 relay.publish(frame)
+                last_pub = seq
             now = time.monotonic()
+            next_ai = max(next_ai + ai_period, now) if ai_period else 0.0
             fps_t.append(now)
+            if passthrough and now - cam_t0 >= 2.0:
+                camera_fps = (reader.frames - cam_frames0) / (now - cam_t0)
+                cam_frames0, cam_t0 = reader.frames, now
+            elif not passthrough:
+                camera_fps = 0.0
             r = est.process(frame, int((now - t_start) * 1000))
             sensed = None if board is None or args.ignore_distance else board.fresh_distance()
             dist = sensed if sensed is not None else distance
@@ -655,7 +697,8 @@ def main() -> None:
                 truth = reader.label()
                 poster.offer(state_payload(r, d, params, dist, fps, str(reader.current or args.source),
                                            truth.split("truth: ")[-1] if "truth: " in truth else "", args.device,
-                                           args.serve or None, board is not None and board.reachable()))
+                                           args.serve or None, board is not None and board.reachable(),
+                                           camera_fps))
                 if d.sos:
                     poster.attach_once("sos", True)
 
@@ -698,8 +741,9 @@ def main() -> None:
                 if now - last_status_print > 10:
                     last_status_print = now
                     board_cm = board.fresh_distance() if board is not None else None
-                    print(f"[{datetime.now():%H:%M:%S}] {fps:.0f} fps, {r.status.value}"
-                          f"{' (head on desk)' if d.hidden_slump else ''}, nods/min {d.nods}, led {d.led}, "
+                    cam = f"camera {camera_fps:.0f} fps, " if passthrough else ""
+                    print(f"[{datetime.now():%H:%M:%S}] {cam}{fps:.0f} fps, {r.status.value}"
+                          f"{' (head on desk)' if d.hidden_slump else ''}{' (too close to camera)' if d.close_up else ''}, nods/min {d.nods}, led {d.led}, "
                           f"buzzer {d.buzzer}, HC-SR04 "
                           + (f"{board_cm:.0f} cm" if board_cm is not None else "-")
                           + (" (ignored)" if args.ignore_distance else "")
@@ -715,8 +759,8 @@ def main() -> None:
             tilt = "-" if r.shoulder_tilt_deg is None else f"{r.shoulder_tilt_deg:.1f}"
             st_color = {"good": (105, 150, 5), "bad": (38, 38, 220), "slumped": (38, 38, 220)}.get(
                 r.status.value, (200, 200, 200))
-            put(img, f"{r.status.value.upper()}{'  -> SLUMPED (face hidden)' if d.hidden_slump else ''}",
-                24, (38, 38, 220) if d.hidden_slump else st_color, 0.7)
+            note = '  -> SLUMPED (face hidden)' if d.hidden_slump else '  -> TOO CLOSE' if d.close_up else ''
+            put(img, f"{r.status.value.upper()}{note}", 24, (38, 38, 220) if note else st_color, 0.7)
             nose = "-" if r.nose_rel is None else f"{r.nose_rel:.2f}"
             put(img, f"neck {neck}{'' if r.ear_in_frame else ' (no ear)'} / {params.neck_limit():.0f}  "
                      f"nose {nose} / {params.nose_limit():.2f}{'  CAL' if params.calibrated else ''}", 46)

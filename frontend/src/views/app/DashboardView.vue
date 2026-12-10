@@ -13,7 +13,7 @@ import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
 import StatTile from '@/components/ui/StatTile.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { useAsync } from '@/composables/useAsync'
-import { ALERT_LABEL } from '@/mocks/iot'
+import { ALERT_LABEL } from '@/constants/iot'
 import { useAuthStore } from '@/stores/auth'
 import { fmtMinutes, fmtWeekday, timeAgo } from '@/utils/format'
 

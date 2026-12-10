@@ -1,11 +1,15 @@
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { liveApi, type EdgePoint, type EdgeState } from '@/api/live'
-import { DEFAULT_THRESHOLDS, nextLiveReading } from '@/mocks/iot'
+import { DEFAULT_THRESHOLDS } from '@/constants/iot'
+import { nextLiveReading } from '@/mocks/iot'
 import type { Keypoints, PostureReading, PostureStatus } from '@/types/iot'
 
-const POLL_MS = 400
+const POLL_MS = 250
 /** A state older than this means the edge worker stopped: fall back to the simulation. */
 const STALE_S = 3
+/** Keep showing the relay video this long after the state went stale: a short hiccup of the
+ *  state POST must not tear down (and reopen) the video connection. */
+const RELAY_HOLD_MS = 15_000
 
 /**
  * Live posture readings.
@@ -29,6 +33,7 @@ export function useLiveStream(opts: { historySize?: number } = {}) {
   let lastHistoryAt = 0
   let sittingOffset = 0
   let controller: AbortController | null = null
+  let relaySeenAt = 0
   let disposed = false
 
   function push(next: PostureReading): void {
@@ -54,7 +59,13 @@ export function useLiveStream(opts: { historySize?: number } = {}) {
         const res = await liveApi.state(controller.signal)
         const fresh = res.state && res.age_s !== null && res.age_s < STALE_S
         device.value = fresh && res.device_id ? { id: res.device_id, name: res.device_name ?? '', owned: res.owned_by_me } : null
-        relayPort.value = fresh ? res.state?.relay_port ?? null : null
+        const port = fresh ? res.state?.relay_port ?? null : null
+        if (port) {
+          relayPort.value = port
+          relaySeenAt = Date.now()
+        } else if (fresh || Date.now() - relaySeenAt > RELAY_HOLD_MS) {
+          relayPort.value = null          // worker runs without relay, or has been gone for a while
+        }
         if (fresh && res.state) {
           if (source.value !== 'ai') history.value = []
           source.value = 'ai'
@@ -64,7 +75,7 @@ export function useLiveStream(opts: { historySize?: number } = {}) {
         }
       } catch {
         source.value = 'mock'
-        relayPort.value = null
+        if (Date.now() - relaySeenAt > RELAY_HOLD_MS) relayPort.value = null
       }
       connected.value = true
     }
@@ -147,10 +158,12 @@ function fromEdge(s: EdgeState, ageS: number, sittingOffset: number): PostureRea
       nose_limit: s.nose_limit,
       neck_limit_deg: s.neck_limit_deg,
       ear_in_frame: s.ear_in_frame,
+      close_up: s.close_up ?? false,
       calibrated: s.calibrated,
       buzzer: s.buzzer,
       active_alerts: s.active_alerts,
       fps: s.fps,
+      camera_fps: s.camera_fps ?? 0,
       inference_ms: s.inference_ms,
       truth_label: s.truth_label,
       age_s: ageS,

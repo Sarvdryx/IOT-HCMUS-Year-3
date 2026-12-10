@@ -33,42 +33,52 @@ docker compose up --build -d
 ```
 Database: làm theo `database/README.md` (managed, VPS riêng, hoặc cùng máy). Backend tự chờ DB sẵn sàng → chạy migration → tạo admin đầu tiên → khởi động.
 
+## Chạy dev trên Windows với ESP32-CAM thật
+
+`start_dev.bat` chạy cả hệ thống: PostgreSQL (Docker, cổng 5434), backend FastAPI (:8000, nghe UDP 4210 để tự tìm ESP32-CAM),
+frontend Vite (:5173) và edge AI worker (MediaPipe). Lần đầu nó tự tạo `database/.env` và `backend/.env`
+(`tools/make_dev_env.py`). Log nằm ở `.devlogs/`, dừng bằng `stop_dev.bat`.
+
 ## Cấu trúc
 
 ```
 backend/
-├── alembic/versions/           # 0001 users · 0002 token_version + password_reset_tokens
+├── alembic/versions/           # 0001 users · 0002 token_version + password_reset_tokens · 0003 monitoring
 ├── app/
 │   ├── api/
 │   │   ├── deps.py             # get_current_user (kiểm tra role + token_version), require_roles(), client_ip
 │   │   ├── cookies.py          # refresh cookie HttpOnly
-│   │   └── v1/endpoints/       # auth.py · users.py · admin.py
-│   ├── core/                   # config.py (DB ngoài, SSL, SMTP) · security.py · rate_limit.py
+│   │   └── v1/endpoints/       # auth · users · wifi · live (edge worker) · monitoring
+│   ├── core/                   # config.py (DB ngoài, SSL, SMTP, Telegram) · security.py · rate_limit.py
 │   ├── crud/                   # user.py · password_reset.py
-│   ├── models/                 # User, UserRole, PasswordResetToken
-│   ├── services/               # auth.py · password.py · email.py · user_admin.py
-│   └── scripts/                # wait_for_db · bootstrap · create_admin
+│   ├── models/                 # User, PasswordResetToken, Device, MonitorSettings, PostureReading, Alert
+│   ├── services/               # auth · password · email · notify (SOS) · monitoring · analytics · live_state · servo · wifi
+│   └── scripts/                # wait_for_db · bootstrap · create_admin · seed_demo
+└── tests/
 database/                       # stack Postgres riêng, SSL overlay, backup.sh, schema.sql (tham khảo)
+edge/                           # edge AI worker, xem edge/README.md
+├── posture/                    # features (MediaPipe) · alert_engine · drowsiness · video_source · mjpeg_relay
+├── scripts/                    # live_posture (worker) · record_session · extract_frames · extract_features · analyze
+└── tests/
+firmware/                       # ESP32-CAM (Arduino), xem firmware/README.md
 frontend/src/
-├── api/                        # http (auto refresh) · auth · admin · iot (mock) · errors (VN)
+├── api/                        # http (auto refresh) · auth · iot · live · wifi · errors (VN)
 ├── components/
 │   ├── ui/                     # AppIcon, PageHeader, BentoCell, StatTile, StatusBadge, FormField, Toast…
-│   ├── charts/                 # ColumnChart, LineChart, TimelineStrip (SVG, có tooltip)
-│   └── iot/                    # CameraFeed (khung xương), PanTiltControl, LedIndicator, MetricBar
-├── composables/                # useLiveStream (mô phỏng 1 Hz), useAsync, useElementWidth
-├── mocks/iot.ts                # dữ liệu giả có seed — xóa khi có API thật
-├── types/iot.ts                # hợp đồng dữ liệu IoT (theo danh sách phần cứng)
+│   ├── charts/                 # ColumnChart, LineChart, HeatmapGrid, TimelineStrip (SVG, có tooltip)
+│   ├── analytics/              # AnalyticsPanel (trang Lịch sử)
+│   └── iot/                    # CameraFeed (khung xương), DeviceServoControl, WifiSetup, LedIndicator, MetricBar
+├── composables/                # useLiveStream (dữ liệu edge AI, mô phỏng khi chưa có thiết bị), useAsync, useElementWidth
+├── constants/iot.ts            # nhãn cảnh báo, ngưỡng mặc định
+├── mocks/iot.ts                # mô phỏng luồng trực tiếp
+├── types/iot.ts                # hợp đồng dữ liệu IoT
 └── views/
     ├── auth/                   # Login, Register, ForgotPassword, ResetPassword
-    ├── app/                    # Dashboard, LiveMonitor, History, Alerts, Devices, Settings
-    └── admin/                  # Overview, Users, Devices, Thresholds, AiLogs
+    └── app/                    # Dashboard, LiveMonitor, History, Alerts, Devices, MonitorSettings, Settings
+tools/make_dev_env.py           # tạo .env dev cho start_dev.bat
 ```
 
 ## API
-
-Tính năng đổi Wi-Fi ESP32-CAM và theo dõi UDP trên web: xem [hướng dẫn chạy và test](docs/esp32-wifi.md).
-
-Tự tìm ESP32-CAM và xem ảnh trên trang Giám sát trực tiếp, không cần nhập IP: xem [hướng dẫn camera](docs/esp32-camera.md).
 
 | Method | Path | Quyền | Mô tả |
 |---|---|---|---|
@@ -81,12 +91,19 @@ Tự tìm ESP32-CAM và xem ảnh trên trang Giám sát trực tiếp, không c
 | POST | `/api/v1/auth/reset-password` | public | Đặt mật khẩu mới bằng token một lần |
 | GET / PATCH | `/api/v1/users/me` | user | Xem / sửa họ tên |
 | POST | `/api/v1/users/me/password` | user | Đổi mật khẩu, đăng xuất mọi phiên khác |
-| GET | `/api/v1/admin/stats` · `/admin/users` | admin | Thống kê, danh sách |
-| PATCH | `/api/v1/admin/users/{uuid}` | admin | Đổi role / khóa |
+| GET | `/api/v1/devices` | user | Thiết bị của tôi và thiết bị chưa có chủ |
+| POST | `/api/v1/devices/{uuid}/claim` · `/release` | user | Nhận / trả thiết bị |
+| PATCH | `/api/v1/devices/{uuid}` | user | Đổi tên thiết bị |
+| GET / POST | `/api/v1/devices/{uuid}/servo` | user | Đọc / chỉnh góc pan-tilt |
+| POST | `/api/v1/wifi` · GET `/wifi/logs` · GET `/cameras` | user | Đổi Wi-Fi ESP32-CAM, log UDP, tìm camera trong mạng |
+| GET | `/api/v1/live/state` | user | Trạng thái trực tiếp từ edge AI |
+| GET | `/api/v1/posture/dashboard` · `/history` · `/analytics` | user | Tổng quan, lịch sử theo ngày, phân tích |
+| GET | `/api/v1/alerts` · POST `/alerts/{uuid}/ack` · POST `/alerts/ack-all` | user | Cảnh báo, đánh dấu đã xem |
+| GET / PUT | `/api/v1/settings/monitoring` | user | Ngưỡng, còi, người nhận SOS |
+| POST | `/api/v1/settings/monitoring/reset` · PUT `/demo` | user | Về mặc định, bật/tắt chế độ demo |
+| POST | `/api/v1/settings/monitoring/calibrate` · `/buzzer-test` · `/sos-test` | user | Hiệu chỉnh tư thế, thử còi, thử gửi SOS |
+| POST | `/api/v1/edge/state` · GET `/edge/cameras` | header `X-Edge-Token` | Edge worker đẩy trạng thái, nhận cấu hình, tìm camera |
 | GET | `/api/v1/health` | public | Health check (có kiểm tra DB) |
-
-Các trang thiết bị / giám sát / lịch sử / cảnh báo / ngưỡng / nhật ký AI hiện dùng **dữ liệu mô phỏng**
-(`frontend/src/api/iot.ts`). Mỗi hàm ở đó đã ghi chú endpoint dự kiến.
 
 ## Bảo mật mật khẩu
 

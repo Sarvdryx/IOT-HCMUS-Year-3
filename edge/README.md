@@ -101,7 +101,22 @@ Lưu ý: không mở `http://<IP ESP32>:81/stream` ở tab khác khi worker đan
 Windows Firewall: cho Python nhận UDP 4210 (backend) và TCP 81 (relay) trên mạng Private.
 Nguồn khác để thử nghiệm: `--source <URL | file.mp4 | thư mục | số webcam>`; `--no-post` để chỉ xem trên cửa sổ.
 
+Đường video và đường AI tách riêng:
+- `posture/mjpeg_reader.py` đọc thẳng luồng MJPEG của ESP32 (không qua OpenCV/FFmpeg). Mỗi JPEG được
+  chuyển **nguyên byte** sang relay, nên web nhận đúng ảnh của board, đủ FPS camera và không bị nén lại.
+  AI chỉ giải mã frame mới nhất khi cần.
+- `--ai-fps 15` (mặc định): AI phân tích tối đa 15 frame/giây, video web vẫn giữ FPS camera. `--ai-fps 0` = mọi frame.
+- Mất tín hiệu 2 giây (board reset do sụt áp, rớt Wi-Fi) → tự nối lại sau 0,2 / 0,5 / 1 giây.
+- `--reader opencv` quay về cách đọc cũ (cv2.VideoCapture).
+
+Đo hiệu năng không cần board: `python scripts/bench_stream.py --person <ảnh có người> --size vga --quality 12`
+(giả lập ESP32-CAM, chạy worker thật, đo latency, FPS, độ giật, chất lượng ảnh, CPU, thời gian phục hồi).
+
 Đặc trưng dùng để phân loại (`posture/features.py`):
 - **Mũi so với vai** (`nose_rel`, theo bề rộng vai): đặc trưng chính, vẫn dùng được khi đỉnh đầu ra ngoài khung hình.
 - **Góc cổ** tai–vai: chỉ dùng khi tai nằm trong ảnh (MediaPipe vẫn "đoán" điểm ngoài ảnh với độ tin cậy cao).
 - Sau khi hiệu chỉnh (ngồi thẳng 5 giây) cả hai được so với giá trị chuẩn của người dùng.
+- Camera đặt ngang (90°): hai vai gần trùng nhau, nên mẫu số của `nose_rel` có sàn là 15% chiều cao ảnh
+  (`side_view = true`). Thiếu sàn này, chỉ hơi cúi cũng bị đọc thành gục.
+- Phòng tối (độ sáng < 45/255): ảnh đưa vào model được nâng gamma. `brightness` vẫn đo trên ảnh gốc.
+- Trễ (hysteresis): đã BAD thì phải xuống dưới ngưỡng 2° (cổ) / 0,02 (mũi) mới về GOOD, nên trạng thái không nhấp nháy khi ngồi sát ngưỡng.

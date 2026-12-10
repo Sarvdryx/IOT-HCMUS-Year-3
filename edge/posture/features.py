@@ -37,6 +37,21 @@ KEY_POINTS = (NOSE, L_EAR, R_EAR, L_SHOULDER, R_SHOULDER)
 UPPER_BODY = (NOSE, L_EAR, R_EAR, L_SHOULDER, R_SHOULDER, 13, 14, 15, 16)   # + elbows, wrists
 MOTION_SIZE = (80, 60)        # motion is measured on a tiny gray copy: cheap and ignores JPEG noise
 MOTION_PIXEL_DIFF = 15        # gray levels; a pixel that changed more than this counts as "moved"
+# Side view / far away: the two shoulders almost overlap and the shoulder width stops being a
+# usable scale (nose_rel would explode and a slight lean would read as "slumped"). The scale is
+# then at least this share of the image height.
+MIN_SCALE_FRAC = 0.15
+# Dark frames: denoise, then brighten with a gamma curve before the model. In the dark the
+# OV2640 raises its gain and the picture gets grainy; gamma alone amplified that grain and made
+# MediaPipe lose the user even sooner (scripts/bench_model.py), the blur first keeps it usable.
+# Only the model's input changes; `brightness` (dark-room alert) is measured on the raw frame.
+LOW_LIGHT = 45.0              # mean gray level below which the frame is enhanced
+LOW_LIGHT_TARGET = 0.35       # target mean after the gamma curve, 0..1
+LOW_LIGHT_BLUR = 7            # Gaussian kernel (px) applied before the gamma curve
+# Hysteresis: once BAD, the posture is GOOD again only this far below the limit, so a value
+# sitting on the limit does not flicker between the two on every frame.
+HYST_NECK_DEG = 2.0
+HYST_NOSE = 0.02
 # Skeleton lines drawn on the preview (upper body only)
 SKELETON = [(0, 7), (0, 8), (7, 11), (8, 12), (11, 12), (11, 13), (13, 15), (12, 14), (14, 16)]
 
@@ -101,6 +116,8 @@ class FrameResult:
     inference_ms: float = 0.0
     motion: float | None = None         # share of pixels that changed since the previous frame,
                                         # around where the user was last seen (0..1)
+    side_view: bool = False             # shoulders overlap (camera at the side): scale floored
+    enhanced: bool = False              # frame was brightened for the model (dark room)
 
     def row(self) -> dict:
         """Flat dict for CSV (no landmarks)."""
@@ -141,17 +158,34 @@ def shoulder_tilt(ls: tuple[float, float], rs: tuple[float, float]) -> float:
     return math.degrees(math.atan2(abs(ls[1] - rs[1]), abs(ls[0] - rs[0]) + 1e-6))
 
 
-def classify(r: FrameResult, p: PostureParams) -> PostureStatus:
+def classify(r: FrameResult, p: PostureParams, prev: PostureStatus | None = None) -> PostureStatus:
+    """prev = status of the previous frame: after BAD the limits are lowered a little (hysteresis)."""
     if r.shoulder_width is None:
         return PostureStatus.NO_PERSON
     if r.confidence < p.min_confidence or r.nose_rel is None:
         return PostureStatus.UNKNOWN
     if r.nose_rel > p.slump_nose_rel:
         return PostureStatus.SLUMPED
+    was_bad = prev in (PostureStatus.BAD, PostureStatus.SLUMPED)
+    neck_limit = p.neck_limit() - (HYST_NECK_DEG if was_bad else 0.0)
+    nose_limit = p.nose_limit() - (HYST_NOSE if was_bad else 0.0)
     neck_bad = (p.use_neck and r.ear_in_frame and r.neck_angle_deg is not None
-                and r.neck_angle_deg > p.neck_limit())
-    nose_bad = p.use_nose and r.nose_rel > p.nose_limit()
+                and r.neck_angle_deg > neck_limit)
+    nose_bad = p.use_nose and r.nose_rel > nose_limit
     return PostureStatus.BAD if (neck_bad or nose_bad) else PostureStatus.GOOD
+
+
+_gamma_luts: dict[int, np.ndarray] = {}
+
+
+def brighten(bgr: np.ndarray, mean_gray: float) -> np.ndarray:
+    """Denoise + gamma curve that lifts the mean gray level to LOW_LIGHT_TARGET (dark frames only)."""
+    g = math.log(LOW_LIGHT_TARGET) / math.log(max(mean_gray, 1.0) / 255.0)
+    key = int(round(min(max(g, 0.25), 1.0) * 50))          # 0.02 steps -> at most ~40 LUTs
+    lut = _gamma_luts.get(key)
+    if lut is None:
+        lut = _gamma_luts[key] = np.array([((i / 255.0) ** (key / 50)) * 255 for i in range(256)], np.uint8)
+    return cv2.LUT(cv2.GaussianBlur(bgr, (LOW_LIGHT_BLUR, LOW_LIGHT_BLUR), 0), lut)
 
 
 class PoseEstimator:
@@ -173,6 +207,7 @@ class PoseEstimator:
         self.params = params or PostureParams()
         self._last_ts = -1
         self._prev_small: np.ndarray | None = None
+        self._prev_status: PostureStatus | None = None
         self._roi: tuple[float, float, float, float] | None = None   # last user box, normalized
 
     def _motion(self, gray: np.ndarray) -> float | None:
@@ -221,15 +256,16 @@ class PoseEstimator:
         # VIDEO mode requires strictly increasing timestamps
         timestamp_ms = max(int(timestamp_ms), self._last_ts + 1)
         self._last_ts = timestamp_ms
-        rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+        enhanced = brightness < LOW_LIGHT
+        rgb = cv2.cvtColor(brighten(bgr, brightness) if enhanced else bgr, cv2.COLOR_BGR2RGB)
         image = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb)
         result = self._landmarker.detect_for_video(image, timestamp_ms)
         ms = (time.perf_counter() - t0) * 1000
 
         if not result.pose_landmarks:
-            r = FrameResult(PostureStatus.NO_PERSON, None, None, None, None,
-                            brightness, 0.0, None, inference_ms=ms, motion=motion)
-            return r
+            self._prev_status = PostureStatus.NO_PERSON
+            return FrameResult(PostureStatus.NO_PERSON, None, None, None, None,
+                               brightness, 0.0, None, inference_ms=ms, motion=motion, enhanced=enhanced)
 
         lm = result.pose_landmarks[0]
 
@@ -253,12 +289,13 @@ class PoseEstimator:
 
         ls, rs = px(L_SHOULDER), px(R_SHOULDER)
         sw_px = math.dist(ls, rs) + 1e-6
+        scale = max(sw_px, MIN_SCALE_FRAC * h)          # see MIN_SCALE_FRAC (side view)
         mid_y = (ls[1] + rs[1]) / 2
         r = FrameResult(
             status=PostureStatus.UNKNOWN,
             neck_angle_deg=neck_angle(px(ear), px(sh)),
             shoulder_tilt_deg=shoulder_tilt(ls, rs),
-            nose_rel=(px(NOSE)[1] - mid_y) / sw_px,
+            nose_rel=(px(NOSE)[1] - mid_y) / scale,
             shoulder_width=sw_px / w,
             brightness=brightness,
             confidence=confidence,
@@ -269,8 +306,11 @@ class PoseEstimator:
             landmarks=[(p.x, p.y, p.visibility) for p in lm],
             inference_ms=ms,
             motion=motion,
+            side_view=scale > sw_px,
+            enhanced=enhanced,
         )
-        r.status = classify(r, self.params)
+        r.status = classify(r, self.params, self._prev_status)
+        self._prev_status = r.status
         if r.status in (PostureStatus.GOOD, PostureStatus.BAD):
             self._remember_roi(lm)
         return r

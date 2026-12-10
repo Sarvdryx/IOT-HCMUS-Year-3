@@ -215,7 +215,7 @@ static esp_err_t stream_handler(httpd_req_t *req) {
   esp_err_t res = ESP_OK;
   size_t _jpg_buf_len = 0;
   uint8_t *_jpg_buf = NULL;
-  char *part_buf[128];
+  char part_buf[192];   // boundary + part header, sent as ONE chunk (was 2 chunks = 2 TCP sends)
 
   static int64_t last_frame = 0;
   if (!last_frame) {
@@ -257,11 +257,11 @@ static esp_err_t stream_handler(httpd_req_t *req) {
       }
     }
     if (res == ESP_OK) {
-      res = httpd_resp_send_chunk(req, _STREAM_BOUNDARY, strlen(_STREAM_BOUNDARY));
-    }
-    if (res == ESP_OK) {
-      size_t hlen = snprintf((char *)part_buf, 128, _STREAM_PART, _jpg_buf_len, _timestamp.tv_sec, _timestamp.tv_usec);
-      res = httpd_resp_send_chunk(req, (const char *)part_buf, hlen);
+      size_t blen = strlen(_STREAM_BOUNDARY);
+      memcpy(part_buf, _STREAM_BOUNDARY, blen);
+      size_t hlen = snprintf(part_buf + blen, sizeof(part_buf) - blen, _STREAM_PART, _jpg_buf_len,
+                             _timestamp.tv_sec, _timestamp.tv_usec);
+      res = httpd_resp_send_chunk(req, part_buf, blen + hlen);
     }
     if (res == ESP_OK) {
       res = httpd_resp_send_chunk(req, (const char *)_jpg_buf, _jpg_buf_len);

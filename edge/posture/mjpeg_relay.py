@@ -10,7 +10,8 @@ viewer read this relay instead of the board:
     http://<this PC>:<port>/capture   newest JPEG
     http://<this PC>:<port>/status    {"relay": true, "source": ..., "viewers": n, "frames": n}
 
-Frames are JPEG-encoded only while someone is watching, so the relay costs nothing otherwise.
+ESP32-CAM frames are forwarded as the board's own JPEG bytes (no re-encoding); webcam / video
+frames are JPEG-encoded only while someone is watching, so the relay costs nothing otherwise.
 """
 
 from __future__ import annotations
@@ -25,19 +26,28 @@ import cv2
 import numpy as np
 
 BOUNDARY = "123456789000000000000987654321"     # same boundary as the ESP32 camera example
-STREAM_WAIT_S = 2.0                             # a viewer re-checks the server state this often
+STREAM_WAIT_S = 2.0       # no new frame for this long -> resend the last one (keeps the viewer,
+                          # and a write to a vanished viewer fails instead of hanging forever)
+SEND_TIMEOUT_S = 5.0      # a viewer that accepts no data for this long is dropped
 
 
 class FrameRelay:
-    """Newest frame as JPEG, shared by any number of viewer threads."""
+    """Newest frame as JPEG, shared by any number of viewer threads.
 
-    def __init__(self, quality: int = 80):
+    Two producers:
+      * publish_jpeg(bytes): the ESP32-CAM's own JPEG (posture.mjpeg_reader), forwarded as is:
+        no decode / re-encode, original quality, the board's full frame rate;
+      * publish(ndarray): frames from a webcam or a video file, encoded only while watched.
+    """
+
+    def __init__(self, quality: int = 85):
         self.quality = quality
         self._cond = threading.Condition()
         self._jpeg: bytes | None = None
         self._frame: np.ndarray | None = None
         self._seq = 0
         self.viewers = 0
+        self.sent = 0                 # frames written to viewers (all viewers together)
         self.running = True
 
     def publish(self, frame: np.ndarray) -> None:
@@ -47,15 +57,30 @@ class FrameRelay:
             self._frame, self._jpeg, self._seq = frame, jpeg, self._seq + 1
             self._cond.notify_all()
 
+    def publish_jpeg(self, jpeg: bytes) -> None:
+        """The camera's JPEG bytes, forwarded unchanged."""
+        with self._cond:
+            self._frame, self._jpeg, self._seq = None, jpeg, self._seq + 1
+            self._cond.notify_all()
+
     def _encode(self, frame: np.ndarray) -> bytes | None:
         ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, self.quality])
         return buf.tobytes() if ok else None
 
-    def snapshot(self) -> bytes | None:
-        """Newest frame as JPEG, encoded now (for /capture)."""
+    def _current(self) -> tuple[int, bytes | None]:
+        """Newest frame as JPEG; a raw frame published while nobody watched is encoded now, once."""
         with self._cond:
-            frame = self._frame
-        return None if frame is None else self._encode(frame)
+            seq, jpeg, frame = self._seq, self._jpeg, self._frame
+        if jpeg is None and frame is not None:
+            jpeg = self._encode(frame)
+            with self._cond:
+                if self._seq == seq:
+                    self._jpeg = jpeg
+        return seq, jpeg
+
+    def snapshot(self) -> bytes | None:
+        """Newest frame as JPEG (for /capture)."""
+        return self._current()[1]
 
     def frames(self) -> int:
         with self._cond:
@@ -65,7 +90,9 @@ class FrameRelay:
         """Block until a frame newer than `seq` exists (or timeout / stop)."""
         with self._cond:
             self._cond.wait_for(lambda: self._seq != seq or not self.running, timeout)
-            return self._seq, self._jpeg
+            if self._seq == seq:
+                return seq, self._jpeg
+        return self._current()
 
     def stop(self) -> None:
         with self._cond:
@@ -102,7 +129,7 @@ def make_handler(relay: FrameRelay, source: str):
                 return
             if path in ("/", "/status"):
                 body = json.dumps({"relay": True, "source": source, "viewers": relay.viewers,
-                                   "frames": relay.frames()}).encode()
+                                   "frames": relay.frames(), "sent": relay.sent}).encode()
                 self.send_response(200)
                 self._headers("application/json", len(body))
                 self.end_headers()
@@ -110,27 +137,32 @@ def make_handler(relay: FrameRelay, source: str):
                 return
             self.send_error(404)
 
+        def _write_part(self, jpeg: bytes) -> None:
+            self.wfile.write(f"\r\n--{BOUNDARY}\r\nContent-Type: image/jpeg\r\n"
+                             f"Content-Length: {len(jpeg)}\r\n\r\n".encode() + jpeg)
+            self.wfile.flush()
+            relay.sent += 1
+
         def _stream(self) -> None:
             with relay._cond:
                 relay.viewers += 1
             print(f"[relay] viewer connected from {self.client_address[0]} ({relay.viewers} watching)")
-            self.send_response(200)
-            self._headers(f"multipart/x-mixed-replace;boundary={BOUNDARY}")
-            self.send_header("Connection", "close")
-            self.end_headers()
-            seq = -1
             try:
+                self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                self.connection.settimeout(SEND_TIMEOUT_S)
+                self.send_response(200)
+                self._headers(f"multipart/x-mixed-replace;boundary={BOUNDARY}")
+                self.send_header("Connection", "close")
+                self.send_header("X-Accel-Buffering", "no")       # no buffering by a reverse proxy
+                self.end_headers()
+                seq, jpeg = relay._current()
+                if jpeg is not None:
+                    self._write_part(jpeg)        # picture at once, not on the next camera frame
                 while relay.running:
-                    new_seq, jpeg = relay.wait_newer(seq)
-                    if new_seq == seq:
-                        continue                  # timeout: no new frame, check running again
-                    seq = new_seq
-                    if jpeg is None:
-                        continue                  # frame published before this viewer was counted
-                    self.wfile.write(
-                        f"\r\n--{BOUNDARY}\r\nContent-Type: image/jpeg\r\n"
-                        f"Content-Length: {len(jpeg)}\r\n\r\n".encode() + jpeg)
-                    self.wfile.flush()
+                    # a new frame, or after STREAM_WAIT_S of silence the last one again (keep-alive)
+                    seq, jpeg = relay.wait_newer(seq)
+                    if jpeg is not None:
+                        self._write_part(jpeg)
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                 pass
             finally:

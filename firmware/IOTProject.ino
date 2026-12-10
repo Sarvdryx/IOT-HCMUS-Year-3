@@ -1,7 +1,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 
-#include "WiFiControl.h"
+#include "WifiControl.h"
 #include "CameraControl.h"
 #include "LEDControl.h"
 #include "BuzzerControl.h"

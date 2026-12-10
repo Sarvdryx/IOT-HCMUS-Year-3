@@ -44,13 +44,26 @@ namespace CameraControl
     config.pin_reset = RESET_GPIO_NUM;
     
     config.xclk_freq_hz = 20000000;
-    config.frame_size = FRAMESIZE_QVGA;
     config.pixel_format = PIXFORMAT_JPEG;
-    config.jpeg_quality = 20;
-    config.fb_count = 1;
-    config.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
-    config.fb_location = psramFound() ? CAMERA_FB_IN_PSRAM
-                                    : CAMERA_FB_IN_DRAM;
+    if (psramFound()) {
+      // AI-Thinker has 4 MB PSRAM: VGA 640x480 for a sharp Live page and better MediaPipe input
+      // (~30 KB per frame at quality 12, ~15-20 fps on a normal home Wi-Fi).
+      // Two frame buffers + GRAB_LATEST: the sensor fills one buffer while Wi-Fi sends the other,
+      // and the stream always gets the newest picture (with 1 buffer + WHEN_EMPTY capture and
+      // send took turns, and each frame was already one capture old when it left the board).
+      config.frame_size = FRAMESIZE_VGA;
+      config.jpeg_quality = 12;          // 0-63, lower = better
+      config.fb_count = 2;
+      config.grab_mode = CAMERA_GRAB_LATEST;
+      config.fb_location = CAMERA_FB_IN_PSRAM;
+    } else {
+      // no PSRAM: one small buffer in DRAM, as before
+      config.frame_size = FRAMESIZE_QVGA;
+      config.jpeg_quality = 20;
+      config.fb_count = 1;
+      config.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
+      config.fb_location = CAMERA_FB_IN_DRAM;
+    }
 
     esp_err_t error = esp_camera_init(&config);
     if (error != ESP_OK) {
