@@ -17,6 +17,7 @@ from app.schemas.analytics import (
     Insight,
     Sessions,
 )
+from app.schemas.monitoring import DayDetail, DaySessions, HourStat
 from app.services import monitoring
 
 READING_S = monitoring.SAVE_EVERY_S
@@ -262,3 +263,49 @@ async def analytics(db: AsyncSession, user_id: int, days: int) -> AnalyticsData:
         sessions=sess, fatigue=fatigue,
         insights=_insights((avg_score(daily[days:]), avg_score(daily[:days])), alerts, fix, heat, sess, fatigue),
     )
+
+
+# Chi tiết một ngày cho trang Lịch sử: số liệu theo giờ, phiên ngồi, cảnh báo.
+async def day_detail(db: AsyncSession, user_id: int, day: date) -> DayDetail:
+    tz = app_settings.APP_TIMEZONE
+    zone = ZoneInfo(tz)
+    start = datetime.combine(day, time.min, zone)
+    end = start + timedelta(days=1)
+    to_min = READING_S / 60
+
+    rows = (await db.execute(text("""
+        SELECT extract(hour FROM ts AT TIME ZONE :tz)::int,
+               count(*) FILTER (WHERE status = 'good'),
+               count(*) FILTER (WHERE status IN ('bad', 'slumped')),
+               avg(neck_angle_deg) FILTER (WHERE status IN ('good', 'bad', 'slumped'))
+        FROM posture_readings
+        WHERE user_id = :uid AND ts >= :start AND ts < :end
+        GROUP BY 1
+    """), {"uid": user_id, "tz": tz, "start": start, "end": end})).all()
+    alerts = await monitoring.alerts_between(db, user_id, start, end)
+    per_hour: dict[int, int] = {}
+    for a in alerts:
+        h = datetime.fromisoformat(a.ts).astimezone(zone).hour
+        per_hour[h] = per_hour.get(h, 0) + 1
+    stats = {h: (good, bad, neck) for h, good, bad, neck in rows}
+    hourly = [
+        HourStat(hour=h, good_minutes=round(stats.get(h, (0, 0, None))[0] * to_min, 1),
+                 bad_minutes=round(stats.get(h, (0, 0, None))[1] * to_min, 1),
+                 neck_deg=round(float(stats[h][2]), 1) if h in stats and stats[h][2] is not None else None,
+                 alerts=per_hour.get(h, 0))
+        for h in sorted(set(stats) | set(per_hour))
+    ]
+
+    ms = await monitoring.get_settings(db, user_id)
+    limit_min = float(ms.sit_max_min)
+    sess_rows = (await db.execute(text(_SESSIONS_CTE.replace("ts >= :start", "ts >= :start AND ts < :end") + """
+        SELECT extract(epoch FROM max(ts) - min(ts)) + :step FROM t GROUP BY sid
+    """), {"uid": user_id, "start": start, "end": end, "gap": SESSION_GAP_S, "step": READING_S})).all()
+    minutes = [float(sec) / 60 for (sec,) in sess_rows if float(sec) >= MIN_SESSION_S]
+    sessions = DaySessions(
+        count=len(minutes), longest_min=round(max(minutes), 1) if minutes else None,
+        breaks=max(0, len(minutes) - 1), sitting_min=round(sum(minutes), 1),
+        over_limit=sum(m > limit_min for m in minutes), limit_min=limit_min,
+    )
+    await db.commit()
+    return DayDetail(date=day.isoformat(), hourly=hourly, sessions=sessions, alerts=alerts)

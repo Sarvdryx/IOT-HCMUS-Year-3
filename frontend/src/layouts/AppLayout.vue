@@ -1,4 +1,4 @@
-<!-- Bố cục trang sau đăng nhập: thanh menu, số cảnh báo chưa đọc, phím tắt demo. -->
+<!-- Bố cục trang sau đăng nhập: thanh menu thu gọn được, số cảnh báo chưa đọc, phím tắt demo. -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -6,6 +6,7 @@ import { getErrorMessage } from '@/api/http'
 import { iotApi } from '@/api/iot'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AppLogo from '@/components/ui/AppLogo.vue'
+import { useAlertFeedStore } from '@/stores/alertFeed'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 
@@ -15,15 +16,12 @@ const router = useRouter()
 const route = useRoute()
 const drawerOpen = ref(false)
 
-const unread = ref(0)
-let unreadTimer: number | undefined
-// Đếm cảnh báo chưa đọc.
-async function refreshUnread(): Promise<void> {
-  try {
-    unread.value = (await iotApi.alerts()).filter((a) => !a.acknowledged).length
-  } catch {
-  }
-}
+// Thu gọn sidebar thành dải icon trên màn hình lớn, nhớ lựa chọn giữa các lần mở.
+const COLLAPSE_KEY = 'postureai.sidebarCollapsed'
+const collapsed = ref(localStorage.getItem(COLLAPSE_KEY) === '1')
+watch(collapsed, (v) => localStorage.setItem(COLLAPSE_KEY, v ? '1' : '0'))
+
+const alertFeed = useAlertFeedStore()
 
 // Phím Ctrl Shift D bật tắt chế độ demo.
 async function onKey(e: KeyboardEvent): Promise<void> {
@@ -32,18 +30,17 @@ async function onKey(e: KeyboardEvent): Promise<void> {
   try {
     const current = await iotApi.settings()
     const next = await iotApi.setDemo(!current.demo_mode)
-    toast.info(next.demo_mode ? 'Đã BẬT chế độ demo: thời gian ngồi tua nhanh ×90 (45 phút ≈ 30 giây).' : 'Đã TẮT chế độ demo.')
+    toast.info(next.demo_mode ? 'Đã BẬT chế độ demo: thời gian ngồi tua nhanh ×90 (45 phút ≈ 30 giây)' : 'Đã TẮT chế độ demo')
   } catch (err) {
     toast.error(getErrorMessage(err))
   }
 }
 onMounted(() => {
-  void refreshUnread()
-  unreadTimer = window.setInterval(refreshUnread, 30_000)
+  alertFeed.start()
   window.addEventListener('keydown', onKey)
 })
 onBeforeUnmount(() => {
-  window.clearInterval(unreadTimer)
+  alertFeed.stop()
   window.removeEventListener('keydown', onKey)
 })
 
@@ -54,37 +51,11 @@ interface NavItem {
   icon: string
   badge?: number
 }
-// Một nhóm mục menu.
-interface NavGroup {
-  title: string
-  items: NavItem[]
-}
-
-const groups = computed<NavGroup[]>(() => {
-  const g: NavGroup[] = [
-    {
-      title: 'Theo dõi',
-      items: [
-        { to: 'dashboard', label: 'Tổng quan', icon: 'home' },
-        { to: 'live', label: 'Giám sát trực tiếp', icon: 'activity' },
-        { to: 'history', label: 'Lịch sử & báo cáo', icon: 'clock' },
-        { to: 'alerts', label: 'Cảnh báo', icon: 'bell', badge: unread.value || undefined },
-      ],
-    },
-    {
-      title: 'Thiết bị',
-      items: [
-        { to: 'devices', label: 'Thiết bị của tôi', icon: 'cpu' },
-        { to: 'monitoring', label: 'Cài đặt giám sát', icon: 'sliders' },
-      ],
-    },
-    {
-      title: 'Tài khoản',
-      items: [{ to: 'settings', label: 'Hồ sơ & bảo mật', icon: 'key' }],
-    },
-  ]
-  return g
-})
+const nav = computed<NavItem[]>(() => [
+  { to: 'dashboard', label: 'Giám sát', icon: 'activity' },
+  { to: 'history', label: 'Lịch sử', icon: 'clock', badge: alertFeed.badge || undefined },
+  { to: 'settings', label: 'Cài đặt', icon: 'sliders' },
+])
 
 const initials = computed(() =>
   auth.displayName
@@ -99,7 +70,7 @@ watch(
   () => route.fullPath,
   () => {
     drawerOpen.value = false
-    void refreshUnread()
+    void alertFeed.poll()
   },
 )
 
@@ -111,7 +82,10 @@ async function onLogout(): Promise<void> {
 </script>
 
 <template>
-  <div class="min-h-dvh bg-canvas lg:grid lg:grid-cols-[16rem_1fr]">
+  <div
+    class="min-h-dvh bg-canvas transition-[grid-template-columns] duration-200 lg:grid"
+    :class="collapsed ? 'lg:grid-cols-[4.5rem_1fr]' : 'lg:grid-cols-[16rem_1fr]'"
+  >
     <header class="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-surface px-4 lg:hidden">
       <RouterLink :to="{ name: 'dashboard' }"><AppLogo compact /></RouterLink>
       <button class="btn-ghost h-10 w-10 px-0" aria-label="Mở menu" :aria-expanded="drawerOpen" @click="drawerOpen = true">
@@ -128,41 +102,56 @@ async function onLogout(): Promise<void> {
       :class="drawerOpen ? 'translate-x-0' : '-translate-x-full'"
       aria-label="Điều hướng chính"
     >
-      <div class="flex h-16 items-center justify-between border-b border-line px-6">
-        <RouterLink :to="{ name: 'dashboard' }"><AppLogo /></RouterLink>
+      <button
+        class="absolute top-1/2 -right-3.5 z-10 hidden size-7 -translate-y-1/2 place-items-center rounded-full border border-line bg-surface text-muted transition-colors hover:border-ink hover:text-ink lg:grid"
+        :aria-label="collapsed ? 'Mở rộng thanh menu' : 'Thu gọn thanh menu'"
+        :title="collapsed ? 'Mở rộng thanh menu' : 'Thu gọn thanh menu'"
+        @click="collapsed = !collapsed"
+      >
+        <AppIcon :name="collapsed ? 'chevronRight' : 'chevronLeft'" :size="14" />
+      </button>
+      <div class="flex h-16 items-center justify-between border-b border-line px-6" :class="{ 'lg:justify-center lg:px-0': collapsed }">
+        <RouterLink :to="{ name: 'dashboard' }">
+          <span :class="{ 'lg:hidden': collapsed }"><AppLogo /></span>
+          <span v-if="collapsed" class="hidden lg:block"><AppLogo compact /></span>
+        </RouterLink>
         <button class="btn-ghost h-9 w-9 px-0 lg:hidden" aria-label="Đóng menu" @click="drawerOpen = false"><AppIcon name="x" /></button>
       </div>
 
-      <nav class="flex-1 overflow-y-auto px-3 py-6">
-        <div v-for="g in groups" :key="g.title" class="mb-8 last:mb-0">
-          <p class="eyebrow mb-2 px-3">{{ g.title }}</p>
-          <ul class="space-y-0.5">
-            <li v-for="item in g.items" :key="item.to">
-              <RouterLink
-                :to="{ name: item.to }"
-                class="group relative flex h-10 items-center gap-3 rounded-md px-3 text-sm text-muted transition-colors hover:bg-subtle hover:text-ink"
-                exact-active-class="bg-subtle font-medium text-ink!"
+      <nav class="flex-1 overflow-y-auto px-3 py-6" :class="{ 'lg:px-2': collapsed }">
+        <ul class="space-y-0.5">
+          <li v-for="item in nav" :key="item.to">
+            <RouterLink
+              :to="{ name: item.to }"
+              class="group relative flex h-10 items-center gap-3 rounded-md px-3 text-sm text-muted transition-colors hover:bg-subtle hover:text-ink"
+              :class="{ 'lg:justify-center lg:px-0': collapsed }"
+              exact-active-class="bg-subtle font-medium text-ink!"
+              :title="collapsed ? item.label : undefined"
+            >
+              <AppIcon :name="item.icon" :size="18" class="shrink-0" />
+              <span class="flex-1 truncate" :class="{ 'lg:sr-only': collapsed }">{{ item.label }}</span>
+              <span
+                v-if="item.badge"
+                class="num grid h-5 min-w-5 place-items-center rounded-md bg-alert px-1.5 text-[11px] font-semibold text-white"
+                :class="{ 'lg:absolute lg:top-0.5 lg:right-1 lg:h-4 lg:min-w-4 lg:px-1 lg:text-[10px]': collapsed }"
               >
-                <AppIcon :name="item.icon" :size="18" />
-                <span class="flex-1 truncate">{{ item.label }}</span>
-                <span v-if="item.badge" class="num grid h-5 min-w-5 place-items-center rounded-md bg-alert px-1.5 text-[11px] font-semibold text-white">
-                  {{ item.badge }}
-                </span>
-              </RouterLink>
-            </li>
-          </ul>
-        </div>
+                {{ item.badge }}
+              </span>
+            </RouterLink>
+          </li>
+        </ul>
       </nav>
 
-      <div class="border-t border-line p-4">
-        <div class="flex items-center gap-1">
+      <div class="border-t border-line p-4" :class="{ 'lg:px-2': collapsed }">
+        <div class="flex items-center gap-1" :class="{ 'lg:flex-col': collapsed }">
           <RouterLink
-            :to="{ name: 'settings' }"
+            :to="{ name: 'settings', query: { tab: 'account' } }"
             class="flex min-w-0 flex-1 items-center gap-3 rounded-md p-2 transition-colors hover:bg-subtle"
-            title="Hồ sơ & bảo mật"
+            :class="{ 'lg:flex-none': collapsed }"
+            title="Tài khoản"
           >
             <div class="grid size-9 shrink-0 place-items-center rounded-md bg-ink text-xs font-semibold text-white">{{ initials }}</div>
-            <div class="min-w-0 flex-1 leading-tight">
+            <div class="min-w-0 flex-1 leading-tight" :class="{ 'lg:hidden': collapsed }">
               <p class="truncate text-sm font-medium text-ink">{{ auth.displayName }}</p>
               <p class="truncate text-xs text-muted">{{ auth.user?.email }}</p>
             </div>

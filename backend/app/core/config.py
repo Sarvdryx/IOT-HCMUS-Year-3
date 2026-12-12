@@ -62,6 +62,16 @@ class Settings(BaseSettings):
     SMTP_STARTTLS: bool = True
     SMTP_SSL: bool = False
 
+    NTFY_SERVER: str = "https://ntfy.sh"
+    NTFY_TOKEN: str | None = None
+
+    MQTT_HOST: str | None = None
+    MQTT_PORT: int = Field(default=1883, ge=1, le=65535)
+    MQTT_USER: str | None = None
+    MQTT_PASSWORD: str | None = None
+    MQTT_TLS: bool = False
+    MQTT_TOPIC_PREFIX: str = Field(default="postureai", pattern=r"^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$")
+
     FIRST_ADMIN_EMAIL: str | None = None
     FIRST_ADMIN_USERNAME: str = "admin"
     FIRST_ADMIN_PASSWORD: str | None = None
@@ -75,13 +85,16 @@ class Settings(BaseSettings):
         return v
 
     # Đổi chuỗi rỗng thành None.
-    @field_validator("DATABASE_URL", "SMTP_HOST", "DB_SSL_ROOT_CERT", "FIRST_ADMIN_EMAIL", mode="before")
+    @field_validator(
+        "DATABASE_URL", "SMTP_HOST", "DB_SSL_ROOT_CERT", "FIRST_ADMIN_EMAIL",
+        "NTFY_TOKEN", "MQTT_HOST", "MQTT_USER", "MQTT_PASSWORD", mode="before",
+    )
     @classmethod
     def _empty_to_none(cls, v: Any) -> Any:
         return None if isinstance(v, str) and not v.strip() else v
 
     # Bỏ dấu gạch chéo cuối URL.
-    @field_validator("PUBLIC_APP_URL")
+    @field_validator("PUBLIC_APP_URL", "NTFY_SERVER")
     @classmethod
     def _strip_slash(cls, v: str) -> str:
         return v.rstrip("/")
@@ -107,7 +120,7 @@ class Settings(BaseSettings):
         if self.DATABASE_URL:
             parts = urlsplit(self.DATABASE_URL)
             scheme = "postgresql+asyncpg"
-            query = [(k, v) for k, v in parse_qsl(parts.query) if k not in {"sslmode", "ssl", "pgbouncer"}]
+            query = [(k, v) for k, v in parse_qsl(parts.query) if k not in {"sslmode", "ssl", "pgbouncer", "channel_binding"}]
             url = urlunsplit((scheme, parts.netloc, parts.path, urlencode(query), ""))
         else:
             url = (
@@ -162,6 +175,11 @@ class Settings(BaseSettings):
     @property
     def smtp_enabled(self) -> bool:
         return bool(self.SMTP_HOST)
+
+    # Đã cấu hình MQTT broker chưa.
+    @property
+    def mqtt_enabled(self) -> bool:
+        return bool(self.MQTT_HOST)
 
 
 # Trả về đối tượng cấu hình dùng chung.

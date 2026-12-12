@@ -8,7 +8,7 @@ Tra nhanh: tính năng nào nằm ở file nào. Mỗi file có một dòng mô 
 2. **Backend** (`backend/`) nghe gói UDP đó để biết camera đang ở đâu.
 3. **Edge worker** (`edge/scripts/live_posture.py`) hỏi backend địa chỉ camera rồi đọc video. Nó chạy MediaPipe để chấm tư thế và quyết định màu LED, còi.
 4. Edge worker gửi lệnh LED, còi xuống board, gửi kết quả lên backend, và phát lại video cho trang web.
-5. **Backend** lưu một bản ghi mỗi 5 giây và lưu các cảnh báo. Khi có SOS thì gửi Telegram và email. Mỗi lần nhận kết quả, backend trả lại cài đặt của người dùng cho edge worker.
+5. **Backend** lưu một bản ghi mỗi 5 giây và lưu các cảnh báo. Khi có SOS thì gửi Telegram, ntfy, MQTT và email. Trạng thái tư thế và cảnh báo được đẩy lên MQTT broker để điện thoại theo dõi. Mỗi lần nhận kết quả, backend trả lại cài đặt của người dùng cho edge worker.
 6. **Frontend** (`frontend/`) đọc trạng thái trực tiếp, dashboard, lịch sử, cảnh báo và cài đặt.
 
 ## Thứ tự đọc trong 30 phút
@@ -19,7 +19,7 @@ Tra nhanh: tính năng nào nằm ở file nào. Mỗi file có một dòng mô 
 | 5 đến 10 | `edge/scripts/live_posture.py` hàm `main` | Vòng lặp chính của AI |
 | 10 đến 15 | `edge/posture/features.py`, `edge/posture/alert_engine.py` | Chấm tư thế và ra cảnh báo |
 | 15 đến 20 | `backend/app/services/monitoring.py` hàm `ingest` | Backend lưu dữ liệu ra sao |
-| 20 đến 25 | `frontend/src/composables/useLiveStream.ts`, `frontend/src/views/app/LiveMonitorView.vue` | Trang Live lấy dữ liệu |
+| 20 đến 25 | `frontend/src/composables/useLiveStream.ts`, `frontend/src/views/app/LiveMonitorView.vue` | Trang Giám sát trực tiếp lấy dữ liệu |
 | 25 đến 30 | `firmware/IOTProject.ino`, `firmware/WifiControl.cpp` | Board làm gì |
 
 ## Phần cứng ESP32-CAM
@@ -67,10 +67,11 @@ Tra nhanh: tính năng nào nằm ở file nào. Mỗi file có một dòng mô 
 | Nhận kết quả từ edge, trả cài đặt | `api/v1/endpoints/live.py` | `services/monitoring.py` hàm `ingest`, `services/live_state.py` | `schemas/live.py` |
 | Trạng thái trực tiếp cho trang Live | `api/v1/endpoints/live.py` | `services/live_state.py` | |
 | Thiết bị, servo | `api/v1/endpoints/monitoring.py` | `services/monitoring.py`, `services/servo.py` | `models/monitoring.py` |
-| Dashboard, lịch sử, cảnh báo | `api/v1/endpoints/monitoring.py` | `services/monitoring.py` | `models/monitoring.py` |
-| Phân tích chuyên sâu | `api/v1/endpoints/monitoring.py` | `services/analytics.py` | `schemas/analytics.py` |
+| Lịch sử, cảnh báo theo ngày, lịch cảnh báo | `api/v1/endpoints/monitoring.py` | `services/monitoring.py` | `models/monitoring.py` |
+| Nhận xét thói quen, chi tiết một ngày theo giờ | `api/v1/endpoints/monitoring.py` | `services/analytics.py` | `schemas/analytics.py` |
 | Cài đặt ngưỡng, demo, hiệu chỉnh, thử còi | `api/v1/endpoints/monitoring.py` | `services/monitoring.py` | `models/monitoring.py` |
-| SOS qua Telegram và email | | `services/notify.py` | |
+| SOS qua Telegram, ntfy, MQTT và email | | `services/notify.py` | |
+| Đẩy trạng thái, cảnh báo lên MQTT broker | | `services/mqtt.py` | |
 | Wi-Fi cho board, nghe UDP, dò camera | `api/v1/endpoints/wifi.py` | `services/wifi.py` | `schemas/wifi.py` |
 | Cấu hình, kết nối database | | `core/config.py`, `db/session.py` | |
 | Migration | | `alembic/versions/` | `database/schema.sql` để tham khảo |
@@ -83,15 +84,18 @@ Tất cả đường dẫn trong bảng này nằm dưới `backend/app/`, trừ
 | Trang hoặc tính năng | View | Thành phần, dữ liệu |
 |---|---|---|
 | Đăng nhập, đăng ký, quên mật khẩu | `views/auth/` | `stores/auth.ts`, `api/auth.ts`, `api/http.ts` |
-| Dashboard | `views/app/DashboardView.vue` | `api/iot.ts`, `components/charts/` |
-| Live: video, khung xương, servo | `views/app/LiveMonitorView.vue` | `composables/useLiveStream.ts`, `components/iot/CameraFeed.vue`, `components/iot/DeviceServoControl.vue`, `mocks/liveSimulation.ts` |
-| Lịch sử, phân tích | `views/app/HistoryView.vue` | `components/analytics/AnalyticsPanel.vue`, `components/charts/` |
-| Cảnh báo | `views/app/AlertsView.vue` | `constants/iot.ts` |
-| Thiết bị, Wi-Fi | `views/app/DevicesView.vue` | `components/iot/WifiSetup.vue`, `api/wifi.ts` |
-| Cài đặt ngưỡng, SOS | `views/app/MonitorSettingsView.vue` | `api/iot.ts` |
-| Tài khoản | `views/app/SettingsView.vue` | `stores/auth.ts` |
+| Giám sát trực tiếp: camera, khung xương, kết luận, servo | `views/app/LiveMonitorView.vue` | `composables/useLiveStream.ts`, `components/iot/CameraFeed.vue`, `components/iot/DeviceServoControl.vue`, `mocks/liveSimulation.ts` |
+| Pomodoro và nhắc khi mỏi | trong trang Giám sát | `components/iot/PomodoroTimer.vue`, `composables/useFatigueMonitor.ts`, `utils/chime.ts` |
+| Lịch sử: tổng quan, lịch điểm, chi tiết ngày, nhận xét thói quen | `views/app/HistoryView.vue` | `components/charts/CalendarHeatmap.vue`, `components/history/DayDetail.vue`, `components/charts/HourlyChart.vue`, `components/analytics/AnalyticsPanel.vue` |
+| Cảnh báo theo ngày, lịch chọn ngày | trong trang Lịch sử | `components/alerts/AlertList.vue`, `components/ui/DatePicker.vue` |
+| Thông báo cảnh báo mới, nút chuông | `layouts/AppLayout.vue` | `stores/alertFeed.ts` |
+| Cài đặt, tab Thiết bị | `views/app/SettingsView.vue` | `components/settings/DeviceSettings.vue`, `components/settings/device/` (thẻ thiết bị, MQTT), `components/iot/WifiSetup.vue`, `api/wifi.ts` |
+| Cài đặt, tab Cảnh báo | `views/app/SettingsView.vue` | `components/settings/MonitorSettings.vue`, `components/settings/monitor/` (hiệu chỉnh, ngưỡng, còi, SOS, thanh lưu), `stores/monitorSettings.ts`, `constants/settings.ts` |
+| Cài đặt, tab Tài khoản | `views/app/SettingsView.vue` | `components/settings/AccountSettings.vue`, `stores/auth.ts` |
+| Trang chủ và mô hình 3D thiết bị | `views/LandingView.vue` | `components/landing/HeroRobot.vue`, `components/landing/robotScene.ts` |
 | Menu, phím tắt demo | `layouts/AppLayout.vue` | `router/index.ts` |
-| Kiểu dữ liệu dùng chung | | `types/iot.ts`, `types/auth.ts` |
+| Khung giao diện dùng chung | | `components/ui/` (InsightCard, KpiCell, SettingRow, DatePicker, CrownBadge) |
+| Kiểu dữ liệu, định dạng ngày giờ | | `types/iot.ts`, `types/auth.ts`, `utils/format.ts` |
 
 Tất cả đường dẫn trong bảng này nằm dưới `frontend/src/`.
 

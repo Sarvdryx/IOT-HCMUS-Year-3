@@ -45,6 +45,7 @@ class MonitorSettings(Base):
     calibrated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sos_email: Mapped[str | None] = mapped_column(String(255))
     sos_telegram_chat_id: Mapped[str | None] = mapped_column(String(64))
+    sos_ntfy_topic: Mapped[str | None] = mapped_column(String(64))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )

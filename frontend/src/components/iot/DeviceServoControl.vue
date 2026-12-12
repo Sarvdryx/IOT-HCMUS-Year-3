@@ -7,7 +7,8 @@ import { iotApi, type ServoDirection } from '@/api/iot'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import type { Device } from '@/types/iot'
 
-const props = defineProps<{ deviceId: string }>()
+// large: bố cục to, thanh trượt dày và nút bấm lớn cho trang Giám sát trực tiếp.
+const props = withDefaults(defineProps<{ deviceId: string; large?: boolean }>(), { large: false })
 
 const PAN = { min: 30, max: 150, center: 90 }
 const TILT = { min: 0, max: 50, center: 10 }
@@ -137,7 +138,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div :class="large ? 'space-y-8' : 'space-y-6'">
     <div>
       <div class="mb-2 flex items-baseline justify-between text-sm">
         <label for="servo-pan" class="font-medium text-ink">Quay ngang</label>
@@ -152,6 +153,7 @@ onUnmounted(() => {
         step="1"
         dir="rtl"
         class="servo-range"
+        :class="{ large }"
         :disabled="!ready"
         aria-label="Góc quay ngang (pan)"
         @input="slide('pan_deg')"
@@ -173,6 +175,7 @@ onUnmounted(() => {
         :max="TILT.max"
         step="1"
         class="servo-range"
+        :class="{ large }"
         :disabled="!ready"
         aria-label="Góc nghiêng (tilt)"
         @input="slide('tilt_deg')"
@@ -182,19 +185,19 @@ onUnmounted(() => {
     </div>
 
     <div class="flex items-center justify-between gap-6">
-      <div class="grid grid-cols-3 grid-rows-3 gap-1" role="group" aria-label="Chỉnh tinh từng nấc">
+      <div class="grid grid-cols-3 grid-rows-3" :class="large ? 'gap-2' : 'gap-1'" role="group" aria-label="Chỉnh tinh từng nấc">
         <button
           v-for="p in pads"
           :key="p.direction"
           type="button"
-          class="btn-secondary size-9 p-0"
-          :class="p.position"
+          class="btn-secondary p-0"
+          :class="[p.position, large ? 'size-14' : 'size-9']"
           :aria-label="p.label"
           :title="p.label"
           :disabled="busy || !angles || angles[p.axis] === p.limit"
           @click="nudge(p.direction)"
         >
-          <AppIcon :name="p.icon" :size="16" />
+          <AppIcon :name="p.icon" :size="large ? 22 : 16" />
         </button>
       </div>
       <button type="button" class="btn-secondary" :disabled="!ready" @click="center">Về giữa</button>
@@ -210,6 +213,9 @@ onUnmounted(() => {
   width: 100%;
   accent-color: var(--color-ink);
   cursor: pointer;
+}
+.servo-range.large {
+  height: 2rem;
 }
 .servo-range:disabled {
   cursor: not-allowed;

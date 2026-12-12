@@ -15,11 +15,11 @@ declare module 'vue-router' {
 const router = createRouter({
   history: createWebHistory(),
   routes: [
+    { path: '/', name: 'home', component: () => import('@/views/LandingView.vue') },
     {
       path: '/',
       component: () => import('@/layouts/AuthLayout.vue'),
       children: [
-        { path: '', redirect: { name: 'login' } },
         { path: 'login', name: 'login', component: () => import('@/views/auth/LoginView.vue'), meta: { guestOnly: true, title: 'Đăng nhập' } },
         { path: 'register', name: 'register', component: () => import('@/views/auth/RegisterView.vue'), meta: { guestOnly: true, title: 'Đăng ký' } },
         { path: 'forgot-password', name: 'forgot-password', component: () => import('@/views/auth/ForgotPasswordView.vue'), meta: { title: 'Quên mật khẩu' } },
@@ -31,14 +31,14 @@ const router = createRouter({
       component: () => import('@/layouts/AppLayout.vue'),
       meta: { requiresAuth: true },
       children: [
-        { path: '', name: 'dashboard', component: () => import('@/views/app/DashboardView.vue'), meta: { title: 'Tổng quan' } },
-        { path: 'live', name: 'live', component: () => import('@/views/app/LiveMonitorView.vue'), meta: { title: 'Giám sát trực tiếp' } },
-        { path: 'history', name: 'history', component: () => import('@/views/app/HistoryView.vue'), meta: { title: 'Lịch sử & báo cáo' } },
-        { path: 'alerts', name: 'alerts', component: () => import('@/views/app/AlertsView.vue'), meta: { title: 'Cảnh báo' } },
-        { path: 'devices', name: 'devices', component: () => import('@/views/app/DevicesView.vue'), meta: { title: 'Thiết bị của tôi' } },
-        { path: 'monitoring', name: 'monitoring', component: () => import('@/views/app/MonitorSettingsView.vue'), meta: { title: 'Cài đặt giám sát' } },
-        { path: 'settings', name: 'settings', component: () => import('@/views/app/SettingsView.vue'), meta: { title: 'Hồ sơ & bảo mật' } },
-
+        { path: '', name: 'dashboard', component: () => import('@/views/app/LiveMonitorView.vue'), meta: { title: 'Giám sát trực tiếp' } },
+        { path: 'history', name: 'history', component: () => import('@/views/app/HistoryView.vue'), meta: { title: 'Lịch sử' } },
+        { path: 'settings', name: 'settings', component: () => import('@/views/app/SettingsView.vue'), meta: { title: 'Cài đặt' } },
+        // Đường dẫn cũ trước khi gộp trang.
+        { path: 'live', redirect: { name: 'dashboard' } },
+        { path: 'alerts', redirect: { name: 'history' } },
+        { path: 'devices', redirect: { name: 'settings', query: { tab: 'device' } } },
+        { path: 'monitoring', redirect: { name: 'settings', query: { tab: 'monitoring' } } },
       ],
     },
     { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue'), meta: { title: 'Không tìm thấy' } },

@@ -122,12 +122,18 @@ export interface MonitorSettings {
   demo_mode: boolean
   sos_email: string | null
   sos_telegram_chat_id: string | null
+  sos_ntfy_topic: string | null
   baseline_neck_deg: number | null
   baseline_nose_rel: number | null
   calibrated_at: string | null
   calibration_pending: boolean
   telegram_enabled: boolean
   email_enabled: boolean
+  ntfy_server: string
+  mqtt_enabled: boolean
+  mqtt_connected: boolean
+  mqtt_broker: string
+  mqtt_topic: string
 }
 
 // Tổng hợp một ngày.
@@ -139,6 +145,33 @@ export interface DailySummary {
   away_minutes: number
   alerts: number
   avg_neck_angle_deg: number
+}
+
+// Số liệu một giờ trong ngày.
+export interface HourStat {
+  hour: number
+  good_minutes: number
+  bad_minutes: number
+  neck_deg: number | null
+  alerts: number
+}
+
+// Phiên ngồi liên tục trong ngày.
+export interface DaySessions {
+  count: number
+  longest_min: number | null
+  breaks: number
+  sitting_min: number
+  over_limit: number
+  limit_min: number
+}
+
+// Chi tiết một ngày trên trang Lịch sử.
+export interface DayDetail {
+  date: string
+  hourly: HourStat[]
+  sessions: DaySessions
+  alerts: PostureAlert[]
 }
 
 // Một đoạn trạng thái liên tục.
@@ -206,4 +239,11 @@ export interface AnalyticsData {
   }
   fatigue: { label: string; bad_ratio: number | null; minutes: number }[]
   insights: { tone: 'good' | 'bad' | 'neutral'; text: string }[]
+}
+
+// Số cảnh báo của một ngày, dùng cho lịch cảnh báo.
+export interface AlertDay {
+  date: string
+  count: number
+  unread: number
 }

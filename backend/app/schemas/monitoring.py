@@ -23,6 +23,7 @@ class MonitorSettingsBase(BaseModel):
     demo_mode: bool
     sos_email: EmailStr | None = None
     sos_telegram_chat_id: str | None = Field(default=None, max_length=64, pattern=r"^-?\d{3,20}$")
+    sos_ntfy_topic: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{6,64}$")
 
 
 # Dữ liệu cập nhật cài đặt.
@@ -38,6 +39,11 @@ class MonitorSettingsRead(MonitorSettingsBase):
     calibration_pending: bool = False
     telegram_enabled: bool = False
     email_enabled: bool = False
+    ntfy_server: str = ""
+    mqtt_enabled: bool = False
+    mqtt_connected: bool = False
+    mqtt_broker: str = ""
+    mqtt_topic: str = ""
 
 
 # Bật tắt chế độ demo.
@@ -156,6 +162,33 @@ class PostureAlertRead(BaseModel):
     sos_sent: bool = False
 
 
+# Số liệu một giờ trong ngày: phút đúng/sai, góc cổ trung bình, số cảnh báo.
+class HourStat(BaseModel):
+    hour: int
+    good_minutes: float
+    bad_minutes: float
+    neck_deg: float | None
+    alerts: int
+
+
+# Phiên ngồi liên tục trong ngày (ngắt khi vắng quá 2 phút).
+class DaySessions(BaseModel):
+    count: int
+    longest_min: float | None
+    breaks: int
+    sitting_min: float
+    over_limit: int
+    limit_min: float
+
+
+# Chi tiết một ngày trên trang Lịch sử.
+class DayDetail(BaseModel):
+    date: str
+    hourly: list[HourStat]
+    sessions: DaySessions
+    alerts: list[PostureAlertRead]
+
+
 # Dữ liệu trang Dashboard.
 class DashboardData(BaseModel):
     today: DailySummary
@@ -169,3 +202,10 @@ class DashboardData(BaseModel):
 # Phản hồi chỉ có một thông báo.
 class MessageOut(BaseModel):
     message: str
+
+
+# Số cảnh báo của một ngày, dùng cho lịch cảnh báo.
+class AlertDay(BaseModel):
+    date: str
+    count: int
+    unread: int

@@ -20,6 +20,8 @@ class DeviceRuntime:
     open_alert_ids: dict[str, int] = field(default_factory=dict)
     last_saved: float = 0.0
     last_seen_written: float = 0.0
+    last_mqtt: float = 0.0
+    last_mqtt_status: str = ""
 
 
 # Kho trạng thái trực tiếp của mọi thiết bị.

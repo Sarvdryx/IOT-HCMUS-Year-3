@@ -39,7 +39,7 @@ async function onSubmit(): Promise<void> {
   serverError.value = null
   if (!validate()) return
   if (!agreed.value) {
-    serverError.value = 'Vui lòng đồng ý với điều khoản sử dụng.'
+    serverError.value = 'Vui lòng đồng ý với điều khoản sử dụng'
     shakeKey.value++
     return
   }
@@ -66,7 +66,7 @@ async function onSubmit(): Promise<void> {
   <div>
     <p class="eyebrow">Tạo tài khoản</p>
     <h1 class="mt-3 text-2xl font-semibold tracking-tight text-ink">Bắt đầu theo dõi tư thế</h1>
-    <p class="mt-2 text-[15px] text-muted">Tạo tài khoản rồi ghép nối thiết bị ESP32-CAM của bạn.</p>
+    <p class="mt-2 text-[15px] text-muted">Tạo tài khoản rồi ghép nối thiết bị ESP32-CAM của bạn</p>
 
     <FormAlert v-if="serverError" :key="shakeKey" class="mt-8">{{ serverError }}</FormAlert>
 

@@ -1,6 +1,6 @@
 # Endpoint giám sát: thiết bị, servo, dashboard, lịch sử, phân tích, cảnh báo, cài đặt ngưỡng.
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, status
@@ -9,8 +9,10 @@ from pydantic import BaseModel, Field
 from app.api.deps import CurrentUser, DbSession
 from app.schemas.analytics import AnalyticsData
 from app.schemas.monitoring import (
+    AlertDay,
     DailySummary,
     DashboardData,
+    DayDetail,
     DemoToggle,
     DeviceRead,
     MessageOut,
@@ -20,7 +22,7 @@ from app.schemas.monitoring import (
     ServoAngles,
     ServoMove,
 )
-from app.services import analytics, monitoring, notify, servo
+from app.services import analytics, monitoring, mqtt, notify, servo
 from app.services.live_state import live_store
 
 router = APIRouter(tags=["monitoring"])
@@ -84,8 +86,15 @@ async def dashboard(user: CurrentUser, db: DbSession) -> DashboardData:
 # Thống kê tư thế theo ngày cho trang Lịch sử.
 @router.get("/posture/history", response_model=list[DailySummary])
 async def history(user: CurrentUser, db: DbSession,
-                  range: Annotated[Literal["week", "month", "quarter"], Query()] = "week") -> list[DailySummary]:  # noqa: A002
-    return await monitoring.history(db, user.id, RANGE_DAYS[range])
+                  range: Annotated[Literal["week", "month", "quarter"], Query()] = "week",  # noqa: A002
+                  compare: bool = False) -> list[DailySummary]:
+    return await monitoring.history(db, user.id, RANGE_DAYS[range], compare)
+
+
+# Dòng thời gian và cảnh báo của một ngày.
+@router.get("/posture/day", response_model=DayDetail)
+async def posture_day(user: CurrentUser, db: DbSession, day: Annotated[date, Query(alias="date")]) -> DayDetail:
+    return await analytics.day_detail(db, user.id, day)
 
 
 # Số liệu phân tích chuyên sâu trong một khoảng ngày.
@@ -99,8 +108,21 @@ async def posture_analytics(user: CurrentUser, db: DbSession,
 # Danh sách cảnh báo gần đây.
 @router.get("/alerts", response_model=list[PostureAlertRead])
 async def list_alerts(user: CurrentUser, db: DbSession,
-                      limit: Annotated[int, Query(ge=1, le=500)] = 200) -> list[PostureAlertRead]:
+                      limit: Annotated[int, Query(ge=1, le=500)] = 200,
+                      day: Annotated[date | None, Query(alias="date")] = None) -> list[PostureAlertRead]:
+    if day:
+        return await monitoring.alerts_on(db, user.id, day)
     return await monitoring.alerts(db, user.id, limit)
+
+
+# Số cảnh báo theo ngày trong một khoảng, cho lịch cảnh báo.
+@router.get("/alerts/days", response_model=list[AlertDay])
+async def alert_days(user: CurrentUser, db: DbSession,
+                     start: Annotated[date, Query(alias="from")],
+                     end: Annotated[date, Query(alias="to")]) -> list[AlertDay]:
+    if (end - start).days > 400:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Khoảng ngày quá dài")
+    return [AlertDay(**r) for r in await monitoring.alert_days(db, user.id, start, end)]
 
 
 # Đánh dấu đã xem mọi cảnh báo.
@@ -172,9 +194,11 @@ async def buzzer_test(user: CurrentUser, db: DbSession) -> MessageOut:
 async def sos_test(user: CurrentUser, db: DbSession) -> MessageOut:
     ms = await monitoring.get_settings(db, user.id)
     await db.commit()
-    sent = await notify.send_sos(user_name=user.full_name or user.username, device_name="(thử)",
-                                 when=datetime.now(timezone.utc), email=ms.sos_email,
-                                 telegram_chat_id=ms.sos_telegram_chat_id, test=True)
-    if not sent:
+    if not (ms.sos_email or ms.sos_telegram_chat_id or ms.sos_ntfy_topic or mqtt.publisher.enabled):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Chưa đặt người nhận thông báo khẩn cấp")
+    sent = await notify.send_sos(user_id=user.id, user_name=user.full_name or user.username, device_name="(thử)",
+                                 when=datetime.now(timezone.utc), email=ms.sos_email,
+                                 telegram_chat_id=ms.sos_telegram_chat_id, ntfy_topic=ms.sos_ntfy_topic, test=True)
+    if not sent:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Gửi thử thất bại ở mọi kênh, xem log backend")
     return MessageOut(message=f"Đã gửi thử qua: {', '.join(sent)}")

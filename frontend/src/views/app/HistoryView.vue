@@ -1,50 +1,111 @@
-<!-- Trang Lịch sử: thống kê theo ngày, xuất CSV và phân tích chuyên sâu. -->
+<!-- Trang Lịch sử: điểm so với kỳ trước, chuỗi ngày đạt, lịch điểm theo ngày kèm nhận xét thói quen, chi tiết ngày và cảnh báo. -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { iotApi, type HistoryRange } from '@/api/iot'
+import AlertList from '@/components/alerts/AlertList.vue'
 import AnalyticsPanel from '@/components/analytics/AnalyticsPanel.vue'
-import ColumnChart from '@/components/charts/ColumnChart.vue'
-import LineChart from '@/components/charts/LineChart.vue'
+import CalendarHeatmap from '@/components/charts/CalendarHeatmap.vue'
+import DayDetail from '@/components/history/DayDetail.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
-import BentoCell from '@/components/ui/BentoCell.vue'
+import InsightCard from '@/components/ui/InsightCard.vue'
+import KpiCell from '@/components/ui/KpiCell.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
-import StatTile from '@/components/ui/StatTile.vue'
-import { useAsync } from '@/composables/useAsync'
 import type { DailySummary } from '@/types/iot'
-import { fmtDayShort, fmtMinutes, fmtWeekday } from '@/utils/format'
+import { fmtDateRange, fmtDayShort, fmtMinutes } from '@/utils/format'
+
+const DAYS: Record<HistoryRange, number> = { week: 7, month: 30, quarter: 90 }
+const PERIOD: Record<HistoryRange, string> = { week: '7 ngày', month: '30 ngày', quarter: '90 ngày' }
+const UNIT: Record<HistoryRange, string> = { week: 'tuần', month: 'tháng', quarter: 'quý' }
+const RANGE_OPTIONS = (Object.keys(PERIOD) as HistoryRange[]).map((value) => ({ value, label: PERIOD[value] }))
+// Điểm tối thiểu để một ngày được tính vào chuỗi.
+const STREAK_GOAL = 70
 
 const range = ref<HistoryRange>('week')
-const settingsQ = useAsync(iotApi.settings)
 const rows = ref<DailySummary[] | null>(null)
+const prev = ref<DailySummary[]>([])
 const loading = ref(false)
-const showTable = ref(false)
+const selected = ref<string | null>(null)
 
-// Tải dữ liệu theo khoảng ngày.
+// Ngày có dữ liệu ngồi hay không.
+const active = (d: DailySummary) => d.good_minutes + d.bad_minutes > 0
+
+// Tải kỳ hiện tại kèm kỳ trước liền kề để so sánh.
 async function load(): Promise<void> {
   loading.value = true
   try {
-    rows.value = await iotApi.history(range.value)
+    const all = await iotApi.history(range.value, true)
+    const n = DAYS[range.value]
+    rows.value = all.slice(-n)
+    prev.value = all.slice(0, Math.max(0, all.length - n))
   } catch {
     rows.value = []
+    prev.value = []
   } finally {
     loading.value = false
   }
+  const last = [...(rows.value ?? [])].reverse().find(active) ?? rows.value?.[rows.value.length - 1]
+  selected.value = last?.date ?? null
 }
 watch(range, load, { immediate: true })
 
-// Trung bình của một cột.
-const avg = (f: (d: DailySummary) => number) => (rows.value?.length ? Math.round((rows.value.reduce((s, d) => s + f(d), 0) / rows.value.length) * 10) / 10 : null)
-const avgScore = computed(() => avg((d) => d.score))
-const avgGood = computed(() => avg((d) => d.good_minutes))
-const avgNeck = computed(() => avg((d) => d.avg_neck_angle_deg))
+// Trung bình một cột, chỉ tính ngày có dữ liệu.
+const avgOf = (list: DailySummary[], f: (d: DailySummary) => number) => {
+  const xs = list.filter(active)
+  return xs.length ? Math.round((xs.reduce((s, d) => s + f(d), 0) / xs.length) * 10) / 10 : null
+}
+const activeDays = computed(() => rows.value?.filter(active).length ?? 0)
+const avgScore = computed(() => (rows.value ? avgOf(rows.value, (d) => d.score) : null))
+const prevScore = computed(() => avgOf(prev.value, (d) => d.score))
+const avgGood = computed(() => (rows.value ? avgOf(rows.value, (d) => d.good_minutes) : null))
 const totalAlerts = computed(() => rows.value?.reduce((s, d) => s + d.alerts, 0) ?? null)
-const best = computed(() => rows.value?.reduce<DailySummary | null>((a, b) => (!a || b.score > a.score ? b : a), null) ?? null)
+const prevAlerts = computed(() => (prev.value.some(active) ? prev.value.reduce((s, d) => s + d.alerts, 0) : null))
+const best = computed(() => rows.value?.filter(active).reduce<DailySummary | null>((a, b) => (!a || b.score > a.score ? b : a), null) ?? null)
 
-const labels = computed(() => rows.value?.map((d) => (range.value === 'week' ? fmtWeekday(d.date) : fmtDayShort(d.date))) ?? [])
-const values = computed(() => ({ good: rows.value?.map((d) => d.good_minutes) ?? [], bad: rows.value?.map((d) => d.bad_minutes) ?? [] }))
-const scorePoints = computed(() => rows.value?.map((d) => ({ label: fmtDayShort(d.date), value: d.score })) ?? [])
+type Delta = { text: string; tone: 'safe' | 'alert' | 'neutral' }
+const prevGood = computed(() => avgOf(prev.value, (d) => d.good_minutes))
+// Badge chênh lệch: higherIsBetter quyết định màu, pct=true hiện phần trăm.
+function delta(cur: number | null, old: number | null, higherIsBetter: boolean, pct: boolean, unit = ''): Delta | null {
+  if (cur === null || old === null) return null
+  const raw = pct ? (old === 0 ? null : ((cur - old) / old) * 100) : cur - old
+  if (raw === null) return null
+  const d = Math.round(raw)
+  if (d === 0) return { text: '0' + (pct ? '%' : unit), tone: 'neutral' }
+  return { text: `${d > 0 ? '▲' : '▼'} ${Math.abs(d)}${pct ? '%' : unit}`, tone: d > 0 === higherIsBetter ? 'safe' : 'alert' }
+}
+const vsPrev = computed(() => `so với ${PERIOD[range.value]} trước`)
+const scoreDelta = computed(() => delta(avgScore.value, prevScore.value, true, false, ' điểm'))
+const goodDelta = computed(() => delta(avgGood.value, prevGood.value, true, true))
+const alertDelta = computed(() => delta(totalAlerts.value, prevAlerts.value, false, true))
+
+// Số ngày liên tiếp đạt điểm tính lùi từ hôm nay.
+const streak = computed(() => {
+  const list = rows.value ?? []
+  let i = list.length - 1
+  if (i >= 0 && !active(list[i]!)) i--
+  let n = 0
+  for (; i >= 0 && active(list[i]!) && list[i]!.score >= STREAK_GOAL; i--) n++
+  return n
+})
+// Chuỗi dài nhất trong kỳ.
+const bestStreak = computed(() => {
+  let run = 0
+  let top = 0
+  for (const d of rows.value ?? []) {
+    run = active(d) && d.score >= STREAK_GOAL ? run + 1 : 0
+    top = Math.max(top, run)
+  }
+  return top
+})
+// Khoảng ngày đang xem.
+const spanTitle = computed(() => {
+  const list = rows.value
+  if (!list?.length) return PERIOD[range.value]
+  return fmtDateRange(list[0]!.date, list[list.length - 1]!.date)
+})
+const selectedDay = computed(() => rows.value?.find((d) => d.date === selected.value) ?? null)
+
 
 // Xuất bảng ra file CSV.
 function exportCsv(): void {
@@ -62,74 +123,43 @@ function exportCsv(): void {
 
 <template>
   <div class="space-y-10">
-    <PageHeader eyebrow="Báo cáo" title="Lịch sử & báo cáo" description="Xu hướng tư thế theo ngày và phân tích thói quen ngồi: khi nào hay ngồi sai, phản ứng với cảnh báo nhanh hay chậm.">
+    <PageHeader title="Lịch sử" description="Dữ liệu ghi nhận tư thế hàng ngày">
       <template #actions>
-        <SegmentedControl
-          v-model="range"
-          label="Khoảng thời gian"
-          :options="[
-            { value: 'week', label: '7 ngày' },
-            { value: 'month', label: '30 ngày' },
-            { value: 'quarter', label: '90 ngày' },
-          ]"
-        />
+        <SegmentedControl v-model="range" label="Khoảng thời gian" :options="RANGE_OPTIONS" />
         <button class="btn-secondary" :disabled="!rows" @click="exportCsv"><AppIcon name="file" :size="16" /> Xuất CSV</button>
       </template>
     </PageHeader>
 
-    <section class="bento grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
-      <StatTile label="Điểm trung bình" :value="avgScore" unit="/100" />
-      <StatTile label="Ngồi đúng / ngày" :value="avgGood === null ? null : fmtMinutes(Math.round(avgGood))" tone="safe" />
-      <StatTile label="Góc cổ trung bình" :value="avgNeck" unit="°" :tone="avgNeck !== null && avgNeck > (settingsQ.data.value?.neck_max_deg ?? 30) ? 'alert' : 'neutral'" />
-      <StatTile label="Tổng cảnh báo" :value="totalAlerts" :caption="best ? `Ngày tốt nhất: ${fmtDayShort(best.date)} (${best.score})` : undefined" />
-    </section>
-
-    <section class="bento grid-cols-1">
-      <BentoCell eyebrow="Phút mỗi ngày" title="Ngồi đúng và ngồi sai">
-        <template #actions>
-          <button class="btn-ghost" @click="showTable = !showTable">{{ showTable ? 'Xem biểu đồ' : 'Xem bảng số liệu' }}</button>
-        </template>
-        <SkeletonBlock v-if="loading || !rows" height="260px" />
-        <ColumnChart
-          v-else-if="!showTable"
-          :labels="labels"
-          :series="[
-            { key: 'good', label: 'Ngồi đúng', color: 'var(--color-safe)' },
-            { key: 'bad', label: 'Ngồi sai', color: 'var(--color-alert)' },
-          ]"
-          :values="values"
-          unit="phút"
-          :height="260"
-          highlight-last
-          summary="Phút ngồi đúng và sai mỗi ngày"
-        />
-        <div v-else class="-mx-8 max-h-96 overflow-auto border-t border-line">
-          <table class="table">
-            <thead>
-              <tr><th>Ngày</th><th class="text-right">Điểm</th><th class="text-right">Đúng</th><th class="text-right">Sai</th><th class="text-right">Góc cổ TB</th><th class="text-right">Cảnh báo</th></tr>
-            </thead>
-            <tbody>
-              <tr v-for="d in [...rows].reverse()" :key="d.date" class="num">
-                <td>{{ fmtDayShort(d.date) }} <span class="text-muted">{{ fmtWeekday(d.date) }}</span></td>
-                <td class="text-right font-medium">{{ d.score }}</td>
-                <td class="text-right">{{ fmtMinutes(d.good_minutes) }}</td>
-                <td class="text-right">{{ fmtMinutes(d.bad_minutes) }}</td>
-                <td class="text-right">{{ d.avg_neck_angle_deg }}°</td>
-                <td class="text-right">{{ d.alerts }}</td>
-              </tr>
-            </tbody>
-          </table>
+    <div class="space-y-4">
+      <InsightCard title="Tổng quan" :meta="spanTitle" flush>
+        <div class="grid grid-cols-1 gap-px bg-line sm:grid-cols-2 xl:grid-cols-4">
+          <KpiCell
+            label="Điểm trung bình"
+            :value="rows ? avgScore ?? '—' : null"
+            unit="/100"
+            :delta="scoreDelta"
+            :note="scoreDelta ? vsPrev : rows ? `${activeDays}/${rows.length} ngày có dữ liệu` : undefined"
+          />
+          <KpiCell label="Ngồi đúng mỗi ngày" :value="rows ? (avgGood === null ? '—' : fmtMinutes(Math.round(avgGood))) : null" :delta="goodDelta" :note="goodDelta ? vsPrev : undefined" />
+          <KpiCell label="Chuỗi ngày đạt" :value="rows ? streak : null" unit="ngày" :note="rows ? `Điểm ≥ ${STREAK_GOAL} · dài nhất ${bestStreak} ngày` : undefined" />
+          <KpiCell label="Cảnh báo" :value="totalAlerts" :delta="alertDelta" :note="alertDelta ? vsPrev : undefined" />
         </div>
-      </BentoCell>
-    </section>
+      </InsightCard>
 
-    <section class="bento grid-cols-1">
-      <BentoCell eyebrow="Xu hướng" title="Điểm tư thế theo ngày">
-        <SkeletonBlock v-if="loading || !rows" height="220px" />
-        <LineChart v-else :points="scorePoints" :threshold="80" threshold-label="Mục tiêu" summary="Điểm tư thế theo ngày" />
-      </BentoCell>
-    </section>
+      <div class="grid gap-4 xl:grid-cols-[minmax(0,8fr)_minmax(0,5fr)]">
+        <div class="flex min-w-0 flex-col gap-4">
+          <InsightCard :title="`Số liệu ${UNIT[range]}`" :meta="best ? `Ngày tốt nhất ${fmtDayShort(best.date)} · ${best.score} điểm` : undefined">
+            <SkeletonBlock v-if="loading || !rows" height="280px" />
+            <CalendarHeatmap v-else :days="rows" :mode="range" :selected="selected" :best="best?.date ?? null" summary="Điểm tư thế theo ngày" @select="selected = $event" />
+          </InsightCard>
+          <AnalyticsPanel class="flex-1" :range="range" />
+        </div>
+        <DayDetail v-if="selectedDay" :day="selectedDay" />
+        <InsightCard v-else title="Chi tiết ngày"><SkeletonBlock height="280px" /></InsightCard>
+      </div>
+    </div>
 
-    <AnalyticsPanel :range="range" />
+
+    <AlertList />
   </div>
 </template>

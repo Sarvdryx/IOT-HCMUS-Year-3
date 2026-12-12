@@ -46,3 +46,5 @@ slides/*.synctex.gz
 slides/*.toc
 slides/*.vrb
 slides/*.pdf
+.neon
+.env.local

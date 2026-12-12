@@ -1,4 +1,4 @@
--- Bản tham khảo cấu trúc database (rev 0003). Nguồn chuẩn là backend/alembic/versions, không chạy file này lên database do backend quản lý.
+-- Bản tham khảo cấu trúc database (rev 0004). Nguồn chuẩn là backend/alembic/versions, không chạy file này lên database do backend quản lý.
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
@@ -66,6 +66,7 @@ CREATE TABLE monitor_settings (
     calibrated_at        TIMESTAMPTZ,
     sos_email            VARCHAR(255),
     sos_telegram_chat_id VARCHAR(64),
+    sos_ntfy_topic       VARCHAR(64),
     updated_at           TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

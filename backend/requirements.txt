@@ -12,5 +12,6 @@ passlib[bcrypt]==1.7.4
 bcrypt==4.0.1
 python-multipart==0.0.20
 httpx==0.28.1
+paho-mqtt==2.1.0
 # zoneinfo needs the IANA time zone database on Windows (start_dev.bat runs the backend natively)
 tzdata==2025.2

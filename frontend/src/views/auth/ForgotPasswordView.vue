@@ -55,7 +55,7 @@ async function onSubmit(): Promise<void> {
     <template v-if="!sentTo">
       <p class="eyebrow">Khôi phục tài khoản</p>
       <h1 class="mt-3 text-2xl font-semibold tracking-tight text-ink">Quên mật khẩu?</h1>
-      <p class="mt-2 text-[15px] leading-relaxed text-muted">Nhập email đã đăng ký. Chúng tôi sẽ gửi liên kết đặt lại mật khẩu, có hiệu lực trong 30 phút.</p>
+      <p class="mt-2 text-[15px] leading-relaxed text-muted">Nhập email đã đăng ký. Chúng tôi sẽ gửi liên kết đặt lại mật khẩu, có hiệu lực trong 30 phút</p>
 
       <FormAlert v-if="serverError" class="mt-8">{{ serverError }}</FormAlert>
 
@@ -72,12 +72,12 @@ async function onSubmit(): Promise<void> {
       <div class="grid size-12 place-items-center rounded-md border border-line"><AppIcon name="mail" :size="22" /></div>
       <h1 class="mt-6 text-2xl font-semibold tracking-tight text-ink">Kiểm tra hộp thư</h1>
       <p class="mt-3 text-[15px] leading-relaxed text-muted">
-        Nếu <span class="font-medium text-ink">{{ sentTo }}</span> đã được đăng ký, bạn sẽ nhận được email kèm liên kết đặt lại mật khẩu trong vài phút.
+        Nếu <span class="font-medium text-ink">{{ sentTo }}</span> đã được đăng ký, bạn sẽ nhận được email kèm liên kết đặt lại mật khẩu trong vài phút
       </p>
       <ul class="mt-6 space-y-2 border-t border-line pt-6 text-sm text-muted">
         <li>· Không thấy email? Kiểm tra thư mục <span class="text-ink">Spam / Quảng cáo</span>.</li>
-        <li>· Liên kết chỉ dùng được <span class="text-ink">một lần</span> và hết hạn sau 30 phút.</li>
-        <li>· Gửi lại sẽ vô hiệu hóa liên kết trước đó.</li>
+        <li>· Liên kết chỉ dùng được <span class="text-ink">một lần</span> và hết hạn sau 30 phút</li>
+        <li>· Gửi lại sẽ vô hiệu hóa liên kết trước đó</li>
       </ul>
       <div class="mt-8 flex flex-col gap-3">
         <button class="btn-secondary btn-block" :disabled="cooldown > 0 || loading" @click="onSubmit">

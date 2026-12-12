@@ -30,7 +30,7 @@ const loading = ref(false)
 onMounted(async () => {
   if (!token) {
     state.value = 'invalid'
-    invalidReason.value = 'Liên kết thiếu mã đặt lại.'
+    invalidReason.value = 'Liên kết thiếu mã đặt lại'
     return
   }
   try {
@@ -88,7 +88,7 @@ async function onSubmit(): Promise<void> {
       <p class="eyebrow">Khôi phục tài khoản</p>
       <h1 class="mt-3 text-2xl font-semibold tracking-tight text-ink">Đặt mật khẩu mới</h1>
       <p class="mt-2 text-[15px] text-muted">
-        Cho tài khoản <span class="font-medium text-ink">{{ emailHint }}</span>. Sau khi đổi, mọi thiết bị đang đăng nhập sẽ bị đăng xuất.
+        Cho tài khoản <span class="font-medium text-ink">{{ emailHint }}</span>. Sau khi đổi, mọi thiết bị đang đăng nhập sẽ bị đăng xuất
       </p>
 
       <FormAlert v-if="serverError" class="mt-8">{{ serverError }}</FormAlert>

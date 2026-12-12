@@ -21,8 +21,8 @@ const shakeKey = ref(0)
 
 const notice = typeof route.query.notice === 'string' ? route.query.notice : null
 const NOTICES: Record<string, string> = {
-  'password-reset': 'Mật khẩu đã được đặt lại. Hãy đăng nhập bằng mật khẩu mới.',
-  'session-expired': 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+  'password-reset': 'Mật khẩu đã được đặt lại. Hãy đăng nhập bằng mật khẩu mới',
+  'session-expired': 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại',
 }
 
 // Kiểm tra form.
@@ -60,7 +60,7 @@ async function onSubmit(): Promise<void> {
   <div>
     <p class="eyebrow">Đăng nhập</p>
     <h1 class="mt-3 text-2xl font-semibold tracking-tight text-ink">Chào mừng trở lại</h1>
-    <p class="mt-2 text-[15px] text-muted">Tiếp tục theo dõi tư thế và sức khỏe của bạn.</p>
+    <p class="mt-2 text-[15px] text-muted">Tiếp tục theo dõi tư thế và sức khỏe của bạn</p>
 
     <div class="mt-8 space-y-4">
       <FormAlert v-if="notice && NOTICES[notice]" kind="success">{{ NOTICES[notice] }}</FormAlert>

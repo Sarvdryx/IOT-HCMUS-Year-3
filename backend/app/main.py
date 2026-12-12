@@ -10,6 +10,7 @@ from sqlalchemy import text
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.db.session import AsyncSessionLocal, engine
+from app.services.mqtt import publisher as mqtt_publisher
 from app.services.wifi import monitor
 
 
@@ -22,9 +23,11 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     if not settings.smtp_enabled:
         logger.warning("SMTP is not configured: password-reset e-mails will only be written to this log.")
     await monitor.start(settings.WIFI_LOG_PORT)
+    mqtt_publisher.start()
     try:
         yield
     finally:
+        mqtt_publisher.stop()
         monitor.close()
         await engine.dispose()
 

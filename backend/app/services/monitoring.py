@@ -2,7 +2,8 @@
 import asyncio
 import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Integer, cast, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,12 +23,13 @@ from app.schemas.monitoring import (
     PostureAlertRead,
     StatusSegment,
 )
-from app.services import notify
+from app.services import mqtt, notify
 from app.services.live_state import DeviceRuntime, live_store
 
 logger = logging.getLogger(__name__)
 
 SAVE_EVERY_S = 5.0
+MQTT_EVERY_S = 2.0
 ONLINE_S = 10.0
 SEGMENT_GAP_S = 20.0
 TRACKED_ALERTS = {"bad_posture", "too_close", "long_sitting", "poor_environment", "slumped", "drowsy"}
@@ -74,6 +76,11 @@ def settings_read(ms: MonitorSettings) -> MonitorSettingsRead:
         calibration_pending=ms.user_id in live_store.calibrate_req,
         telegram_enabled=bool(app_settings.TELEGRAM_BOT_TOKEN),
         email_enabled=app_settings.smtp_enabled,
+        ntfy_server=app_settings.NTFY_SERVER,
+        mqtt_enabled=mqtt.publisher.enabled,
+        mqtt_connected=mqtt.publisher.connected,
+        mqtt_broker=f"{app_settings.MQTT_HOST}:{app_settings.MQTT_PORT}" if app_settings.mqtt_enabled else "",
+        mqtt_topic=mqtt.user_topic(ms.user_id) if app_settings.mqtt_enabled else "",
     )
 
 
@@ -205,6 +212,35 @@ async def rename_device(db: AsyncSession, user: User, device_uuid: str, name: st
     return True
 
 
+# Đẩy trạng thái lên MQTT khi đổi trạng thái hoặc mỗi 2 giây, và đẩy ngay cảnh báo bắt đầu/kết thúc.
+def _publish_mqtt(rt: DeviceRuntime, state: EdgeState, user_id: int,
+                  started: list[str], ended: list[str], now: float) -> None:
+    if not mqtt.publisher.enabled:
+        return
+    key = mqtt.user_key(user_id)
+    at = datetime.now(timezone.utc).isoformat()
+    for event, kinds in (("start", started), ("end", ended)):
+        for kind in kinds:
+            mqtt.publisher.publish(f"{key}/alert", {
+                "event": event, "type": kind, "message": ALERT_MESSAGE.get(kind, kind),
+                "device": rt.name, "at": at,
+            }, qos=1)
+    if state.status == rt.last_mqtt_status and now - rt.last_mqtt < MQTT_EVERY_S:
+        return
+    rt.last_mqtt, rt.last_mqtt_status = now, state.status
+    mqtt.publisher.publish(f"{key}/status", state.status, retain=True)
+    mqtt.publisher.publish(f"{key}/state", {
+        "status": state.status,
+        "led": state.led,
+        "neck_angle_deg": round(state.neck_angle_deg, 1) if state.ear_in_frame and state.neck_angle_deg is not None else None,
+        "distance_cm": round(state.distance_cm) if state.distance_cm is not None else None,
+        "sitting_min": round(state.sitting_s / 60, 1),
+        "alerts": sorted(rt.active_alerts),
+        "device": rt.name,
+        "at": at,
+    }, retain=True)
+
+
 # Xử lý một trạng thái từ edge: lưu cảnh báo, bản ghi 5 giây, SOS, hiệu chỉnh.
 async def ingest(db: AsyncSession, state: EdgeState) -> EdgeConfig:
     rt = await _runtime(db, state.device_key)
@@ -229,27 +265,29 @@ async def ingest(db: AsyncSession, state: EdgeState) -> EdgeConfig:
             live_store.calibrate_req.pop(user_id, None)
 
     active = {a for a in state.active_alerts if a in TRACKED_ALERTS}
-    for kind in sorted(active - rt.active_alerts):
+    started, ended = sorted(active - rt.active_alerts), sorted(rt.active_alerts - active)
+    for kind in started:
         alert = Alert(device_id=rt.device_id, user_id=user_id, type=kind)
         db.add(alert)
         await db.flush()
         rt.open_alert_ids[kind] = alert.id
-    for kind in rt.active_alerts - active:
+    for kind in ended:
         alert_id = rt.open_alert_ids.pop(kind, None)
         if alert_id is not None:
             await db.execute(update(Alert).where(Alert.id == alert_id).values(
                 ended_at=func.now(),
                 duration_s=cast(func.extract("epoch", func.now() - Alert.started_at), Integer)))
     rt.active_alerts = active
+    _publish_mqtt(rt, state, user_id, started, ended, now)
 
     if state.sos:
         alert_id = rt.open_alert_ids.get("slumped")
         if alert_id is not None:
             await db.execute(update(Alert).where(Alert.id == alert_id).values(sos_sent=True))
         user = await db.get(User, user_id)
-        _bg(notify.send_sos(user_name=user.full_name or user.username, device_name=rt.name,
+        _bg(notify.send_sos(user_id=user_id, user_name=user.full_name or user.username, device_name=rt.name,
                             when=datetime.now(timezone.utc), email=ms.sos_email,
-                            telegram_chat_id=ms.sos_telegram_chat_id))
+                            telegram_chat_id=ms.sos_telegram_chat_id, ntfy_topic=ms.sos_ntfy_topic))
 
     if now - rt.last_saved >= SAVE_EVERY_S:
         rt.last_saved = now
@@ -307,9 +345,9 @@ async def _daily(db: AsyncSession, user_id: int, days: int) -> list[DailySummary
     return out
 
 
-# Dữ liệu trang Lịch sử.
-async def history(db: AsyncSession, user_id: int, days: int) -> list[DailySummary]:
-    return await _daily(db, user_id, days)
+# Dữ liệu trang Lịch sử; compare=True trả thêm kỳ trước liền kề (gấp đôi số ngày).
+async def history(db: AsyncSession, user_id: int, days: int, compare: bool = False) -> list[DailySummary]:
+    return await _daily(db, user_id, days * 2 if compare else days)
 
 
 # Đổi trạng thái lưu trữ thành trạng thái hiển thị.
@@ -317,13 +355,13 @@ def _ui_status(s: str) -> str:
     return "good" if s == "good" else "bad" if s in ("bad", "slumped") else "away"
 
 
-# Dựng dòng thời gian trạng thái trong ngày.
-async def _timeline(db: AsyncSession, user_id: int) -> list[StatusSegment]:
+# Dựng dòng thời gian trạng thái trong một ngày (mặc định hôm nay).
+async def _timeline(db: AsyncSession, user_id: int, day: date | None = None) -> list[StatusSegment]:
     rows = (await db.execute(text("""
         SELECT ts, status FROM posture_readings
-        WHERE user_id = :uid AND (ts AT TIME ZONE :tz)::date = (now() AT TIME ZONE :tz)::date
+        WHERE user_id = :uid AND (ts AT TIME ZONE :tz)::date = coalesce(CAST(:day AS date), (now() AT TIME ZONE :tz)::date)
         ORDER BY ts
-    """), {"uid": user_id, "tz": _tz()})).all()
+    """), {"uid": user_id, "tz": _tz(), "day": day})).all()
     segs: list[StatusSegment] = []
     cur_start = cur_end = cur_status = None
     for ts, status in rows:
@@ -372,6 +410,33 @@ async def alerts(db: AsyncSession, user_id: int, limit: int = 200) -> list[Postu
         .where(Alert.user_id == user_id).order_by(Alert.started_at.desc()).limit(limit)
     )).all()
     return [_alert_read(a, str(dev_uuid)) for a, dev_uuid in rows]
+
+
+# Cảnh báo bắt đầu trong khoảng thời gian, cũ trước.
+async def alerts_between(db: AsyncSession, user_id: int, start: datetime, end: datetime) -> list[PostureAlertRead]:
+    rows = (await db.execute(
+        select(Alert, Device.uuid).join(Device, Device.id == Alert.device_id)
+        .where(Alert.user_id == user_id, Alert.started_at >= start, Alert.started_at < end)
+        .order_by(Alert.started_at)
+    )).all()
+    return [_alert_read(a, str(dev_uuid)) for a, dev_uuid in rows]
+
+
+# Cảnh báo của một ngày theo giờ địa phương, mới trước.
+async def alerts_on(db: AsyncSession, user_id: int, day: date) -> list[PostureAlertRead]:
+    start = datetime.combine(day, datetime.min.time(), ZoneInfo(app_settings.APP_TIMEZONE))
+    return list(reversed(await alerts_between(db, user_id, start, start + timedelta(days=1))))
+
+
+# Số cảnh báo và số chưa xem theo từng ngày trong khoảng [start, end].
+async def alert_days(db: AsyncSession, user_id: int, start: date, end: date) -> list[dict]:
+    rows = (await db.execute(text("""
+        SELECT (started_at AT TIME ZONE :tz)::date AS d, count(*), count(*) FILTER (WHERE NOT acknowledged)
+        FROM alerts
+        WHERE user_id = :uid AND (started_at AT TIME ZONE :tz)::date BETWEEN :start AND :end
+        GROUP BY 1 ORDER BY 1
+    """), {"tz": app_settings.APP_TIMEZONE, "uid": user_id, "start": start, "end": end})).all()
+    return [{"date": d.isoformat(), "count": n, "unread": u} for d, n, u in rows]
 
 
 # Đánh dấu đã xem cảnh báo.

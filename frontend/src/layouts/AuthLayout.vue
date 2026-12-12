@@ -16,7 +16,7 @@ const DEMO_KP = {
 
 const specs = [
   { icon: 'camera', k: 'ESP32-CAM', v: 'Nhận diện khung xương qua camera, góc cổ & vai' },
-  { icon: 'ruler', k: 'Cảm biến siêu âm', v: 'Đo khoảng cách từ người tới màn hình' },
+  { icon: 'ruler', k: 'Cảm biến siêu âm', v: 'Đo khoảng cách từ người tới thiết bị' },
   { icon: 'bulb', k: 'LED RGB + còi chíp', v: 'Phản hồi tức thì ngay trên bàn học' },
 ]
 </script>
@@ -29,7 +29,7 @@ const specs = [
       <div class="mt-16 max-w-xl">
         <p class="eyebrow">Smart Posture & Health Monitoring</p>
         <h2 class="mt-4 text-3xl leading-tight font-semibold tracking-tight text-ink">
-          Tư thế ngồi, được đo bằng dữ liệu —<br />không phải bằng cảm giác.
+          Tư thế ngồi, được đo bằng dữ liệu —<br />không phải bằng cảm giác
         </h2>
       </div>
 

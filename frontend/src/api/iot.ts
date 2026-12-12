@@ -1,6 +1,6 @@
 // Gọi API giám sát: thiết bị, servo, dashboard, lịch sử, phân tích, cảnh báo, cài đặt.
 import { http } from './http'
-import type { AnalyticsData, DailySummary, DashboardData, Device, MonitorSettings, PostureAlert } from '@/types/iot'
+import type { AlertDay, AnalyticsData, DailySummary, DashboardData, DayDetail, Device, MonitorSettings, PostureAlert } from '@/types/iot'
 
 // Số ngày của trang Lịch sử.
 export type HistoryRange = 'week' | 'month' | 'quarter'
@@ -9,17 +9,23 @@ export type ServoDirection = 'up' | 'down' | 'left' | 'right'
 // Dữ liệu gửi khi lưu cài đặt.
 export type MonitorSettingsInput = Omit<
   MonitorSettings,
-  'baseline_neck_deg' | 'baseline_nose_rel' | 'calibrated_at' | 'calibration_pending' | 'telegram_enabled' | 'email_enabled'
+  | 'baseline_neck_deg' | 'baseline_nose_rel' | 'calibrated_at' | 'calibration_pending' | 'telegram_enabled' | 'email_enabled'
+  | 'ntfy_server' | 'mqtt_enabled' | 'mqtt_connected' | 'mqtt_broker' | 'mqtt_topic'
 >
 
 export const iotApi = {
   dashboard: async (): Promise<DashboardData> => (await http.get<DashboardData>('/posture/dashboard')).data,
-  history: async (range: HistoryRange): Promise<DailySummary[]> =>
-    (await http.get<DailySummary[]>('/posture/history', { params: { range } })).data,
+  // compare=true trả gấp đôi số ngày: nửa đầu là kỳ trước liền kề.
+  history: async (range: HistoryRange, compare = false): Promise<DailySummary[]> =>
+    (await http.get<DailySummary[]>('/posture/history', { params: { range, compare } })).data,
+  day: async (date: string): Promise<DayDetail> => (await http.get<DayDetail>('/posture/day', { params: { date } })).data,
   analytics: async (range: HistoryRange): Promise<AnalyticsData> =>
     (await http.get<AnalyticsData>('/posture/analytics', { params: { range } })).data,
 
-  alerts: async (): Promise<PostureAlert[]> => (await http.get<PostureAlert[]>('/alerts')).data,
+  alerts: async (date?: string): Promise<PostureAlert[]> =>
+    (await http.get<PostureAlert[]>('/alerts', { params: date ? { date } : undefined })).data,
+  alertDays: async (from: string, to: string): Promise<AlertDay[]> =>
+    (await http.get<AlertDay[]>('/alerts/days', { params: { from, to } })).data,
   ackAlert: async (id: string): Promise<void> => {
     await http.post(`/alerts/${id}/ack`)
   },
