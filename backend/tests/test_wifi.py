@@ -103,29 +103,8 @@ class WifiTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(monitor.snapshot(0).listening)
             self.assertIsNotNone(monitor.error)
 
-    # Nhận đúng camera khi đổi IP hoặc chế độ.
-    def test_camera_discovery_follows_identity_across_ip_and_mode_changes(self):
-        monitor = WifiMonitor()
-        monitor.datagram_received(
-            b"[wifi-status] mode=STA ip=192.168.1.88 device_id=AABBCCDDEEFF ssid=Home api_port=8080 uptime=5 seconds",
-            ("192.168.1.88", 4211),
-        )
-        first = monitor.camera_snapshot().cameras[0]
-        self.assertEqual(first.id, "esp32-aabbccddeeff")
-        self.assertEqual(first.mode, "STA")
-        monitor.datagram_received(
-            b"[wifi-status] mode=AP ip=192.168.4.1 device_id=AABBCCDDEEFF ssid=ESP32CAM-Setup api_port=8080 uptime=0 seconds",
-            ("192.168.4.1", 4211),
-        )
-        snapshot = monitor.camera_snapshot()
-        self.assertEqual(len(snapshot.cameras), 1)
-        self.assertEqual(snapshot.cameras[0].ip, "192.168.4.1")
-        self.assertEqual(snapshot.cameras[0].id, first.id)
-        self.assertEqual(snapshot.cameras[0].mode, "AP")
-        self.assertNotIn("ssid", snapshot.model_dump_json())
-
     # Hết hạn, làm mới camera và xoay vòng nhật ký.
-    def test_legacy_camera_heartbeat_expiry_refresh_and_log_rollover(self):
+    def test_camera_heartbeat_expiry_refresh_and_log_rollover(self):
         monitor = WifiMonitor()
         message = b"[wifi-status] mode=STA ip=192.168.1.88 ssid=Home rssi=-55 api_port=8080 uptime=120 seconds"
         with patch("app.services.wifi.monotonic", return_value=0):
@@ -153,7 +132,6 @@ class WifiTests(unittest.IsolatedAsyncioTestCase):
             ("[wifi-status] mode=STA ip=8.8.8.8 ssid=Home", "8.8.8.8"),
             ("[wifi-status] mode=STA ip=127.0.0.1 ssid=Home", "127.0.0.1"),
             ("[wifi-status] mode=STA ip=999.1.1.1 ssid=Home", "192.168.1.88"),
-            ("[wifi-status] mode=STA ip=192.168.1.88 device_id=bad ssid=Home", "192.168.1.88"),
             ("[wifi-status] mode=DISCONNECTED uptime=10 seconds", "192.168.1.88"),
         ]:
             with self.subTest(message=message):

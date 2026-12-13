@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 CAMERA_TTL_SECONDS = 20
 MAX_CAMERAS = 64
-WIFI_STATUS = re.compile(r"^\[wifi-status\] mode=(STA|AP) ip=(\S+)(?: device_id=(\S+))? ")
+WIFI_STATUS = re.compile(r"^\[wifi-status\] mode=(STA|AP) ip=(\S+) ")
 
 
 # Dịch vụ nghe UDP cổng 4210.
@@ -88,16 +88,14 @@ class WifiMonitor(asyncio.DatagramProtocol):
         match = WIFI_STATUS.match(message)
         if not match:
             return
-        mode, reported_ip, device_id = match.groups()
+        mode, reported_ip = match.groups()
         try:
             ip = IPv4Address(reported_ip)
         except ValueError:
             return
         if str(ip) != source_ip or not any(ip in net for net in LAN_NETWORKS):
             return
-        if device_id is not None and not re.fullmatch(r"[0-9a-fA-F]{12}", device_id):
-            return
-        key = f"esp32-{device_id.lower()}" if device_id else f"ip-{ip}"
+        key = f"ip-{ip}"
         if key not in self.cameras and len(self.cameras) >= MAX_CAMERAS:
             oldest = min(self.cameras, key=lambda item: self.cameras[item][1])
             del self.cameras[oldest]

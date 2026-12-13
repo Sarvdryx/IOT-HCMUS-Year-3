@@ -10,7 +10,7 @@ nên máy nhận vừa chuyển Wi-Fi sẽ bỏ lỡ IP. Nay firmware thông bá
 và mỗi 5 giây, ví dụ:
 
 ```text
-[wifi-status] mode=STA ip=192.168.1.88 device_id=AABBCCDDEEFF ssid=Home rssi=-55 api_port=8080 uptime=120 seconds
+[wifi-status] mode=STA ip=192.168.1.88 ssid=Home rssi=-55 api_port=8080 uptime=120 seconds
 ```
 
 Ở chế độ dự phòng, dòng thông báo dùng `mode=AP` và IP của AP thiết lập.
@@ -18,10 +18,8 @@ UDP broadcast được khởi tạo lại ở mỗi lần thông báo, cập nh�
 Mật khẩu không xuất hiện trong thông báo. Các gói đã mất không được phát lại;
 thông báo định kỳ giúp máy nhận biết trạng thái mới nhất khi vào mạng muộn.
 
-`device_id` được tạo từ eFuse của chip, giữ nguyên khi đổi IP và chuyển STA/AP.
-Trang Giám sát trực tiếp dùng thông báo này để tự tìm camera và cập nhật địa chỉ,
-không cần nhập IP. Cần nạp lại firmware để có trường ID; bản cũ đã có `[wifi-status]`
-vẫn được tìm theo IP. Xem [hướng dẫn tự tìm camera](../docs/esp32-camera.md).
+Trang Giám sát trực tiếp dùng thông báo này để tự tìm camera theo IP và cập nhật địa chỉ,
+không cần nhập IP.
 
 ## Nạp lại và kiểm tra
 

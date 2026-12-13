@@ -107,13 +107,13 @@ def board():
 def test_finder_picks_the_sta_camera(board, monkeypatch):
     monkeypatch.setattr(cf, "ESP32_STREAM_PORT", board.port)
     monkeypatch.setattr(cf, "FIND_EVERY_S", 0.2)
-    api = backend([{"id": "esp32-aaaaaaaaaaaa", "ip": "192.168.4.1", "mode": "AP", "last_seen": "x"},
-                   {"id": "esp32-bbbbbbbbbbbb", "ip": "127.0.0.1", "mode": "STA", "last_seen": "x"}])
+    api = backend([{"id": "ip-192.168.4.1", "ip": "192.168.4.1", "mode": "AP", "last_seen": "x"},
+                   {"id": "ip-127.0.0.1", "ip": "127.0.0.1", "mode": "STA", "last_seen": "x"}])
     try:
         finder = cf.CameraFinder(f"http://127.0.0.1:{api.server_address[1]}/api/v1/edge/cameras", TOKEN)
         assert wait_for(lambda: finder() is not None, 5)
         assert finder() == f"http://127.0.0.1:{board.port}/stream"
-        assert finder.camera_id == "esp32-bbbbbbbbbbbb"
+        assert finder.camera_id == "ip-127.0.0.1"
     finally:
         api.shutdown()
 
