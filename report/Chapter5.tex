@@ -61,13 +61,13 @@ Số thứ tự đầu mục ứng với Bảng \ref{tab:phancong}.
 (1) Cài môi trường lập trình, nạp thử ESP32-CAM qua Arduino UNO; (2) kết nối Wi-Fi; (3) chụp ảnh, chỉnh độ phân giải; (4) gửi ảnh lên máy chủ & 7 -- 8 & SV1 \\
 \hline
 2 & Thiết bị $\rightarrow$ Web: khoảng cách &
-(1) Đọc HC-SR04 qua cầu phân áp; (2) hiệu chỉnh bằng thước đo thực tế; (3) lọc nhiễu bằng trung bình nhiều lần đo; (4) trả số đo cho Edge AI qua phản hồi API điều khiển & 8 & SV1 \\
+(1) Đọc HC-SR04 qua cầu phân áp. (2) Hiệu chỉnh bằng thước đo thực tế. (3) Lọc nhiễu bằng trung vị của tối đa 5 số đo hợp lệ gần nhất. (4) Trả số đo cho Edge AI qua phản hồi API điều khiển & 8 & SV1 \\
 \hline
 3 & Edge AI $\rightarrow$ Thiết bị: LED &
 (1) Định nghĩa định dạng lệnh; (2) Edge AI gọi API điều khiển; (3) firmware nhận lệnh và đổi màu; (4) hiển thị trạng thái LED trên web & 8 & SV2 \\
 \hline
 4 & Web $\rightarrow$ Thiết bị: Pan-Tilt &
-(1) Điều khiển servo bằng PWM, đo góc giới hạn; (2) lệnh xoay từ web; (3) đặt góc mặc định trong firmware & 8 & SV2 \\
+(1) Đo và giới hạn góc servo. (2) Xử lý lệnh xoay và Về giữa từ web. (3) Phát xung PWM từ lệnh điều khiển đầu tiên & 8 & SV2 \\
 \hline
 5 & Edge AI $\rightarrow$ Thiết bị: còi &
 (1) Các kiểu âm báo (bíp ngắt quãng, liên tục); (2) luồng điều khiển từ Edge AI; (3) tùy chọn bật/tắt còi nhắc nhở trên web & 8 & SV3 \\
@@ -91,10 +91,10 @@ Số thứ tự đầu mục ứng với Bảng \ref{tab:phancong}.
 (1) Chọn mô hình pose estimation; (2) thu thập ảnh mẫu của nhóm (ngồi đúng, gù, gục); (3) tính góc, chọn ngưỡng/huấn luyện bộ phân loại; (4) đánh giá độ chính xác; (5) tích hợp vào máy chủ & 7 -- 10 & SV3 \\
 \hline
 13 & Logic cảnh báo &
-(1) Đếm thời gian ngồi; (2) quy tắc kết hợp AI + khoảng cách; (3) đọc ngưỡng từ cơ sở dữ liệu; (4) chế độ demo tua nhanh & 9 -- 10 & SV3 \\
+(1) Kết hợp kết quả AI, khoảng cách và độ sáng. (2) Theo dõi thời gian duy trì từng điều kiện cảnh báo. (3) Nạp ngưỡng chung từ cấu hình và áp dụng tùy chỉnh theo tài khoản. (4) Tua nhanh đồng hồ Pomodoro $\times 90$ trong chế độ demo & 9 -- 10 & SV3 \\
 \hline
 14 & Thông báo khẩn cấp &
-(1) Tích hợp email qua SMTP và thông báo đẩy qua ntfy; (2) cấu hình người nhận và gửi thử trên web; (3) phát SOS khi nghi gục đủ ngưỡng và chống gửi lặp & 10 & SV3 \\
+(1) Tích hợp email qua SMTP và thông báo đẩy qua ntfy. (2) Cấu hình người nhận và gửi tin kiểm tra kênh trên web. (3) Phát SOS khi nghi gục đủ ngưỡng và chống gửi lặp & 10 & SV3 \\
 \hline
 15 & Triển khai hệ thống &
 (1) Viết Docker Compose; (2) thuê/cấu hình VPS; (3) tên miền và HTTPS; (4) kiểm tra thiết bị kết nối được từ mạng ngoài; (5) chạy thử chế độ LAN (laptop + điểm phát Wi-Fi của nhóm) cho buổi demo & 10 -- 11 & SV3 \\

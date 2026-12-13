@@ -38,7 +38,7 @@ Nhóm chia công việc thành 3 vai trò, mỗi vai trò phụ trách trọn v�
 \hline
 3 & Luồng Edge AI $\rightarrow$ Thiết bị: đèn LED & Edge AI gửi lệnh, firmware đổi màu LED và web hiển thị trạng thái & SV2 & 5\% \\
 \hline
-4 & Luồng Web $\rightarrow$ Thiết bị: Pan-Tilt & Điều khiển 2 servo từ web, giới hạn góc và đặt góc mặc định trong firmware & SV2 & 5\% \\
+4 & Luồng Web $\rightarrow$ Thiết bị: Pan-Tilt & Điều khiển hai servo từ web, giới hạn góc và xử lý lệnh Về giữa. Chỉ phát xung PWM từ lệnh điều khiển đầu tiên & SV2 & 5\% \\
 \hline
 5 & Luồng Edge AI $\rightarrow$ Thiết bị: còi & Firmware phát âm báo theo lệnh Edge AI, web có tùy chọn bật/tắt còi nhắc nhở & SV3 & 5\% \\
 \hline
@@ -58,9 +58,9 @@ Nhóm chia công việc thành 3 vai trò, mỗi vai trò phụ trách trọn v�
 \hline
 12 & AI nhận diện tư thế & Chọn/huấn luyện mô hình, tính góc cổ/vai, phân loại tư thế, đánh giá độ chính xác & SV3 & 14\% \\
 \hline
-13 & Logic cảnh báo & Đếm thời gian ngồi, kết hợp AI + khoảng cách, hiệu chỉnh tư thế chuẩn, ngưỡng do người dùng tùy chỉnh, chế độ demo & SV3 & 6\% \\
+13 & Logic cảnh báo & Kết hợp AI, khoảng cách và độ sáng. Hiệu chỉnh tư thế, tùy chỉnh ngưỡng và tua nhanh đồng hồ Pomodoro $\times 90$ trong chế độ demo & SV3 & 6\% \\
 \hline
-14 & Thông báo khẩn cấp & Phát hiện dấu hiệu gục xuống bàn, cấu hình và gửi thử email hoặc ntfy trên web & SV3 & 5\% \\
+14 & Thông báo khẩn cấp & Phát hiện dấu hiệu gục xuống bàn, cấu hình và gửi tin kiểm tra kênh email hoặc ntfy trên web & SV3 & 5\% \\
 \hline
 15 & Triển khai hệ thống & Docker Compose, đưa lên VPS, cấu hình tên miền/HTTPS; chuẩn bị chế độ chạy LAN trên laptop cho buổi demo & SV3 & 4\% \\
 \hline

@@ -41,7 +41,7 @@ Nội dung công việc của từng vai trò SV1, SV2, SV3 được trình bày
 {\normalsize (Smart Posture \& Health Monitoring System -- dùng ESP32-CAM gắn trên khung xoay Pan-Tilt)}
 \end{center}
 
-Sản phẩm là một thiết bị nhỏ đặt trên bàn học hoặc bàn làm việc. Camera ESP32-CAM gắn trên khung xoay 2 trục (Pan-Tilt) quay về phía người ngồi, kết hợp cảm biến siêu âm đo khoảng cách tới thiết bị. Edge AI đọc video để phân tích tư thế và điều khiển LED, còi khi phát hiện ngồi sai, ngồi quá gần thiết bị hoặc ngồi quá lâu. Kết quả giám sát được hiển thị trên website do nhóm tự xây dựng. Hệ thống lưu số đo và cảnh báo cho thiết bị đã gắn với tài khoản.
+Sản phẩm là một thiết bị nhỏ đặt trên bàn học hoặc bàn làm việc. Camera ESP32-CAM gắn trên khung xoay 2 trục (Pan-Tilt) quay về phía người ngồi, kết hợp cảm biến siêu âm đo khoảng cách tới thiết bị. Edge AI đọc video để phân tích tư thế và điều khiển LED, còi khi phát hiện ngồi sai, ngồi quá gần thiết bị hoặc nghi gục xuống bàn. Kết quả giám sát được hiển thị trên website do nhóm tự xây dựng. Website có đồng hồ Pomodoro để nhắc người dùng nghỉ theo chu kỳ. Hệ thống lưu số đo và cảnh báo cho thiết bị đã gắn với tài khoản.
 
 \section{Lý do thực hiện sản phẩm}
 \subsection{Bối cảnh và vấn đề}
@@ -58,7 +58,7 @@ Các phần mềm qua webcam có lợi thế về chi phí và tiện ích, như
 
 \begin{itemize}
     \item \textbf{Giám sát tự động:} theo dõi tư thế ngồi bằng camera mà không cần người dùng đeo thêm thiết bị lên người.
-    \item \textbf{Nhắc nhở tại bàn:} dùng LED để báo các tình huống như ngồi sai, ngồi quá gần thiết bị, ngồi quá lâu hoặc môi trường thiếu sáng. Còi bổ sung âm báo khi cảnh báo đỏ kéo dài hoặc khi nghi gục đủ thời gian đã cấu hình.
+    \item \textbf{Nhắc nhở tại bàn:} dùng LED để báo các tình huống như ngồi sai, ngồi quá gần thiết bị hoặc môi trường thiếu sáng. Khi được bật, còi nhắc người dùng nếu cảnh báo đỏ kéo dài hoặc khi nghi gục đủ thời gian đã cấu hình. Đồng hồ Pomodoro nhắc đứng dậy khi hết giờ tập trung.
     \item \textbf{Theo dõi lâu dài:} lưu lịch sử và thống kê trên website để người dùng biết thói quen của mình thay đổi ra sao theo ngày/tuần.
     \item \textbf{An toàn:} phát hiện tình huống bất thường (người gục xuống bàn) và gửi thông báo nhanh tới người thân.
     \item \textbf{Chi phí thấp:} sử dụng linh kiện phổ biến, giá rẻ (tổng chi phí linh kiện dự kiến khoảng 735.000đ, chi tiết ở Bảng~\ref{tab:thietbi}).

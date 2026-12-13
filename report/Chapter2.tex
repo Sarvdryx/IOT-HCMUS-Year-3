@@ -93,7 +93,7 @@ Khi demo, ESP32-CAM và laptop dùng chung mạng LAN. Laptop chạy backend, Ed
 \hline
 2 & Đo khoảng cách & HC-SR04 đo khoảng cách từ người ngồi đến thiết bị & Chính \\
 \hline
-3 & Cảnh báo bằng đèn LED & Xanh khi có người và chưa có cảnh báo bằng đèn. Vàng khi môi trường kém hoặc có dấu hiệu buồn ngủ. Đỏ khi ngồi sai, quá gần, quá lâu hoặc nghi gục & Chính \\
+3 & Cảnh báo bằng đèn LED & Xanh khi có người và chưa có cảnh báo bằng đèn. Vàng khi môi trường kém hoặc có dấu hiệu buồn ngủ. Đỏ khi ngồi sai, quá gần hoặc nghi gục & Chính \\
 \hline
 4 & Cảnh báo bằng còi & Khi còi được bật, thiết bị phát tiếng bíp nếu cảnh báo đỏ kéo dài và kêu liên tục nếu nghi gục đủ thời gian cấu hình SOS & Chính \\
 \hline
@@ -105,41 +105,41 @@ Khi demo, ESP32-CAM và laptop dùng chung mạng LAN. Laptop chạy backend, Ed
 \hline
 7 & Nhận diện tư thế bằng AI & Xác định các điểm khớp (mũi, vai, tai\ldots), tính góc cổ/vai và phân loại tư thế (ví dụ: \emph{Ngồi đúng}, \emph{Gù lưng/cúi đầu}, \emph{Gục xuống bàn}) & Chính \\
 \hline
-8 & Đếm thời gian ngồi & Tính thời gian ngồi liên tục, nhắc đứng dậy khi vượt ngưỡng & Chính \\
+8 & Ra quyết định cảnh báo & Kết hợp kết quả AI, khoảng cách và thời gian duy trì từng điều kiện để gửi lệnh LED và còi xuống thiết bị & Chính \\
 \hline
-9 & Ra quyết định cảnh báo & Kết hợp kết quả AI + khoảng cách + thời gian để gửi lệnh LED/còi xuống thiết bị & Chính \\
+9 & Thông báo khẩn cấp (SOS) & Khi nghi gục xuống bàn đủ thời gian, backend gửi thông báo qua các kênh đã cấu hình. Người dùng thiết lập email và ntfy trên web & Nâng cao \\
 \hline
-10 & Thông báo khẩn cấp (SOS) & Khi nghi gục xuống bàn đủ thời gian, backend gửi thông báo qua các kênh đã cấu hình. Người dùng thiết lập email và ntfy trên web & Nâng cao \\
-\hline
-11 & Lưu trữ dữ liệu & Lưu lịch sử tư thế, khoảng cách, cảnh báo vào cơ sở dữ liệu & Nâng cao \\
+10 & Lưu trữ dữ liệu & Lưu số đo tư thế, khoảng cách, cảnh báo và phiên tập trung Pomodoro vào cơ sở dữ liệu & Nâng cao \\
 \hline
 \multicolumn{4}{|l|}{\textbf{C. Chức năng trên website -- Tài khoản}} \\
 \hline
-12 & Đăng ký / Đăng nhập & Đăng ký bằng email, tên đăng nhập và mật khẩu. Đăng nhập bằng tên đăng nhập hoặc email và mật khẩu & Nâng cao \\
+11 & Đăng ký / Đăng nhập & Đăng ký bằng email, tên đăng nhập và mật khẩu. Đăng nhập bằng tên đăng nhập hoặc email và mật khẩu & Nâng cao \\
 \hline
-13 & Quên / đổi mật khẩu & Yêu cầu liên kết đặt lại mật khẩu qua email hoặc đổi mật khẩu trong tab Tài khoản & Phụ \\
+12 & Quên / đổi mật khẩu & Yêu cầu liên kết đặt lại mật khẩu qua email hoặc đổi mật khẩu trong tab Tài khoản & Phụ \\
 \hline
-14 & Bảo mật & Băm mật khẩu bằng bcrypt, quản lý phiên đăng nhập và giới hạn truy cập lịch sử theo tài khoản & Nâng cao \\
+13 & Bảo mật & Băm mật khẩu bằng bcrypt, quản lý phiên đăng nhập và giới hạn truy cập lịch sử theo tài khoản & Nâng cao \\
 \hline
 \multicolumn{4}{|l|}{\textbf{D. Chức năng trên website -- Người dùng}} \\
 \hline
-15 & Tổng quan lịch sử & Xem điểm tư thế, thời gian ngồi đúng trung bình mỗi ngày, chuỗi ngày đạt và số cảnh báo trong kỳ & Chính \\
+14 & Tổng quan lịch sử & Xem điểm tư thế, thời gian ngồi đúng trung bình mỗi ngày, chuỗi ngày đạt và số cảnh báo trong kỳ & Chính \\
 \hline
-16 & Giám sát trực tiếp & Xem camera trực tiếp kèm khung xương tư thế, khoảng cách, trạng thái hiện tại & Chính \\
+15 & Giám sát trực tiếp & Xem camera trực tiếp kèm khung xương tư thế, khoảng cách, trạng thái hiện tại & Chính \\
 \hline
-17 & Điều khiển góc camera & Xoay camera của thiết bị đã gắn vào tài khoản bằng nút mũi tên, thanh trượt hoặc nút Về giữa & Chính \\
+16 & Điều khiển góc camera & Xoay camera của thiết bị đã gắn vào tài khoản bằng nút mũi tên, thanh trượt hoặc nút Về giữa & Chính \\
 \hline
-18 & Lịch sử và biểu đồ & Chọn kỳ 7, 30 hoặc 90 ngày, xem chi tiết từng ngày và biểu đồ theo giờ, xuất CSV & Nâng cao \\
+17 & Lịch sử và biểu đồ & Chọn kỳ 7, 30 hoặc 90 ngày, xem chi tiết theo ngày, biểu đồ theo giờ và thống kê Pomodoro & Nâng cao \\
 \hline
-19 & Danh sách cảnh báo & Xem cảnh báo trong trang Lịch sử: ngồi sai, ngồi lâu, ngồi gần, môi trường kém, nghi gục và có dấu hiệu buồn ngủ & Phụ \\
+18 & Dữ liệu gốc và xuất CSV & Xem bản ghi định kỳ 5 giây, cảnh báo và phiên Pomodoro trong trang Lịch sử. Tải dữ liệu ở định dạng CSV & Nâng cao \\
+\hline
+19 & Danh sách cảnh báo & Xem cảnh báo trong trang Lịch sử: ngồi sai, ngồi quá gần, môi trường kém, nghi gục và có dấu hiệu buồn ngủ & Phụ \\
 \hline
 20 & Quản lý thiết bị & Gắn, đổi tên hoặc gỡ thiết bị, xem trạng thái trực tuyến/ngoại tuyến, đổi Wi-Fi và xem nhật ký kết nối & Phụ \\
 \hline
-21 & Tài khoản và tùy chọn cảnh báo & Sửa họ tên, đổi mật khẩu, bật/tắt còi nhắc nhở, cấu hình và gửi thử SOS qua email hoặc ntfy & Phụ \\
+21 & Tài khoản và tùy chọn cảnh báo & Sửa họ tên, đổi mật khẩu, bật/tắt còi, cấu hình và gửi tin kiểm tra kênh email hoặc ntfy & Phụ \\
 \hline
-22 & Hiệu chỉnh và tùy chỉnh ngưỡng & Ghi mốc tư thế sau khoảng 5 giây ngồi thẳng. Cho phép chỉnh các ngưỡng về tư thế, khoảng cách, ánh sáng, thời gian ngồi và cảnh báo, hoặc khôi phục mặc định & Phụ \\
+22 & Hiệu chỉnh và tùy chỉnh ngưỡng & Ghi mốc tư thế sau khoảng 5 giây ngồi thẳng. Chỉnh các ngưỡng về tư thế, khoảng cách, ánh sáng và thời gian chờ theo Bảng~\ref{tab:nguong}, hoặc khôi phục mặc định & Phụ \\
 \hline
-23 & Hẹn giờ Pomodoro & Đặt thời gian tập trung và nghỉ, nhận nhắc đứng dậy khi chuyển phiên. Tiến độ và lịch sử Pomodoro được lưu trong trình duyệt & Phụ \\
+23 & Hẹn giờ Pomodoro & Đặt giờ tập trung và nghỉ, nhận nhắc khi chuyển phiên. Trình duyệt lưu cài đặt và tiến độ. Backend lưu phiên tập trung để thống kê & Phụ \\
 \hline
 \end{longtable}
 
@@ -149,9 +149,9 @@ Khi demo, ESP32-CAM và laptop dùng chung mạng LAN. Laptop chạy backend, Ed
 Một chu trình hoạt động của hệ thống diễn ra như sau:
 
 \begin{enumerate}
-    \item Khi cắm nguồn, ESP32-CAM kết nối Wi-Fi, báo danh qua UDP và khởi động máy chủ video. Thiết bị khởi tạo góc đích mặc định của servo và tắt LED, còi.
+    \item Khi cấp nguồn, ESP32-CAM thử kết nối Wi-Fi tối đa 15 giây, báo danh qua UDP và phát video khi kết nối thành công. Firmware tắt LED và còi sau bước kết nối, còn xung PWM chỉ được cấp khi có lệnh điều khiển đầu tiên qua servo.
     \item Edge AI đọc luồng video MJPEG qua HTTP. ESP32-CAM đo khoảng cách bằng HC-SR04 và trả số đo trong phản hồi của API điều khiển LED và còi.
-    \item Edge AI chạy mô hình trên khung hình để xác định tư thế và dùng khoảng cách cùng thời gian ngồi liên tục để xét cảnh báo.
+    \item Edge AI phân tích tư thế, độ sáng và khoảng cách để xét cảnh báo.
     \item Edge AI áp dụng các ngưỡng mặc định hoặc do người dùng điều chỉnh, rồi gửi lệnh cập nhật LED và còi tới thiết bị.
     \item Backend nhận trạng thái từ Edge AI, lưu lịch sử cho thiết bị đã gắn với tài khoản và trả số liệu khi website truy vấn định kỳ.
     \item Khi phát hiện dấu hiệu gục xuống bàn đủ thời gian cấu hình SOS, backend gửi thông báo qua các kênh đã thiết lập.
@@ -169,7 +169,7 @@ Một chu trình hoạt động của hệ thống diễn ra như sau:
 ]
 \node[st] (device) {Thiết bị: thu ảnh + đo khoảng cách};
 \node[st, below=6mm of device] (edge) {Edge AI: nhận diện tư thế và xét ngưỡng};
-\node[dec, below=6mm of edge] (redCheck) {Ngồi sai, quá gần,\\quá lâu hoặc nghi gục?};
+\node[dec, below=6mm of edge] (redCheck) {Ngồi sai, quá gần\\hoặc nghi gục?};
 \node[dec, below=7mm of redCheck] (yellowCheck) {Môi trường kém\\hoặc dấu hiệu buồn ngủ?};
 \node[st, text width=4.1cm, fill=green!10, below=7mm of yellowCheck] (normal)
   {LED xanh khi có người\\Tắt LED khi vắng};
@@ -208,10 +208,10 @@ Một chu trình hoạt động của hệ thống diễn ra như sau:
         \item Vị trí mũi so với vai: dùng để xét đầu tụt so với tư thế chuẩn hoặc có dấu hiệu gục xuống bàn.
     \end{itemize}
     \item \textbf{Phân loại:} Edge AI xác định các trạng thái \emph{Ngồi đúng}, \emph{Ngồi sai}, \emph{Nghi gục xuống bàn}, \emph{Không có người} và \emph{Chưa xác định}. Khi thiếu sáng, số đo khoảng cách có thể hỗ trợ xác định người dùng còn ngồi trước thiết bị.
-    \item \textbf{Điều kiện ánh sáng:} khi có người, ảnh quá tối (mặc định dưới 40 trên thang 0--255) hoặc tư thế chưa xác định trong 10 giây có thể kích hoạt cảnh báo \emph{môi trường kém}. LED vàng hiển thị khi cảnh báo này đang hoạt động và hệ thống không ưu tiên cảnh báo đỏ.
-    \item \textbf{Chống báo động giả:} hệ thống chờ mặc định 10 giây trước khi báo ngồi sai, ngồi quá gần hoặc nghi gục. Bộ đếm cho phép gián đoạn ngắn để cảnh báo ổn định hơn.
+    \item \textbf{Điều kiện ánh sáng:} khi có người, ảnh tối dưới ngưỡng (mặc định 40 trên thang 0--255) trong 10 giây sẽ kích hoạt cảnh báo \emph{môi trường kém}. Khi ảnh đủ sáng nhưng camera chưa nhận diện rõ tư thế, trang Giám sát hiện \textbf{Chưa nhìn rõ}. Cảnh báo môi trường kém chỉ xét độ sáng.
+    \item \textbf{Chống báo động giả:} hệ thống chờ mặc định 3 giây trước khi báo ngồi sai hoặc ngồi quá gần. Người dùng có thể chỉnh từ 1 đến 60 giây. Thời gian chờ cảnh báo nghi gục cố định ở 10 giây.
     \item \textbf{Hiệu chỉnh tư thế chuẩn:} người dùng bấm \textbf{Hiệu chỉnh ngay} rồi giữ tư thế ngồi thẳng khoảng 5 giây. Hệ thống lưu vị trí mũi so với vai và góc cổ khi camera nhìn rõ tai để làm mốc riêng cho tài khoản.
-    \item \textbf{Ngưỡng mặc định:} hệ thống xét ngồi sai theo vị trí mũi hoặc góc cổ khi camera thấy tai. Ngưỡng góc cổ mặc định là 15$^\circ$ so với mốc hiệu chỉnh, hoặc 30$^\circ$ khi chưa có mốc. Thời gian ngồi liên tục tối đa mặc định là 45 phút. Các ngưỡng được tóm tắt ở Bảng~\ref{tab:nguong}.
+    \item \textbf{Ngưỡng mặc định:} hệ thống xét ngồi sai theo vị trí mũi hoặc góc cổ khi camera thấy tai. Ngưỡng góc cổ mặc định là 15$^\circ$ so với mốc hiệu chỉnh, hoặc 30$^\circ$ khi chưa có mốc. Các ngưỡng được tóm tắt ở Bảng~\ref{tab:nguong}.
 \end{itemize}
 
 \subsection{Đo khoảng cách}
@@ -224,7 +224,7 @@ Công dụng trong hệ thống:
     \item \textbf{Phát hiện có người ngồi hay không}, hỗ trợ AI khi ảnh thiếu sáng.
     \item \textbf{Hỗ trợ xét tình huống mất dấu:} Edge AI dùng thay đổi khoảng cách để phân biệt một số trường hợp chồm sát camera, rời ghế hoặc nghi gục.
 \end{itemize}
-Thiết bị lấy trung bình các số đo hợp lệ trong cửa sổ tối đa 5 lần đo để giảm nhiễu.
+Thiết bị lọc nhiễu bằng trung vị của tối đa 5 số đo hợp lệ gần nhất. Trung vị giúp hạn chế ảnh hưởng của các số đo nhảy đột ngột.
 
 \subsection{Cảnh báo bằng đèn LED và còi}
 
@@ -243,7 +243,7 @@ LED xanh & Có người và chưa có cảnh báo bằng đèn & Tiếp tục gi
 \hline
 LED vàng & Môi trường kém hoặc có dấu hiệu buồn ngủ & Nhắc người dùng kiểm tra ánh sáng hoặc nghỉ ngắn \\
 \hline
-LED đỏ & Ngồi sai, ngồi quá gần thiết bị, ngồi quá lâu hoặc nghi gục xuống bàn & Nhắc người dùng sửa tư thế, lùi ra xa hoặc đứng dậy tùy cảnh báo \\
+LED đỏ & Ngồi sai, ngồi quá gần thiết bị hoặc nghi gục xuống bàn & Nhắc sửa tư thế hoặc lùi ra xa. Khi nghi gục, hệ thống theo dõi tiếp để xét gửi SOS \\
 \hline
 Còi kêu bíp ngắt quãng & Điều kiện cảnh báo đỏ kéo dài đủ thời gian chờ (mặc định 15 giây) & Nhắc khi tùy chọn còi đang bật \\
 \hline
@@ -264,7 +264,7 @@ Camera gắn trên khung Pan-Tilt gồm 2 servo SG90:
     \item \textbf{Servo Tilt} quay camera theo phương dọc (lên -- xuống).
 \end{itemize}
 
-Với thiết bị đã gắn vào tài khoản và đang trực tuyến, người dùng có thể chỉnh góc bằng nút mũi tên hoặc thanh trượt ở trang \textbf{Giám sát} và tab \textbf{Thiết bị}. Nút \textbf{Về giữa} đặt góc ngang về 90$^\circ$ và góc dọc về 10$^\circ$. Firmware khởi tạo góc đích về cặp giá trị này mỗi lần khởi động. Góc ngang được giới hạn từ 30$^\circ$ đến 150$^\circ$, góc dọc từ 0$^\circ$ đến 50$^\circ$.
+Với thiết bị đã gắn vào tài khoản và đang trực tuyến, người dùng có thể chỉnh góc bằng nút mũi tên hoặc thanh trượt ở trang \textbf{Giám sát} và tab \textbf{Thiết bị}. Góc đích ban đầu là 90$^\circ$ theo phương ngang và 10$^\circ$ theo phương dọc. Firmware bắt đầu phát xung PWM khi nhận lệnh điều khiển đầu tiên qua \texttt{POST /servo}. Nút \textbf{Về giữa} gửi lệnh đưa camera về cặp góc ban đầu. Góc ngang được giới hạn từ 30$^\circ$ đến 150$^\circ$, góc dọc từ 0$^\circ$ đến 50$^\circ$.
 
 
 \section{Mô tả chi tiết chức năng của web}
@@ -362,7 +362,7 @@ Bật ESP32-CAM và chạy Edge AI. Khi thiết bị chưa có chủ xuất hi�
 Sau khi đăng nhập, thanh điều hướng có ba mục \textbf{Giám sát}, \textbf{Lịch sử} và \textbf{Cài đặt}.
 
 \begin{itemize}
-    \item \textbf{Giám sát trực tiếp:} xem video camera qua relay HTTP trong mạng nội bộ, kèm khung xương tư thế khi Edge AI gửi kết quả. Trang cũng hiển thị góc cổ, độ lệch vai, khoảng cách tới thiết bị, ánh sáng, thời gian ngồi liên tục và trạng thái tư thế. Khi chưa nhận được dữ liệu AI, giao diện hiển thị dữ liệu mô phỏng có ghi chú.
+    \item \textbf{Giám sát trực tiếp:} xem video camera qua relay HTTP trong mạng nội bộ, kèm khung xương tư thế khi Edge AI gửi kết quả. Trang hiển thị góc cổ, độ lệch vai, khoảng cách tới thiết bị, độ sáng và trạng thái tư thế. Khi thiết bị chưa kết nối, trang hiện \textbf{Chưa có thiết bị trực tuyến}.
     \begin{figure}[H]
         \centering
         \def\guiimage{images/giamsat.png}
@@ -377,7 +377,7 @@ Sau khi đăng nhập, thanh điều hướng có ba mục \textbf{Giám sát}, 
         \caption{Giám sát trực tiếp và hiển thị số liệu theo thời gian thực}
         \label{fig:gui-giam-sat1}
     \end{figure}
-    \item \textbf{Pomodoro:} người dùng đặt thời lượng tập trung và nghỉ ngay trên trang Giám sát. Đồng hồ nhắc đứng dậy theo chu kỳ, có thể tạm dừng và đặt lại. Khi nhận được dữ liệu trực tiếp, Pomodoro có thể nhắc nghỉ sớm nếu phát hiện dấu hiệu mỏi. Cài đặt và tiến độ Pomodoro được lưu trong trình duyệt.
+    \item \textbf{Pomodoro:} người dùng đặt thời lượng tập trung và nghỉ ngay trên trang Giám sát. Đồng hồ nhắc đứng dậy theo chu kỳ, có thể tạm dừng và đặt lại. Khi nhận được dữ liệu trực tiếp, Pomodoro có thể nhắc nghỉ sớm nếu phát hiện dấu hiệu mỏi. Trình duyệt lưu cài đặt và tiến độ đồng hồ. Backend lưu các phiên tập trung để hiển thị và thống kê trong trang Lịch sử.
     \begin{figure}[H]
         \centering
         \def\guiimage{images/pomodoro.png}
@@ -393,22 +393,8 @@ Sau khi đăng nhập, thanh điều hướng có ba mục \textbf{Giám sát}, 
         \label{fig:gui-giam-sat2}
     \end{figure}
     \item \textbf{Điều khiển góc camera:} chỉnh servo bằng thanh trượt, nút mũi tên hoặc nút \textbf{Về giữa} trên trang Giám sát hoặc tab Thiết bị.
-    \begin{figure}[H]
-        \centering
-        \def\guiimage{images/gui-dieu-kfhien.png}
-        \IfFileExists{\guiimage}{%
-            \includegraphics[width=0.85\linewidth,height=9cm,keepaspectratio]{\guiimage}%
-        }{%
-            \fbox{\parbox[c][2cm][c]{0.85\linewidth}{%
-                \centering Chèn ảnh GUI vào\par
-                \texttt{\guiimage}%
-            }}%
-        }
-        \caption{Giao diện điều khiển góc camera}
-        \label{fig:gui-dieu-khien}
-    \end{figure}
     \item \textbf{Tổng quan lịch sử:} trang Lịch sử hiển thị điểm tư thế, số phút ngồi đúng trung bình mỗi ngày, chuỗi ngày đạt và tổng số cảnh báo trong kỳ. Người dùng chọn kỳ 7, 30 hoặc 90 ngày để theo dõi và so sánh với kỳ liền trước.
-    \item \textbf{Chi tiết lịch sử:} người dùng chọn một ngày trên lịch để xem số liệu phiên ngồi, số phút ngồi đúng và sai theo giờ, cùng các cảnh báo trong ngày. Trang Lịch sử còn có nhận xét về thói quen ngồi và nút \textbf{Xuất CSV} cho kỳ đang xem.
+    \item \textbf{Chi tiết lịch sử:} khi chọn một ngày trên lịch, người dùng xem số phiên Pomodoro đã hoàn thành, thời gian tập trung và điểm tư thế trong phiên. Trang cũng hiển thị số phút ngồi đúng và sai theo giờ, nhận xét về thói quen ngồi và các cảnh báo trong ngày.
     \begin{figure}[H]
         \centering
         \def\guiimage{images/tongquan1.png}
@@ -423,7 +409,23 @@ Sau khi đăng nhập, thanh điều hướng có ba mục \textbf{Giám sát}, 
         \caption{Lịch điểm tư thế và chi tiết theo ngày}
         \label{fig:gui-tong-quan1}
     \end{figure}
-    \item \textbf{Cảnh báo:} danh sách trong trang Lịch sử cho phép xem theo ngày, lọc theo loại và đánh dấu đã đọc. Các loại cảnh báo gồm ngồi sai, ngồi quá lâu, ngồi quá gần, môi trường kém, nghi gục và có dấu hiệu buồn ngủ. Trạng thái kết nối hiện tại được hiển thị trong tab Thiết bị.
+    \item \textbf{Thống kê Pomodoro:} trang Lịch sử hiển thị tỷ lệ hoàn thành các phiên tập trung, so sánh điểm tư thế khi sử dụng Pomodoro và khi giám sát ngoài phiên, đồng thời cho xem mức độ ngồi sai theo từng phút trong phiên.
+    \item \textbf{Dữ liệu gốc từ thiết bị:} bảng trong trang Lịch sử cho phép xem các bản ghi dưới đây và tải dữ liệu bằng nút \textbf{Xuất CSV}.
+
+    \smallskip
+    {\small
+    \renewcommand{\arraystretch}{1.25}
+    \begin{tabular}{@{}p{0.24\linewidth}p{0.70\linewidth}@{}}
+    \hline
+    \textbf{Loại bản ghi} & \textbf{Nội dung} \\
+    \hline
+    Số đo từ thiết bị & Trạng thái tư thế, góc cổ, độ lệch vai, khoảng cách và độ sáng được ghi khoảng 5 giây một lần. \\
+    Cảnh báo & Loại cảnh báo, thời điểm bắt đầu, thời điểm kết thúc và thời lượng. \\
+    Phiên Pomodoro & Bản ghi các phiên tập trung do backend lưu, dùng để đối chiếu với số đo tư thế trong phiên. \\
+    \hline
+    \end{tabular}\par}
+
+    \item \textbf{Cảnh báo:} danh sách trong trang Lịch sử cho phép xem theo ngày, lọc theo loại và đánh dấu đã đọc. Các loại cảnh báo gồm ngồi sai, ngồi quá gần, môi trường kém, nghi gục và có dấu hiệu buồn ngủ. Backend tự kết thúc các cảnh báo đang mở khi thiết bị mất kết nối. Trạng thái kết nối được hiển thị trong tab Thiết bị.
     \begin{figure}[H]
         \centering
         \def\guiimage{images/canhbao.png}
@@ -438,7 +440,7 @@ Sau khi đăng nhập, thanh điều hướng có ba mục \textbf{Giám sát}, 
         \caption{Danh sách cảnh báo trong trang Lịch sử}
         \label{fig:gui-canh-bao}
     \end{figure}
-    \item \textbf{Cài đặt:} tab \textbf{Thiết bị} dùng để quản lý thiết bị và Wi-Fi, tab \textbf{Tài khoản} dùng để sửa họ tên và đổi mật khẩu. Trong tab \textbf{Cảnh báo}, người dùng có thể hiệu chỉnh tư thế chuẩn, tùy chỉnh hoặc khôi phục ngưỡng, bật/tắt còi và chế độ demo. Mục \textbf{Báo khẩn cấp} cho phép cấu hình email người nhận hoặc topic ntfy. Sau khi lưu, người dùng có thể bấm \textbf{Gửi thử}. Email cần máy chủ SMTP, còn ntfy gửi thông báo đến các điện thoại đăng ký topic đó. Backend còn hỗ trợ Telegram và phát SOS qua MQTT khi các kênh này được cấu hình.
+    \item \textbf{Cài đặt:} tab \textbf{Thiết bị} dùng để quản lý thiết bị và Wi-Fi, tab \textbf{Tài khoản} dùng để sửa họ tên và đổi mật khẩu. Trong tab \textbf{Cảnh báo}, người dùng có thể hiệu chỉnh tư thế chuẩn, tùy chỉnh hoặc khôi phục ngưỡng, bật/tắt còi và bật chế độ demo để đồng hồ Pomodoro chạy nhanh gấp 90 lần. Sau khi cấu hình email người nhận hoặc topic ntfy trong mục \textbf{Báo khẩn cấp}, người dùng có thể bấm \textbf{Gửi tin kiểm tra} để gửi tin xác nhận kênh. SOS được gửi khi hệ thống phát hiện đủ điều kiện khẩn cấp. Email cần máy chủ SMTP, còn ntfy gửi thông báo đến thiết bị đăng ký topic đó. Backend còn hỗ trợ Telegram và phát SOS qua MQTT khi các kênh này được cấu hình.
     \begin{figure}[H]
         \centering
         \def\guiimage{images/chinhnguong.png}
@@ -526,9 +528,9 @@ ESP32-CAM chỉ có khoảng 520\,KB SRAM và 4\,MB PSRAM nên không chạy đ�
 \hline
 Thiết bị & ESP32-CAM & Phát video MJPEG qua HTTP, báo danh qua UDP và đo khoảng cách độc lập với luồng video. Thực thi lệnh LED, còi, servo. \\
 \hline
-Biên & Máy chạy Edge AI (laptop khi demo) & Đọc và phát lại video, chạy MediaPipe Pose, phân loại tư thế, đếm thời gian ngồi và quyết định lệnh LED/còi. \\
+Biên & Máy chạy Edge AI (laptop khi demo) & Đọc và phát lại video, chạy MediaPipe Pose, phân loại tư thế và quyết định lệnh LED, còi theo kết quả AI, độ sáng và khoảng cách. \\
 \hline
-Ứng dụng & FastAPI, PostgreSQL, website và dịch vụ SOS & Lưu và hiển thị dữ liệu, cung cấp cài đặt, chuyển lệnh servo và Wi-Fi tới thiết bị, gửi SOS qua các kênh đã cấu hình. \\
+Ứng dụng & FastAPI, PostgreSQL, website và dịch vụ SOS & Lưu số đo, cảnh báo và phiên Pomodoro, cung cấp số liệu và cài đặt cho web, chuyển lệnh servo và Wi-Fi, gửi SOS qua các kênh đã cấu hình. \\
 \hline
 \end{tabular}
 \end{table}
@@ -539,7 +541,7 @@ ESP32-CAM báo trạng thái Wi-Fi qua UDP mỗi 5 giây. Edge AI tìm địa ch
 
 Edge AI gửi kết quả giám sát dưới dạng JSON qua \texttt{POST /api/v1/edge/state} và nhận lại cấu hình của tài khoản sở hữu thiết bị. Website định kỳ gọi \texttt{GET /api/v1/live/state} để cập nhật số liệu. Video đến trình duyệt qua relay MJPEG của Edge AI. Khi người dùng chỉnh servo hoặc đổi Wi-Fi, backend gọi API HTTP tương ứng trên ESP32-CAM.
 
-Khi thiết bị đã gắn với tài khoản, backend lưu số đo tư thế khoảng 5 giây một bản ghi. Mỗi cảnh báo được tạo một bản ghi khi bắt đầu và cập nhật thời điểm kết thúc cùng thời lượng khi điều kiện cảnh báo hết.
+Khi thiết bị đã gắn với tài khoản, backend lưu số đo tư thế khoảng 5 giây một bản ghi. Backend tạo bản ghi khi cảnh báo bắt đầu và cập nhật thời điểm kết thúc cùng thời lượng khi điều kiện cảnh báo hết hoặc khi thiết bị mất kết nối.
 
 \subsection{Suy luận tư thế}
 
@@ -556,14 +558,16 @@ Máy chủ chạy MediaPipe Pose Landmarker bản \emph{lite} ở chế độ vi
 
 \subsection{Logic cảnh báo}
 
-Với các điều kiện ngồi sai, ngồi quá gần, môi trường kém và nghi gục, Edge AI theo dõi thời gian duy trì điều kiện và phát cảnh báo khi đủ ngưỡng. Hệ thống cũng phát hiện dấu hiệu buồn ngủ khi người dùng gật gù nhiều lần trong một phút. Bảng~\ref{tab:nguong} nêu các giá trị mặc định. Người dùng chỉnh các ngưỡng có nhãn \emph{Chỉnh được} trong \textbf{Cài đặt $\rightarrow$ Cảnh báo}.
+Với các điều kiện ngồi sai, ngồi quá gần, môi trường kém và nghi gục, Edge AI theo dõi thời gian duy trì từng điều kiện và phát cảnh báo khi đủ ngưỡng. Bộ đếm cho phép gián đoạn ngắn để cảnh báo ổn định hơn. Hệ thống cũng phát hiện dấu hiệu buồn ngủ khi người dùng gật gù nhiều lần trong một phút.
+
+Tệp \texttt{config/monitoring.toml} lưu cấu hình ngưỡng chung của hệ thống. Bảng~\ref{tab:nguong} nêu các giá trị mặc định. Người dùng chỉnh các ngưỡng có nhãn \emph{Chỉnh được} trong \textbf{Cài đặt $\rightarrow$ Cảnh báo}.
 
 \begin{table}[H]
 \centering
 \caption{Ngưỡng cảnh báo mặc định và phạm vi tùy chỉnh trên web}
 \label{tab:nguong}
 \renewcommand{\arraystretch}{1.25}
-\begin{tabular}{|p{7.2cm}|c|p{3.3cm}|c|}
+\begin{tabular}{|p{7.2cm}|c|p{3.3cm}|p{2.7cm}|}
 \hline
 \textbf{Ngưỡng} & \textbf{Giá trị} & \textbf{Ảnh hưởng} & \textbf{Cài đặt} \\
 \hline
@@ -571,13 +575,11 @@ Góc cổ vượt góc chuẩn (chưa hiệu chỉnh: góc cổ tối đa) & 15$
 \hline
 Mũi tụt so với mốc hoặc ngưỡng mũi so với vai khi chưa hiệu chỉnh & 0,175 / $-0{,}18$ & Ngồi sai (LED đỏ) & Chỉnh được \\
 \hline
-Thời gian chờ cảnh báo ngồi sai, ngồi quá gần hoặc nghi gục & 10 giây & Chống báo động giả & Chỉnh được \\
+Thời gian chờ cảnh báo ngồi sai và ngồi quá gần & 3 giây & Chống báo động giả & Chỉnh được (1--60 giây) \\
+\hline
+Thời gian chờ cảnh báo nghi gục & 10 giây & Nghi gục (LED đỏ) & Cố định \\
 \hline
 Khoảng cách tối thiểu tới thiết bị & 50\,cm & Ngồi quá gần (LED đỏ) & Chỉnh được \\
-\hline
-Thời gian ngồi liên tục tối đa & 45 phút & Ngồi quá lâu (LED đỏ) & Chỉnh được \\
-\hline
-Thời gian rời ghế để tính phiên ngồi mới & 2 phút & Đếm thời gian ngồi & Cố định \\
 \hline
 Thời gian chờ của còi khi có cảnh báo đỏ & 15 giây & Còi ngắt quãng & Chỉnh được \\
 \hline
