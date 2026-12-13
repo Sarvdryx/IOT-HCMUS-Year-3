@@ -328,7 +328,7 @@ async def ingest(db: AsyncSession, state: EdgeState) -> EdgeConfig:
             await db.execute(update(Alert).where(Alert.id == alert_id).values(sos_sent=True))
         user = await db.get(User, user_id)
         _bg(notify.send_sos(user_id=user_id, user_name=user.full_name or user.username, device_name=rt.name,
-                            when=datetime.now(timezone.utc), email=ms.sos_email,
+                            when=datetime.now(timezone.utc), email=ms.sos_email, hold_s=round(ms.slump_sos_s),
                             telegram_chat_id=ms.sos_telegram_chat_id, ntfy_topic=ms.sos_ntfy_topic))
 
     if now - rt.last_saved >= SAVE_EVERY_S:

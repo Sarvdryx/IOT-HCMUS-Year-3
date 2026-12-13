@@ -18,7 +18,7 @@ function randomTopic(): void {
 <template>
   <InsightCard v-if="store.form && store.full" title="Báo khẩn cấp">
     <template #actions>
-      <button class="btn-ghost h-8 text-[13px]" @click="store.sosTest()"><AppIcon name="bell" :size="14" /> Gửi thử</button>
+      <button class="btn-ghost h-8 text-[13px]" @click="store.sosTest()"><AppIcon name="bell" :size="14" /> Gửi tin kiểm tra</button>
     </template>
     <div class="divide-y divide-line">
       <SettingRow

@@ -237,16 +237,16 @@ async def buzzer_test(user: CurrentUser, db: DbSession) -> MessageOut:
     return MessageOut(message="Đã gửi lệnh thử còi, còi sẽ bíp trong 2 giây")
 
 
-# Gửi thử tin nhắn SOS tới các kênh đã cấu hình.
+# Gửi tin xác nhận tới các kênh cảnh báo khẩn cấp đã cấu hình.
 @router.post("/settings/monitoring/sos-test", response_model=MessageOut)
 async def sos_test(user: CurrentUser, db: DbSession) -> MessageOut:
     ms = await monitoring.get_settings(db, user.id)
     await db.commit()
     if not (ms.sos_email or ms.sos_telegram_chat_id or ms.sos_ntfy_topic or mqtt.publisher.enabled):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Chưa đặt người nhận thông báo khẩn cấp")
-    sent = await notify.send_sos(user_id=user.id, user_name=user.full_name or user.username, device_name="(thử)",
+    sent = await notify.send_sos(user_id=user.id, user_name=user.full_name or user.username, device_name="",
                                  when=datetime.now(timezone.utc), email=ms.sos_email,
-                                 telegram_chat_id=ms.sos_telegram_chat_id, ntfy_topic=ms.sos_ntfy_topic, test=True)
+                                 telegram_chat_id=ms.sos_telegram_chat_id, ntfy_topic=ms.sos_ntfy_topic, check=True)
     if not sent:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Gửi thử thất bại ở mọi kênh, xem log backend")
-    return MessageOut(message=f"Đã gửi thử qua: {', '.join(sent)}")
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Không gửi được tin kiểm tra qua kênh nào, xem log backend")
+    return MessageOut(message=f"Đã gửi tin kiểm tra qua: {', '.join(sent)}")
