@@ -17,7 +17,6 @@ function toInput(s: MonitorSettings): MonitorSettingsInput {
     nose_delta: s.nose_delta,
     bad_hold_s: s.bad_hold_s,
     too_close_cm: s.too_close_cm,
-    sit_max_min: s.sit_max_min,
     buzzer_after_s: s.buzzer_after_s,
     slump_sos_s: s.slump_sos_s,
     dark_brightness: s.dark_brightness,
@@ -93,6 +92,19 @@ export const useMonitorSettingsStore = defineStore('monitorSettings', () => {
     }
   }
 
+  // Bật hoặc tắt chế độ demo ngay, giữ nguyên các thay đổi khác chưa lưu trên form.
+  async function toggleDemo(): Promise<MonitorSettings> {
+    const current = full.value ?? (await iotApi.settings())
+    const next = await iotApi.setDemo(!current.demo_mode)
+    full.value = next
+    if (form.value) {
+      form.value.demo_mode = next.demo_mode
+      const base = JSON.parse(saved.value || '{}') as MonitorSettingsInput
+      saved.value = JSON.stringify({ ...base, demo_mode: next.demo_mode })
+    }
+    return next
+  }
+
   // Yêu cầu thiết bị hiệu chỉnh tư thế chuẩn và chờ kết quả.
   async function calibrate(): Promise<void> {
     error.value = ''
@@ -138,5 +150,5 @@ export const useMonitorSettingsStore = defineStore('monitorSettings', () => {
     }
   }
 
-  return { full, form, saving, calibrating, error, dirty, load, save, discard, reset, calibrate, stopPolling, sosTest }
+  return { full, form, saving, calibrating, error, dirty, load, save, discard, reset, toggleDemo, calibrate, stopPolling, sosTest }
 })

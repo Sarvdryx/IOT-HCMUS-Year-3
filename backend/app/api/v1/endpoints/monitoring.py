@@ -1,20 +1,24 @@
-# Endpoint giám sát: thiết bị, servo, dashboard, lịch sử, phân tích, cảnh báo, cài đặt ngưỡng.
+# Endpoint giám sát: thiết bị, servo, dashboard, lịch sử, phân tích, phiên Pomodoro, dữ liệu gốc, cảnh báo, cài đặt ngưỡng.
 import uuid
 from datetime import date, datetime, timezone
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 
 from app.api.deps import CurrentUser, DbSession
 from app.schemas.analytics import AnalyticsData
+from app.schemas.raw_data import AlertRow, ReadingPage
 from app.schemas.monitoring import (
     AlertDay,
     DailySummary,
     DashboardData,
     DayDetail,
     DemoToggle,
+    DayFocus,
     DeviceRead,
+    FocusSessionCreate,
+    FocusSessionRead,
     MessageOut,
     MonitorSettingsRead,
     MonitorSettingsUpdate,
@@ -22,7 +26,7 @@ from app.schemas.monitoring import (
     ServoAngles,
     ServoMove,
 )
-from app.services import analytics, monitoring, mqtt, notify, servo
+from app.services import analytics, focus, monitoring, mqtt, notify, raw_data, servo
 from app.services.live_state import live_store
 
 router = APIRouter(tags=["monitoring"])
@@ -103,6 +107,50 @@ async def posture_analytics(user: CurrentUser, db: DbSession,
                             range: Annotated[Literal["week", "month", "quarter"], Query()] = "week",  # noqa: A002
                             ) -> AnalyticsData:
     return await analytics.analytics(db, user.id, RANGE_DAYS[range])
+
+
+# Ghi một phiên tập trung Pomodoro vừa kết thúc.
+@router.post("/focus-sessions", response_model=FocusSessionRead, status_code=status.HTTP_201_CREATED)
+async def create_focus_session(body: FocusSessionCreate, user: CurrentUser, db: DbSession) -> FocusSessionRead:
+    return await focus.record(db, user.id, body)
+
+
+# Các phiên tập trung của một ngày, mặc định là hôm nay.
+@router.get("/focus-sessions", response_model=DayFocus)
+async def list_focus_sessions(user: CurrentUser, db: DbSession,
+                              day: Annotated[date | None, Query(alias="date")] = None) -> DayFocus:
+    result = await focus.day(db, user.id, day or analytics.today())
+    await db.commit()
+    return result
+
+
+# Bản ghi tư thế gốc của một ngày, phân trang và lọc theo trạng thái.
+@router.get("/raw/readings", response_model=ReadingPage)
+async def raw_readings(user: CurrentUser, db: DbSession, day: Annotated[date, Query(alias="date")],
+                       status_: Annotated[Literal["good", "bad", "slumped", "no_person", "unknown"] | None,
+                                          Query(alias="status")] = None,
+                       offset: Annotated[int, Query(ge=0)] = 0,
+                       limit: Annotated[int, Query(ge=1, le=500)] = 100) -> ReadingPage:
+    page = await raw_data.readings(db, user.id, day, status_, offset, limit)
+    await db.commit()
+    return page
+
+
+# Toàn bộ bản ghi tư thế gốc của một ngày dạng CSV.
+@router.get("/raw/readings.csv")
+async def raw_readings_csv(user: CurrentUser, db: DbSession, day: Annotated[date, Query(alias="date")]) -> Response:
+    body = await raw_data.readings_csv(db, user.id, day)
+    await db.commit()
+    return Response(content=body, media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="readings-{day.isoformat()}.csv"'})
+
+
+# Cảnh báo gốc của một ngày, đủ mọi cột.
+@router.get("/raw/alerts", response_model=list[AlertRow])
+async def raw_alerts(user: CurrentUser, db: DbSession, day: Annotated[date, Query(alias="date")]) -> list[AlertRow]:
+    rows = await raw_data.alerts(db, user.id, day)
+    await db.commit()
+    return rows
 
 
 # Danh sách cảnh báo gần đây.

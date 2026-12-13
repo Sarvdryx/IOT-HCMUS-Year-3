@@ -33,7 +33,6 @@ BUZZER_TEST_S = 2.0
 STATUS_EVERY_S = 10.0
 KEYS_HELP = """
     C  calibrate: sit straight, hold 5 s
-    D  toggle demo mode (sitting time x90)
     R  start or stop recording features to edge/runs/live_<time>.csv
     +  -  fake distance (cm) while there is no HC-SR04 (0 = no sensor)
     Q  Esc  quit
@@ -67,7 +66,6 @@ def parse_args() -> argparse.Namespace:
                     help="auto (ESP32-CAM found by the backend), webcam index, stream URL, .mp4 or folder")
     ap.add_argument("--speed", type=float, default=1.0, help="playback speed for recorded video")
     ap.add_argument("--model", choices=("lite", "full"), default="lite")
-    ap.add_argument("--demo", action="store_true")
     ap.add_argument("--width", type=int, default=640)
     ap.add_argument("--post", default=DEFAULT_POST, help=f"backend URL of POST /edge/state (default {DEFAULT_POST})")
     ap.add_argument("--no-post", action="store_true", help="do not send anything to the backend (preview only)")
@@ -82,7 +80,7 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--no-board-output", action="store_true",
                     help="do not drive the LED and buzzer of the ESP32-CAM (POST :8080/output)")
     ap.add_argument("--ignore-distance", action="store_true",
-                    help="ignore the HC-SR04 distance reported by the board (no 'too close' alert)")
+                    help="still record the HC-SR04 distance but do not use it for alerts (no 'too close')")
     ap.add_argument("--reader", choices=("auto", "mjpeg", "opencv"), default="auto",
                     help="how to read a stream URL: mjpeg (ESP32 video forwarded untouched) or opencv")
     ap.add_argument("--ai-fps", type=float, default=15.0,
@@ -119,8 +117,7 @@ class WebCommands:
         if key != self.applied:
             self.applied = key
             apply_config(cfg, params, engine, keep_baseline=keep_baseline)
-            log(f"settings from website applied (demo {'on' if engine.speed > 1 else 'off'}, "
-                f"hold {engine.th.bad_hold_s:.0f}s)")
+            log(f"settings from website applied (hold {engine.th.bad_hold_s:.0f}s)")
         start = None
         req_id = int(cfg.get("calibrate_id") or 0)
         if self.calib_req is not None and req_id > self.calib_req and not calibrating:
@@ -179,7 +176,7 @@ def main() -> None:
 
     params = load_params(args.model)
     est = PoseEstimator(params, variant=args.model)
-    engine = AlertEngine(Thresholds(), speed=90.0 if args.demo else 1.0)
+    engine = AlertEngine(Thresholds())
     reader = open_source(args.source, args.speed, finder, args.reader)
     if finder is not None:
         finder.healthy = lambda: time.monotonic() - reader.last_frame_at < 10
@@ -252,9 +249,9 @@ def main() -> None:
             elif not passthrough:
                 camera_fps = 0.0
             r = est.process(frame, int((now - t_start) * 1000))
-            sensed = None if board is None or args.ignore_distance else board.fresh_distance()
+            sensed = board.fresh_distance() if board is not None else None
             dist = sensed if sensed is not None else distance
-            d = engine.update(now, r, dist or None)
+            d = engine.update(now, r, None if args.ignore_distance else dist or None)
             if board is not None:
                 test_beep = now < web.buzz_until and d.buzzer == "off"
                 board.set(board_ip(reader.current), d.led, "beep" if test_beep else d.buzzer)
@@ -312,7 +309,7 @@ def main() -> None:
                 continue
 
             img = draw_preview(frame, args.width, r, d, params, fps=fps, label=reader.label(), dist=dist,
-                               demo=args.demo, calib_left=calib.left(now) if calib else None,
+                               calib_left=calib.left(now) if calib else None,
                                recording=recorder.writer is not None, now=now)
             cv2.imshow(WINDOW, img)
             key = cv2.waitKey(1) & 0xFF
@@ -320,9 +317,6 @@ def main() -> None:
                 break
             if key == ord("c"):
                 calib = Calibration(now)
-            elif key == ord("d"):
-                args.demo = not args.demo
-                engine.speed = 90.0 if args.demo else 1.0
             elif key in (ord("+"), ord("=")):
                 distance = min(distance + 5, 200) if distance else 60
             elif key in (ord("-"), ord("_")):

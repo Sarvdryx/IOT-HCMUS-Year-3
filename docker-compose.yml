@@ -9,6 +9,9 @@ services:
     environment:
       UVICORN_WORKERS: "1"
       POSTGRES_HOST: ${POSTGRES_HOST:-host.docker.internal}
+      MONITORING_CONFIG: /config/monitoring.toml
+    volumes:
+      - ./config:/config:ro # shared thresholds, edit config/monitoring.toml then restart backend
     extra_hosts:
       - "host.docker.internal:host-gateway" # needed on Linux; Docker Desktop provides it already
     ports:

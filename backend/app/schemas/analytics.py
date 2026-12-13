@@ -38,18 +38,17 @@ class HeatCell(BaseModel):
     minutes: float
 
 
-# Thống kê các phiên ngồi liên tục.
-class Sessions(BaseModel):
+# Thống kê phiên tập trung Pomodoro trong kỳ, so điểm tư thế trong và ngoài phiên.
+class FocusStats(BaseModel):
     count: int
+    completed: int
     per_day: float | None
     avg_min: float | None
-    longest_min: float | None
-    over_limit: int
-    limit_min: float
-    breaks_per_day: float | None
+    focus_score: int | None
+    other_score: int | None
 
 
-# Tỷ lệ ngồi sai theo phút thứ bao nhiêu của phiên.
+# Tỷ lệ ngồi sai theo phút thứ bao nhiêu của phiên tập trung.
 class FatigueBucket(BaseModel):
     label: str
     bad_ratio: float | None
@@ -69,6 +68,6 @@ class AnalyticsData(BaseModel):
     alerts_by_type: list[AlertTypeStat]
     fix_time: FixTime
     heatmap: list[HeatCell]
-    sessions: Sessions
+    focus: FocusStats
     fatigue: list[FatigueBucket]
     insights: list[Insight]

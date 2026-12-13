@@ -1,4 +1,4 @@
-# Tính số liệu trang Phân tích từ posture_readings và alerts.
+# Tính số liệu trang Phân tích từ posture_readings, alerts và focus_sessions.
 from datetime import date, datetime, time, timedelta
 from statistics import median
 from zoneinfo import ZoneInfo
@@ -13,45 +13,30 @@ from app.schemas.analytics import (
     FatigueBucket,
     FixTime,
     FixTimePoint,
+    FocusStats,
     HeatCell,
     Insight,
-    Sessions,
 )
-from app.schemas.monitoring import DayDetail, DaySessions, HourStat
-from app.services import monitoring
+from app.schemas.monitoring import DayDetail, HourStat
+from app.services import focus, monitoring
 
 READING_S = monitoring.SAVE_EVERY_S
-SESSION_GAP_S = 120
-MIN_SESSION_S = 60
-FATIGUE_STEP_MIN = 15
-FATIGUE_LABELS = ["0–15 phút", "15–30 phút", "30–45 phút", "Trên 45 phút"]
 FIX_TYPES = ("bad_posture", "too_close")
 MIN_CELL_MIN = 30
+MIN_BUCKET_MIN = 15
 
 ALERT_NAME = {
     "bad_posture": "ngồi sai tư thế",
     "too_close": "ngồi quá gần",
-    "long_sitting": "ngồi quá lâu",
     "poor_environment": "môi trường kém",
     "slumped": "nghi gục xuống bàn",
     "drowsy": "buồn ngủ",
     "device_offline": "mất kết nối",
 }
 
-_SESSIONS_CTE = """
-    WITH p AS (
-      SELECT ts, status,
-             CASE WHEN lag(ts) OVER (ORDER BY ts) IS NULL
-                       OR ts - lag(ts) OVER (ORDER BY ts) > make_interval(secs => :gap)
-                  THEN 1 ELSE 0 END AS new_s
-      FROM posture_readings
-      WHERE user_id = :uid AND ts >= :start AND led <> 'off'
-    ), s AS (
-      SELECT ts, status, sum(new_s) OVER (ORDER BY ts) AS sid FROM p
-    ), t AS (
-      SELECT sid, ts, status, extract(epoch FROM ts - min(ts) OVER (PARTITION BY sid)) AS into_s FROM s
-    )
-"""
+# Ngày hôm nay theo múi giờ hiển thị.
+def today() -> date:
+    return datetime.now(ZoneInfo(app_settings.APP_TIMEZONE)).date()
 
 
 # Định dạng số giây thành chuỗi phút giây.
@@ -125,52 +110,9 @@ async def _heatmap(db: AsyncSession, uid: int, start: datetime, tz: str) -> list
             for wd, h, bad, good in rows if bad + good > 0]
 
 
-# Thống kê các phiên ngồi liên tục.
-async def _sessions(db: AsyncSession, uid: int, start: datetime, tz: str, limit_min: float) -> Sessions:
-    rows = (await db.execute(text(_SESSIONS_CTE + """
-        SELECT (min(ts) AT TIME ZONE :tz)::date, extract(epoch FROM max(ts) - min(ts)) + :step
-        FROM t GROUP BY sid
-    """), {"uid": uid, "start": start, "tz": tz, "gap": SESSION_GAP_S, "step": READING_S})).all()
-    sessions = [(day, float(sec)) for day, sec in rows if float(sec) >= MIN_SESSION_S]
-    if not sessions:
-        return Sessions(count=0, per_day=None, avg_min=None, longest_min=None, over_limit=0,
-                        limit_min=limit_min, breaks_per_day=None)
-    per_day: dict[date, int] = {}
-    for day, _ in sessions:
-        per_day[day] = per_day.get(day, 0) + 1
-    minutes = [sec / 60 for _, sec in sessions]
-    return Sessions(
-        count=len(sessions),
-        per_day=round(len(sessions) / len(per_day), 1),
-        avg_min=round(sum(minutes) / len(minutes), 1),
-        longest_min=round(max(minutes), 1),
-        over_limit=sum(m > limit_min for m in minutes),
-        limit_min=limit_min,
-        breaks_per_day=round(sum(n - 1 for n in per_day.values()) / len(per_day), 1),
-    )
-
-
-# Tỷ lệ ngồi sai theo thời lượng đã ngồi trong phiên.
-async def _fatigue(db: AsyncSession, uid: int, start: datetime) -> list[FatigueBucket]:
-    rows = (await db.execute(text(_SESSIONS_CTE + """
-        SELECT least(floor(into_s / :bucket), :last)::int,
-               count(*) FILTER (WHERE status IN ('bad', 'slumped')),
-               count(*) FILTER (WHERE status = 'good')
-        FROM t GROUP BY 1
-    """), {"uid": uid, "start": start, "gap": SESSION_GAP_S, "bucket": FATIGUE_STEP_MIN * 60,
-           "last": len(FATIGUE_LABELS) - 1})).all()
-    by_bucket = {b: (bad, good) for b, bad, good in rows}
-    out = []
-    for i, label in enumerate(FATIGUE_LABELS):
-        bad, good = by_bucket.get(i, (0, 0))
-        out.append(FatigueBucket(label=label, bad_ratio=round(bad / (bad + good), 3) if bad + good else None,
-                                 minutes=round((bad + good) * READING_S / 60, 1)))
-    return out
-
-
 # Rút ra vài nhận xét từ số liệu.
 def _insights(scores: tuple[float | None, float | None], alerts: list[AlertTypeStat], fix: FixTime,
-              heat: list[HeatCell], sess: Sessions, fatigue: list[FatigueBucket]) -> list[Insight]:
+              heat: list[HeatCell], sess: FocusStats, fatigue: list[FatigueBucket]) -> list[Insight]:
     out: list[Insight] = []
     cur, prev = scores
     if cur is None:
@@ -216,20 +158,28 @@ def _insights(scores: tuple[float | None, float | None], alerts: list[AlertTypeS
         out.append(Insight(tone="bad", text=f"Khung giờ ngồi sai nhiều nhất: {h:02d}:00–{h + 1:02d}:00 "
                                             f"({round(100 * ratio)}% thời gian ngồi)."))
 
-    first, last = fatigue[0], fatigue[-1]
-    if (first.bad_ratio is not None and last.bad_ratio is not None and first.minutes >= MIN_CELL_MIN
-            and last.minutes >= MIN_CELL_MIN and last.bad_ratio >= first.bad_ratio * 1.3
-            and last.bad_ratio - first.bad_ratio >= 0.05):
-        out.append(Insight(tone="bad", text=f"Ngồi liên tục trên 45 phút, tỉ lệ ngồi sai tăng từ "
-                                            f"{round(100 * first.bad_ratio)}% lên {round(100 * last.bad_ratio)}%. "
-                                            "Nên đứng dậy nghỉ trước mốc này."))
+    if not sess.count:
+        out.append(Insight(tone="neutral", text="Chưa có phiên Pomodoro nào trong kỳ. Bật Pomodoro ở trang "
+                                                "Giám sát để theo dõi tư thế theo từng phiên ngồi."))
+        return out
+    rate = sess.completed / sess.count
+    out.append(Insight(tone="good" if rate >= 0.7 else "bad" if rate < 0.5 else "neutral",
+                       text=f"Hoàn thành {sess.completed}/{sess.count} phiên tập trung ({round(100 * rate)}%), "
+                            f"trung bình {sess.avg_min:.0f} phút mỗi phiên."))
+    if sess.focus_score is not None and sess.other_score is not None and abs(sess.focus_score - sess.other_score) >= 5:
+        better = sess.focus_score > sess.other_score
+        out.append(Insight(tone="good" if better else "bad",
+                           text=f"Điểm tư thế khi bật Pomodoro là {sess.focus_score}/100, "
+                                f"{'cao' if better else 'thấp'} hơn lúc không bật ({sess.other_score}/100)."))
 
-    if sess.count and sess.over_limit / sess.count >= 0.3:
-        out.append(Insight(tone="bad", text=f"{sess.over_limit}/{sess.count} phiên ngồi kéo dài quá "
-                                            f"{sess.limit_min:.0f} phút."))
-    elif sess.count:
-        out.append(Insight(tone="good", text=f"Phần lớn phiên ngồi dưới {sess.limit_min:.0f} phút "
-                                             f"(chỉ {sess.over_limit}/{sess.count} phiên vượt)."))
+    filled = [b for b in fatigue if b.bad_ratio is not None and b.minutes >= MIN_BUCKET_MIN]
+    if len(filled) >= 2:
+        first, last = filled[0], filled[-1]
+        if last.bad_ratio >= first.bad_ratio * 1.3 and last.bad_ratio - first.bad_ratio >= 0.05:
+            out.append(Insight(tone="bad", text=f"Càng về cuối phiên tập trung bạn càng ngồi sai: từ "
+                                                f"{round(100 * first.bad_ratio)}% ({first.label}) lên "
+                                                f"{round(100 * last.bad_ratio)}% ({last.label}). "
+                                                "Nên chọn phiên ngắn hơn."))
     return out
 
 
@@ -243,8 +193,6 @@ async def analytics(db: AsyncSession, user_id: int, days: int) -> AnalyticsData:
     prev_start = start - timedelta(days=days)
     period = [first_day + timedelta(days=i) for i in range(days)]
 
-    ms = await monitoring.get_settings(db, user_id)
-    limit_min = float(ms.sit_max_min)
     daily = await monitoring._daily(db, user_id, days * 2)
 
     # Điểm tư thế trung bình của danh sách ngày.
@@ -255,17 +203,17 @@ async def analytics(db: AsyncSession, user_id: int, days: int) -> AnalyticsData:
     alerts = await _alerts_by_type(db, user_id, start, prev_start)
     fix = await _fix_time(db, user_id, start, prev_start, period, tz)
     heat = await _heatmap(db, user_id, start, tz)
-    sess = await _sessions(db, user_id, start, tz, limit_min)
-    fatigue = await _fatigue(db, user_id, start)
+    sess = await focus.stats(db, user_id, start)
+    fatigue = await focus.fatigue(db, user_id, start)
     await db.commit()
     return AnalyticsData(
         days=days, start=first_day.isoformat(), alerts_by_type=alerts, fix_time=fix, heatmap=heat,
-        sessions=sess, fatigue=fatigue,
+        focus=sess, fatigue=fatigue,
         insights=_insights((avg_score(daily[days:]), avg_score(daily[:days])), alerts, fix, heat, sess, fatigue),
     )
 
 
-# Chi tiết một ngày cho trang Lịch sử: số liệu theo giờ, phiên ngồi, cảnh báo.
+# Chi tiết một ngày cho trang Lịch sử: số liệu theo giờ, phiên tập trung, cảnh báo.
 async def day_detail(db: AsyncSession, user_id: int, day: date) -> DayDetail:
     tz = app_settings.APP_TIMEZONE
     zone = ZoneInfo(tz)
@@ -296,16 +244,6 @@ async def day_detail(db: AsyncSession, user_id: int, day: date) -> DayDetail:
         for h in sorted(set(stats) | set(per_hour))
     ]
 
-    ms = await monitoring.get_settings(db, user_id)
-    limit_min = float(ms.sit_max_min)
-    sess_rows = (await db.execute(text(_SESSIONS_CTE.replace("ts >= :start", "ts >= :start AND ts < :end") + """
-        SELECT extract(epoch FROM max(ts) - min(ts)) + :step FROM t GROUP BY sid
-    """), {"uid": user_id, "start": start, "end": end, "gap": SESSION_GAP_S, "step": READING_S})).all()
-    minutes = [float(sec) / 60 for (sec,) in sess_rows if float(sec) >= MIN_SESSION_S]
-    sessions = DaySessions(
-        count=len(minutes), longest_min=round(max(minutes), 1) if minutes else None,
-        breaks=max(0, len(minutes) - 1), sitting_min=round(sum(minutes), 1),
-        over_limit=sum(m > limit_min for m in minutes), limit_min=limit_min,
-    )
+    day_focus = await focus.day(db, user_id, day)
     await db.commit()
-    return DayDetail(date=day.isoformat(), hourly=hourly, sessions=sessions, alerts=alerts)
+    return DayDetail(date=day.isoformat(), hourly=hourly, focus=day_focus, alerts=alerts)

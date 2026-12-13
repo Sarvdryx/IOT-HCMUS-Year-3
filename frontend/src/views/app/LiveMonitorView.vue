@@ -1,6 +1,6 @@
 <!-- Trang Giám sát trực tiếp: camera, tư thế hiện tại, điều khiển servo, số đo và Pomodoro nhắc đứng dậy. -->
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted } from 'vue'
 import { getErrorMessage } from '@/api/http'
 import { iotApi } from '@/api/iot'
 import CameraFeed from '@/components/iot/CameraFeed.vue'
@@ -12,13 +12,13 @@ import BentoCell from '@/components/ui/BentoCell.vue'
 import FormAlert from '@/components/ui/FormAlert.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import { useLiveStream } from '@/composables/useLiveStream'
-import { DEFAULT_THRESHOLDS } from '@/constants/iot'
+import { useMonitorSettingsStore } from '@/stores/monitorSettings'
 import { useToastStore } from '@/stores/toast'
-import type { MonitorSettings } from '@/types/iot'
+import { demoSpeed } from '@/utils/demo'
 
 const toast = useToastStore()
-const { reading: r, paused, source, device: liveDevice, relayPort } = useLiveStream()
-const isAi = computed(() => source.value === 'ai' && r.value?.source === 'ai')
+const settingsStore = useMonitorSettingsStore()
+const { reading: r, paused, connected, live, device: liveDevice, relayPort } = useLiveStream()
 
 const isHttps = window.location.protocol === 'https:'
 const streamUrl = computed(() =>
@@ -27,47 +27,42 @@ const streamUrl = computed(() =>
 
 const today = new Date().toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' })
 
-const settings = ref<MonitorSettings | null>(null)
+const settings = computed(() => settingsStore.full)
+// Ngưỡng của người dùng, chưa tải xong thì là null.
 const T = computed(() => {
   const s = settings.value
+  if (!s) return null
   return {
-    neck_angle_max_deg: s?.neck_max_deg ?? DEFAULT_THRESHOLDS.neck_angle_max_deg,
-    shoulder_tilt_max_deg: DEFAULT_THRESHOLDS.shoulder_tilt_max_deg,
-    distance_min_cm: s?.too_close_cm ?? DEFAULT_THRESHOLDS.distance_min_cm,
-    sitting_max_minutes: s?.sit_max_min ?? DEFAULT_THRESHOLDS.sitting_max_minutes,
-    brightness_min: s?.dark_brightness ?? DEFAULT_THRESHOLDS.brightness_min,
+    neck_angle_max_deg: s.neck_max_deg,
+    shoulder_tilt_max_deg: s.display.shoulder_tilt_warn_deg,
+    distance_min_cm: s.too_close_cm,
+    brightness_min: s.dark_brightness,
   }
 })
-const neckLimit = computed(() => r.value?.ai?.neck_limit_deg ?? T.value.neck_angle_max_deg)
+const neckLimit = computed(() => r.value?.ai.neck_limit_deg ?? T.value?.neck_angle_max_deg ?? 0)
 
 onMounted(async () => {
-  try {
-    settings.value = await iotApi.settings()
-  } catch {
-  }
+  if (settingsStore.full) return
+  await settingsStore.load()
+  if (settingsStore.error) toast.error(settingsStore.error)
 })
 
-const sittingOver = computed(() => (r.value?.sitting_seconds ?? 0) > T.value.sitting_max_minutes * 60)
-
-// Kết luận hiện tại, kèm tone màu: safe, alert hoặc neutral.
+// Kết luận hiện tại, kèm tone màu: safe, alert hoặc neutral. Chỉ báo đỏ khi edge đã bật cảnh báo, giống LED trên thiết bị.
 const verdict = computed<{ title: string; text: string; tone: 'safe' | 'alert' | 'neutral' }>(() => {
   const v = r.value
-  if (!v) return { title: 'Đang kết nối thiết bị…', text: '', tone: 'neutral' }
-  if (v.ai) {
-    const s = v.ai.status
-    if (v.ai.close_up) return { title: 'Bạn đang ở quá gần camera', text: `Ngồi lùi ra, cách thiết bị ít nhất ${T.value.distance_min_cm} cm`, tone: 'alert' }
-    if (s === 'no_person') return { title: 'Không thấy bạn', text: 'Hãy ngồi vào giữa khung hình camera', tone: 'neutral' }
-    if (s === 'unknown') return { title: 'Chưa nhìn rõ', text: 'Chỉnh lại góc camera hoặc ánh sáng để thấy rõ mũi và hai vai', tone: 'neutral' }
-    if (s === 'slumped') return { title: 'Nghi gục xuống bàn', text: `Nếu kéo dài ${settings.value?.slump_sos_s ?? 30} giây, hệ thống báo khẩn cấp`, tone: 'alert' }
-    if (s === 'bad') return { title: 'Bạn đang cúi đầu hoặc gù lưng', text: 'Ngồi thẳng lưng, đưa đầu về sau, nâng màn hình ngang tầm mắt', tone: 'alert' }
-    if (v.ai.active_alerts.includes('drowsy')) return { title: 'Có vẻ bạn đang buồn ngủ', text: 'Đứng dậy, rửa mặt hoặc nghỉ vài phút', tone: 'alert' }
-  }
-  if (v.status === 'away') return { title: 'Không thấy bạn', text: 'Hãy ngồi vào giữa khung hình camera', tone: 'neutral' }
-  if (v.status === 'bad') {
-    if (v.neck_angle_deg > neckLimit.value) return { title: 'Bạn đang cúi đầu', text: 'Nâng màn hình ngang tầm mắt, kéo cằm về sau', tone: 'alert' }
-    return { title: 'Vai đang lệch', text: 'Thả lỏng vai, giữ hai vai ngang nhau', tone: 'alert' }
-  }
-  if (sittingOver.value) return { title: 'Đến lúc đứng dậy', text: `Bạn đã ngồi hơn ${T.value.sitting_max_minutes} phút. Vận động 3–5 phút`, tone: 'alert' }
+  if (!connected.value) return { title: 'Đang kết nối máy chủ', text: '', tone: 'neutral' }
+  if (!v) return { title: 'Chưa có thiết bị trực tuyến', text: 'Bật thiết bị và edge worker, kết quả sẽ tự hiện khi có dữ liệu', tone: 'neutral' }
+  const s = v.ai.status
+  const on = (a: string) => v.ai.active_alerts.includes(a)
+  const hold = settings.value ? `${settings.value.bad_hold_s} giây` : 'vài giây'
+  if (v.ai.close_up || on('too_close')) return { title: 'Bạn đang ở quá gần camera', text: T.value ? `Ngồi lùi ra, cách thiết bị ít nhất ${T.value.distance_min_cm} cm` : 'Ngồi lùi ra xa thiết bị hơn', tone: 'alert' }
+  if (s === 'no_person') return { title: 'Không thấy bạn', text: 'Hãy ngồi vào giữa khung hình camera', tone: 'neutral' }
+  if (s === 'unknown') return { title: 'Chưa nhìn rõ', text: 'Chỉnh lại góc camera hoặc ánh sáng để thấy rõ mũi và hai vai', tone: 'neutral' }
+  if (on('slumped')) return { title: 'Nghi gục xuống bàn', text: settings.value ? `Nếu kéo dài ${settings.value.slump_sos_s} giây, hệ thống báo khẩn cấp` : 'Nếu kéo dài, hệ thống báo khẩn cấp', tone: 'alert' }
+  if (s === 'slumped') return { title: 'Đầu đang cúi rất thấp', text: 'Nếu giữ nguyên, hệ thống sẽ coi là gục xuống bàn', tone: 'neutral' }
+  if (on('bad_posture')) return { title: 'Bạn đang cúi đầu hoặc gù lưng', text: 'Ngồi thẳng lưng, đưa đầu về sau, nâng màn hình ngang tầm mắt', tone: 'alert' }
+  if (s === 'bad') return { title: 'Bạn đang hơi cúi đầu', text: `Ngồi thẳng lại, giữ quá ${hold} đèn sẽ chuyển đỏ`, tone: 'neutral' }
+  if (on('drowsy')) return { title: 'Có vẻ bạn đang buồn ngủ', text: 'Đứng dậy, rửa mặt hoặc nghỉ vài phút', tone: 'alert' }
   if (v.environment === 'poor') return { title: 'Thiếu ánh sáng', text: 'Bật thêm đèn để camera nhận diện chính xác', tone: 'neutral' }
   return { title: 'Tư thế tốt', text: 'Giữ nguyên nhé', tone: 'safe' }
 })
@@ -106,31 +101,31 @@ async function claimLive(): Promise<void> {
       <div class="grid content-start gap-px bg-line">
         <div class="bg-surface p-4">
           <div class="mb-3 flex items-center justify-between gap-4 px-1">
-            <p class="eyebrow">{{ streamUrl ? 'Camera · Trực tiếp' : isAi ? 'Camera · Khung xương AI' : 'Camera · Mô phỏng' }}</p>
-            <span v-if="isAi && r?.ai" class="num text-xs text-muted">{{ Math.round(r.ai.fps) }} fps · tin cậy {{ Math.round(r.confidence * 100) }}%</span>
+            <p class="eyebrow">{{ streamUrl ? 'Camera · Trực tiếp' : 'Camera · Khung xương AI' }}</p>
+            <span v-if="r" class="num text-xs text-muted">{{ Math.round(r.ai.fps) }} fps · tin cậy {{ Math.round(r.confidence * 100) }}%</span>
           </div>
           <FormAlert v-if="relayPort && isHttps" class="mb-3">Trang HTTPS không nhúng được luồng camera HTTP. Hãy mở giao diện bằng HTTP trong mạng nội bộ</FormAlert>
           <CameraFeed
             :stream-url="streamUrl"
-            :keypoints="streamUrl && !isAi ? null : r?.keypoints ?? null"
+            :keypoints="r?.keypoints ?? null"
             :status="r?.status ?? 'away'"
-            :neck-angle="streamUrl && !isAi ? null : isAi && !r?.ai?.ear_in_frame ? null : r?.neck_angle_deg ?? null"
+            :neck-angle="r?.ai.ear_in_frame ? r.neck_angle_deg : null"
             :paused="paused"
-            :fps="isAi && r?.ai ? Math.round(r.ai.fps) : undefined"
+            :fps="r ? Math.round(r.ai.fps) : undefined"
           />
-          <p v-if="!isAi" class="mt-3 px-1 text-xs text-muted">Đang hiện dữ liệu mô phỏng. Kết quả AI tự hiện khi thiết bị gửi dữ liệu</p>
+          <p v-if="!live" class="mt-3 px-1 text-xs text-muted">Chưa nhận được dữ liệu từ thiết bị. Kết quả AI tự hiện khi edge worker gửi dữ liệu</p>
         </div>
-        <div class="grid grid-cols-1 gap-px bg-line sm:grid-cols-2" aria-label="Số đo hiện tại">
+        <div v-if="T" class="grid grid-cols-1 gap-px bg-line sm:grid-cols-2" aria-label="Số đo hiện tại">
           <div class="bg-surface px-8 py-5">
             <MetricBar
               label="Góc cổ"
-              :value="isAi && !r?.ai?.ear_in_frame ? null : r?.neck_angle_deg ?? null"
+              :value="r?.ai.ear_in_frame ? r.neck_angle_deg : null"
               unit="°"
               :digits="1"
-              :max="isAi ? 90 : 45"
+              :max="90"
               :threshold="neckLimit"
               hint="Camera"
-              :empty-hint="isAi && r && !r.ai?.ear_in_frame ? 'Không thấy tai' : undefined"
+              :empty-hint="r && !r.ai.ear_in_frame ? 'Không thấy tai' : undefined"
             />
           </div>
           <div class="bg-surface px-8 py-5">
@@ -165,9 +160,12 @@ async function claimLive(): Promise<void> {
     <section class="bento grid-cols-1">
       <BentoCell title="Pomodoro: nhắc đứng dậy theo chu kỳ">
         <PomodoroTimer
+          v-if="T && settings"
           :device-online="!!liveDevice?.owned"
           :buzzer-enabled="settings?.buzzer_enabled ?? false"
-          :live="isAi"
+          :live="live"
+          :speed="demoSpeed(settings)"
+          :rules="settings.pomodoro"
           :reading="r"
           :min-distance="T.distance_min_cm"
           :min-brightness="T.brightness_min"

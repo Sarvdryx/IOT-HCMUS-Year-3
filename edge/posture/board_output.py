@@ -42,8 +42,8 @@ class BoardOutput:
     def reachable(self, max_age: float = 10.0) -> bool:
         return time.monotonic() - self.ok_at < max_age
 
-    # Khoảng cách đo được gần đây, None nếu số liệu đã cũ.
-    def fresh_distance(self, max_age: float = 2.0) -> float | None:
+    # Khoảng cách đo được gần đây, None nếu số liệu cũ hơn hai chu kỳ gửi lệnh.
+    def fresh_distance(self, max_age: float = 2 * KEEPALIVE_S) -> float | None:
         return self.distance if time.monotonic() - self.distance_at < max_age else None
 
     # Vòng lặp nền gửi lệnh và xử lý lỗi 401, 404, mất mạng.

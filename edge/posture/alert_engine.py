@@ -3,38 +3,38 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from .config import ALERTS, DROWSY, HIDDEN_SLUMP, USER_DEFAULTS
 from .drowsiness import HiddenSlump, NodCounter
 from .features import FrameResult, PostureStatus
 
 
-# Ngưỡng cảnh báo mặc định, mỗi người dùng có thể ghi đè trên trang Cài đặt.
+# Ngưỡng cảnh báo lấy từ config/monitoring.toml, người dùng ghi đè một phần trên trang Cài đặt.
 @dataclass
 class Thresholds:
-    bad_hold_s: float = 10.0
-    too_close_cm: float = 50.0
-    sit_max_min: float = 45.0
-    away_reset_s: float = 120.0
-    buzzer_after_s: float = 15.0
-    slump_sos_s: float = 30.0
-    dark_brightness: float = 40.0
-    poor_env_hold_s: float = 10.0
-    no_person_cm: float = 150.0
-    gap_tolerance_s: float = 1.5
-    dark_presence_s: float = 120.0
-    head_down_nose_rel: float = 0.0
-    head_drop: float = 0.3
-    head_down_lookback_s: float = 6.0
-    still_motion: float = 0.03
-    move_cancel_s: float = 3.0
-    leave_cm: float = 25.0
-    close_lost_cm: float = 30.0
-    approach_cm: float = 20.0
-    seated_window_s: float = 20.0
-    nod_amp: float = 0.25
-    nod_max_s: float = 3.0
-    nod_window_s: float = 60.0
-    nod_count: int = 3
-    nod_baseline_s: float = 20.0
+    bad_hold_s: float = USER_DEFAULTS["bad_hold_s"]
+    too_close_cm: float = USER_DEFAULTS["too_close_cm"]
+    buzzer_after_s: float = USER_DEFAULTS["buzzer_after_s"]
+    slump_sos_s: float = USER_DEFAULTS["slump_sos_s"]
+    dark_brightness: float = USER_DEFAULTS["dark_brightness"]
+    poor_env_hold_s: float = float(ALERTS["poor_env_hold_s"])
+    slump_hold_s: float = float(ALERTS["slump_hold_s"])
+    no_person_cm: float = float(ALERTS["no_person_cm"])
+    gap_tolerance_s: float = float(ALERTS["gap_tolerance_s"])
+    dark_presence_s: float = float(ALERTS["dark_presence_s"])
+    head_down_nose_rel: float = float(HIDDEN_SLUMP["head_down_nose_rel"])
+    head_drop: float = float(HIDDEN_SLUMP["head_drop"])
+    head_down_lookback_s: float = float(HIDDEN_SLUMP["head_down_lookback_s"])
+    still_motion: float = float(HIDDEN_SLUMP["still_motion"])
+    move_cancel_s: float = float(HIDDEN_SLUMP["move_cancel_s"])
+    leave_cm: float = float(HIDDEN_SLUMP["leave_cm"])
+    close_lost_cm: float = float(HIDDEN_SLUMP["close_lost_cm"])
+    approach_cm: float = float(HIDDEN_SLUMP["approach_cm"])
+    seated_window_s: float = float(HIDDEN_SLUMP["seated_window_s"])
+    nod_amp: float = float(DROWSY["nod_amp"])
+    nod_max_s: float = float(DROWSY["nod_max_s"])
+    nod_window_s: float = float(DROWSY["nod_window_s"])
+    nod_count: int = int(DROWSY["nod_count"])
+    nod_baseline_s: float = float(DROWSY["nod_baseline_s"])
 
 
 # Kết quả quyết định cho một khung hình: LED, còi, cảnh báo, SOS.
@@ -45,7 +45,6 @@ class Decision:
     new_alerts: list[str] = field(default_factory=list)
     active: list[str] = field(default_factory=list)
     sos: bool = False
-    sitting_s: float = 0.0
     hidden_slump: bool = False
     nods: int = 0
     close_up: bool = False
@@ -74,26 +73,18 @@ class _Timer:
 
 # Máy trạng thái cảnh báo của một thiết bị.
 class AlertEngine:
-    # Khởi tạo bộ đếm giờ, trạng thái phiên ngồi và bộ phát hiện buồn ngủ.
-    def __init__(self, th: Thresholds | None = None, speed: float = 1.0,
-                 buzzer_enabled: bool = True) -> None:
+    # Khởi tạo bộ đếm giờ và bộ phát hiện buồn ngủ.
+    def __init__(self, th: Thresholds | None = None, buzzer_enabled: bool = True) -> None:
         self.th = th or Thresholds()
-        self.speed = speed
         self.buzzer_enabled = buzzer_enabled
         g = self.th.gap_tolerance_s
         self.bad, self.close, self.poor = _Timer(g), _Timer(g), _Timer(g)
         self.slump, self.red = _Timer(g), _Timer(g)
-        self.sit_start: float | None = None
-        self.last_present: float | None = None
         self.last_seen: float | None = None
         self.active: set[str] = set()
         self._sos_sent = False
         self.hidden = HiddenSlump(self.th)
         self.nodding = NodCounter(self.th)
-
-    # Bắt đầu lại phiên ngồi.
-    def reset_sitting(self) -> None:
-        self.sit_start = None
 
     # Xử lý một khung hình và trả về quyết định LED, còi, cảnh báo.
     def update(self, now: float, frame: FrameResult,
@@ -112,34 +103,24 @@ class AlertEngine:
         nods = self.nodding.update(now, frame)
         present = seen or still_there or hidden or close_up
 
-        if present:
-            away = (self.last_present is not None
-                    and now - self.last_present > th.away_reset_s / self.speed)
-            if self.sit_start is None or away:
-                self.sit_start = now
-            self.last_present = now
-        sitting_s = (now - self.sit_start) * self.speed if (present and self.sit_start is not None) else 0.0
-
         bad_for = self.bad.update(present and frame.status == PostureStatus.BAD, now)
         close_for = self.close.update(close_up or (camera_sees and not hidden and has_dist
                                                    and distance_cm < th.too_close_cm), now)
-        dark = frame.brightness < th.dark_brightness or frame.status == PostureStatus.UNKNOWN
-        poor_for = self.poor.update(present and dark and not hidden and not close_up, now)
+        poor_for = self.poor.update(present and dark_now and not hidden and not close_up, now)
         slumped_frame = frame.status == PostureStatus.SLUMPED and not close_up
         slump_for = self.slump.update(slumped_frame or hidden, now)
 
         conditions = {
             "bad_posture": bad_for >= th.bad_hold_s,
             "too_close": close_for >= th.bad_hold_s,
-            "long_sitting": present and sitting_s >= th.sit_max_min * 60,
             "poor_environment": poor_for >= th.poor_env_hold_s,
-            "slumped": slump_for >= th.bad_hold_s,
+            "slumped": slump_for >= th.slump_hold_s,
             "drowsy": present and nods >= th.nod_count,
         }
         new_alerts = [k for k, on in conditions.items() if on and k not in self.active]
         self.active = {k for k, on in conditions.items() if on}
 
-        red = any(conditions[k] for k in ("bad_posture", "too_close", "long_sitting", "slumped"))
+        red = any(conditions[k] for k in ("bad_posture", "too_close", "slumped"))
         red_for = self.red.update(red, now)
 
         sos = slump_for >= th.slump_sos_s and not self._sos_sent
@@ -163,6 +144,6 @@ class AlertEngine:
                 buzzer = "continuous"
             elif red and red_for >= th.buzzer_after_s:
                 buzzer = "beep"
-        return Decision(led, buzzer, new_alerts, sorted(self.active), sos, sitting_s,
+        return Decision(led, buzzer, new_alerts, sorted(self.active), sos,
                         hidden_slump=hidden and frame.status != PostureStatus.SLUMPED, nods=nods,
                         close_up=close_up)

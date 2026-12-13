@@ -11,6 +11,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .config import LOW_LIGHT as _LOW, POSTURE as _POS, USER_DEFAULTS as _USER
+
 EDGE_DIR = Path(__file__).resolve().parents[1]
 MODEL_DIR = EDGE_DIR / "models"
 MODEL_URLS = {
@@ -25,12 +27,12 @@ KEY_POINTS = (NOSE, L_EAR, R_EAR, L_SHOULDER, R_SHOULDER)
 UPPER_BODY = (NOSE, L_EAR, R_EAR, L_SHOULDER, R_SHOULDER, 13, 14, 15, 16)
 MOTION_SIZE = (80, 60)
 MOTION_PIXEL_DIFF = 15
-MIN_SCALE_FRAC = 0.15
-LOW_LIGHT = 45.0
-LOW_LIGHT_TARGET = 0.35
-LOW_LIGHT_BLUR = 7
-HYST_NECK_DEG = 2.0
-HYST_NOSE = 0.02
+MIN_SCALE_FRAC = float(_POS["min_scale_frac"])
+LOW_LIGHT = float(_LOW["brightness"])
+LOW_LIGHT_TARGET = float(_LOW["target"])
+LOW_LIGHT_BLUR = int(_LOW["blur"])
+HYST_NECK_DEG = float(_POS["hyst_neck_deg"])
+HYST_NOSE = float(_POS["hyst_nose"])
 SKELETON = [(0, 7), (0, 8), (7, 11), (8, 12), (11, 12), (11, 13), (13, 15), (12, 14), (14, 16)]
 
 
@@ -43,15 +45,15 @@ class PostureStatus(str, Enum):
     UNKNOWN = "unknown"
 
 
-# Ngưỡng phân loại tư thế và mốc hiệu chỉnh riêng.
+# Ngưỡng phân loại tư thế và mốc hiệu chỉnh riêng, mặc định lấy từ config/monitoring.toml.
 @dataclass
 class PostureParams:
-    neck_max_deg: float = 30.0
-    neck_delta_deg: float = 15.0
-    nose_rel_max: float = -0.18
-    nose_delta: float = 0.15
-    min_confidence: float = 0.5
-    slump_nose_rel: float = 0.35
+    neck_max_deg: float = _USER["neck_max_deg"]
+    neck_delta_deg: float = _USER["neck_delta_deg"]
+    nose_rel_max: float = _USER["nose_rel_max"]
+    nose_delta: float = _USER["nose_delta"]
+    min_confidence: float = float(_POS["min_confidence"])
+    slump_nose_rel: float = float(_POS["slump_nose_rel"])
     use_neck: bool = True
     use_nose: bool = True
     baseline_neck_deg: float | None = None

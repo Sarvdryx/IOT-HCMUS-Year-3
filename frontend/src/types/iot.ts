@@ -20,11 +20,9 @@ export interface PostureReading {
   confidence: number
   environment: EnvironmentStatus
   brightness: number
-  sitting_seconds: number
   led: LedColor
   keypoints: Keypoints | null
-  source?: 'ai' | 'mock'
-  ai?: AiExtras
+  ai: AiExtras
 }
 
 // Trạng thái gốc từ AI.
@@ -87,7 +85,6 @@ export interface Device {
 // Loại cảnh báo.
 export type AlertType =
   | 'bad_posture'
-  | 'long_sitting'
   | 'too_close'
   | 'poor_environment'
   | 'slumped'
@@ -114,7 +111,6 @@ export interface MonitorSettings {
   nose_delta: number
   bad_hold_s: number
   too_close_cm: number
-  sit_max_min: number
   buzzer_after_s: number
   slump_sos_s: number
   dark_brightness: number
@@ -134,6 +130,31 @@ export interface MonitorSettings {
   mqtt_connected: boolean
   mqtt_broker: string
   mqtt_topic: string
+  limits: Record<string, SettingLimit>
+  display: { shoulder_tilt_warn_deg: number; demo_speed: number }
+  pomodoro: PomodoroRules
+}
+
+// Quy tắc Pomodoro lấy từ config/monitoring.toml qua backend.
+export interface PomodoroRules {
+  focus_default: number
+  focus_min: number
+  focus_max: number
+  focus_step: number
+  break_default: number
+  break_min: number
+  break_max: number
+  break_step: number
+  presets: [number, number][]
+  complete_ratio: number
+}
+
+// Mặc định và giới hạn của một ngưỡng, lấy từ config/monitoring.toml qua backend.
+export interface SettingLimit {
+  default: number
+  min: number
+  max: number
+  step: number
 }
 
 // Tổng hợp một ngày.
@@ -156,21 +177,32 @@ export interface HourStat {
   alerts: number
 }
 
-// Phiên ngồi liên tục trong ngày.
-export interface DaySessions {
+// Một phiên tập trung Pomodoro kèm điểm tư thế trong phiên.
+export interface FocusSession {
+  started_at: string
+  ended_at: string
+  planned_min: number
+  actual_min: number
+  completed: boolean
+  score: number | null
+  good_minutes: number
+  bad_minutes: number
+}
+
+// Tổng hợp phiên tập trung trong một ngày.
+export interface DayFocus {
   count: number
-  longest_min: number | null
-  breaks: number
-  sitting_min: number
-  over_limit: number
-  limit_min: number
+  completed: number
+  focus_min: number
+  score: number | null
+  sessions: FocusSession[]
 }
 
 // Chi tiết một ngày trên trang Lịch sử.
 export interface DayDetail {
   date: string
   hourly: HourStat[]
-  sessions: DaySessions
+  focus: DayFocus
   alerts: PostureAlert[]
 }
 
@@ -191,18 +223,6 @@ export interface DashboardData {
   recent_alerts: PostureAlert[]
 }
 
-// Ngưỡng dùng trên trang Live.
-export interface AlertThresholds {
-  neck_angle_max_deg: number
-  shoulder_tilt_max_deg: number
-  distance_min_cm: number
-  bad_posture_grace_seconds: number
-  sitting_max_minutes: number
-  brightness_min: number
-  buzzer_enabled: boolean
-  buzzer_repeat_seconds: number
-  quiet_hours: { start: string; end: string } | null
-}
 
 // Thống kê một loại cảnh báo.
 export interface AlertTypeStat {
@@ -228,14 +248,13 @@ export interface AnalyticsData {
     by_day: { date: string; avg_s: number | null }[]
   }
   heatmap: { weekday: number; hour: number; bad_ratio: number; minutes: number }[]
-  sessions: {
+  focus: {
     count: number
+    completed: number
     per_day: number | null
     avg_min: number | null
-    longest_min: number | null
-    over_limit: number
-    limit_min: number
-    breaks_per_day: number | null
+    focus_score: number | null
+    other_score: number | null
   }
   fatigue: { label: string; bad_ratio: number | null; minutes: number }[]
   insights: { tone: 'good' | 'bad' | 'neutral'; text: string }[]
@@ -246,4 +265,36 @@ export interface AlertDay {
   date: string
   count: number
   unread: number
+}
+
+// Một bản ghi tư thế 5 giây đúng như lưu trong DB.
+export interface ReadingRow {
+  ts: string
+  device: string
+  status: AiStatus
+  neck_angle_deg: number | null
+  nose_rel: number | null
+  shoulder_tilt_deg: number | null
+  distance_cm: number | null
+  brightness: number | null
+  confidence: number | null
+  led: LedColor
+}
+
+// Một trang bản ghi tư thế kèm tổng số và số đếm theo trạng thái.
+export interface ReadingPage {
+  total: number
+  by_status: Partial<Record<AiStatus, number>>
+  items: ReadingRow[]
+}
+
+// Một cảnh báo đúng như lưu trong DB.
+export interface AlertRow {
+  started_at: string
+  ended_at: string | null
+  duration_s: number | null
+  type: string
+  device: string
+  acknowledged: boolean
+  sos_sent: boolean
 }

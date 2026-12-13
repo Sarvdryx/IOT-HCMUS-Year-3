@@ -1,0 +1,87 @@
+# Cấu hình ngưỡng giám sát tư thế dùng chung cho edge, backend và frontend.
+# Sửa file này rồi khởi động lại backend và edge worker để áp dụng.
+# Đơn vị "vai" nghĩa là tỉ lệ so với bề rộng vai trong khung hình.
+
+# Ngưỡng người dùng chỉnh được trên trang Cài đặt.
+# default là giá trị cho tài khoản mới và nút Khôi phục mặc định.
+# min, max, step là giới hạn thanh trượt trên web và giới hạn backend chấp nhận.
+# Tài khoản đã lưu cài đặt giữ nguyên giá trị cũ khi đổi default.
+[user]
+neck_max_deg    = { default = 30,    min = 10,   max = 90,  step = 1 }      # góc cổ tối đa khi chưa hiệu chỉnh, độ
+neck_delta_deg  = { default = 15,    min = 5,    max = 40,  step = 0.5 }    # góc cổ được vượt góc chuẩn, độ
+nose_rel_max    = { default = -0.18, min = -0.6, max = 0,   step = 0.01 }   # mũi so với vai khi chưa hiệu chỉnh, vai
+nose_delta      = { default = 0.175, min = 0.05, max = 0.5, step = 0.005 }  # mũi được tụt so với mốc hiệu chỉnh, vai
+bad_hold_s      = { default = 3,     min = 1,    max = 60,  step = 1 }      # ngồi sai hoặc quá gần bao lâu thì LED đỏ, giây
+too_close_cm    = { default = 50,    min = 20,   max = 150, step = 1 }      # khoảng cách tối thiểu tới thiết bị, cm
+buzzer_after_s  = { default = 15,    min = 3,    max = 120, step = 1 }      # LED đỏ bao lâu thì còi kêu, giây
+slump_sos_s     = { default = 30,    min = 10,   max = 300, step = 5 }      # gục bao lâu thì báo khẩn cấp, giây
+dark_brightness = { default = 40,    min = 0,    max = 255, step = 1 }      # độ sáng tối thiểu, thang 0 đến 255
+
+[user_flags]
+buzzer_enabled = true
+demo_mode      = false
+
+# Phân loại tư thế trên từng khung hình.
+[posture]
+slump_nose_rel = 0.35   # mũi thấp hơn vai quá mức này thì coi là gục, vai
+min_confidence = 0.5    # độ tin cậy điểm mốc tối thiểu, dưới mức này là chưa nhìn rõ
+hyst_neck_deg  = 2.0    # trễ ngưỡng góc cổ để trạng thái không nhấp nháy, độ
+hyst_nose      = 0.02   # trễ ngưỡng vị trí mũi, vai
+min_scale_frac = 0.15   # bề rộng vai nhỏ hơn tỉ lệ này của khung hình thì coi là không có người
+
+# Tăng sáng ảnh tối trước khi đưa vào model.
+[low_light]
+brightness = 45.0       # ảnh tối hơn mức này thì tăng sáng, thang 0 đến 255
+target     = 0.35       # độ sáng trung bình muốn đạt sau khi tăng, 0 đến 1
+blur       = 7          # kích thước nhân làm mờ khử nhiễu, số lẻ
+
+# Bộ quyết định cảnh báo.
+[alerts]
+gap_tolerance_s = 1.5    # gián đoạn ngắn hơn mức này vẫn tính là liên tục, giây
+poor_env_hold_s = 10.0   # thiếu sáng bao lâu thì báo môi trường kém, giây
+slump_hold_s    = 10.0   # gục bao lâu thì LED đỏ và báo nghi gục, giây
+no_person_cm    = 150.0  # siêu âm đo xa hơn mức này thì coi là không có người, cm
+dark_presence_s = 120.0  # trời tối không có siêu âm thì vẫn coi là có mặt trong bao lâu, giây
+
+# Gục mặt xuống bàn khi camera mất người.
+[hidden_slump]
+head_down_nose_rel   = 0.0   # mũi ngang vai trở xuống trước khi mất người thì coi là đầu đã cúi, vai
+head_drop            = 0.3   # hoặc mũi tụt ít nhất mức này, vai
+head_down_lookback_s = 6.0   # xét đầu cúi trong bao nhiêu giây trước khi mất người
+still_motion         = 0.03  # chuyển động lớn hơn mức này coi là đang cử động, tỉ lệ điểm ảnh
+move_cancel_s        = 3.0   # cử động liên tục bao lâu thì hủy đợt gục, giây
+leave_cm             = 25.0  # khoảng cách tăng thêm mức này thì coi là đã rời đi, cm
+close_lost_cm        = 30.0  # mất người khi gần hơn mức này thì coi là chồm sát camera, cm
+approach_cm          = 20.0  # hoặc gần hơn lúc ngồi thẳng ít nhất mức này, cm
+seated_window_s      = 20.0  # cửa sổ tính khoảng cách lúc ngồi thẳng, giây
+
+# Đếm gật gù buồn ngủ.
+[drowsy]
+nod_amp        = 0.25  # mũi tụt ít nhất mức này so với bình thường thì tính là một lần gật, vai
+nod_max_s      = 3.0   # phải ngẩng lại trong bao nhiêu giây, lâu hơn là cúi chứ không phải gật
+nod_window_s   = 60.0  # cửa sổ đếm số lần gật, giây
+nod_count      = 3     # số lần gật trong cửa sổ để báo buồn ngủ
+nod_baseline_s = 20.0  # cửa sổ tính vị trí mũi bình thường, giây
+
+# Pomodoro trên trang Giám sát, cũng là đơn vị phiên ngồi trong Lịch sử và Phân tích.
+[pomodoro]
+focus_default    = 25                        # thời lượng tập trung mặc định, phút
+focus_min        = 5
+focus_max        = 120
+focus_step       = 5
+break_default    = 5                         # thời lượng nghỉ mặc định, phút
+break_min        = 1
+break_max        = 30
+break_step       = 1
+presets          = [[25, 5], [45, 10], [50, 10]]  # các cặp tập trung và nghỉ chọn nhanh, phút
+complete_ratio   = 0.8                       # chạy đủ tỉ lệ này của thời lượng thì tính là hoàn thành
+fatigue_step_min = 10                        # độ rộng mỗi nhóm khi xét ngồi sai theo phút trong phiên
+fatigue_buckets  = 4                         # số nhóm, nhóm cuối gồm mọi phút còn lại
+
+# Chế độ demo trên web: tua nhanh đồng hồ Pomodoro để trình diễn.
+[demo]
+speed = 90.0  # hệ số tua, 90 nghĩa là phiên 25 phút còn khoảng 17 giây
+
+# Ngưỡng chỉ dùng để tô màu số đo trên web.
+[display]
+shoulder_tilt_warn_deg = 8.0  # độ lệch vai vượt mức này thì thanh đo chuyển đỏ, độ

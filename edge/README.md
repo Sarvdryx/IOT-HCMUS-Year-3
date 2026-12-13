@@ -74,7 +74,7 @@ Log ở `runs/run_log.txt`.
 |---|---|---|
 | Trích đặc trưng | `python scripts/dataset/extract_features.py [--model full] [--overwrite]` | `datasets/features/<video>__lite.csv` (mỗi khung hình 1 dòng, nhãn theo `_frames.csv`), ảnh mẫu `runs/samples/` |
 | Phân tích, chọn ngưỡng | `python scripts/dataset/analyze.py` | `runs/analysis_lite/report.md`, biểu đồ, `thresholds.json` |
-| Edge AI worker | `python scripts/live_posture.py` (có cửa sổ xem) / `--headless` (như `start_dev.bat`) | Tự tìm ESP32-CAM, gửi kết quả lên backend, phát lại ảnh cho web; phím `C` hiệu chỉnh 5 s, `D` demo ×90, `R` ghi CSV |
+| Edge AI worker | `python scripts/live_posture.py` (có cửa sổ xem) / `--headless` (như `start_dev.bat`) | Tự tìm ESP32-CAM, gửi kết quả lên backend, phát lại ảnh cho web; phím `C` hiệu chỉnh 5 s, `R` ghi CSV |
 | Test logic cảnh báo và relay | `python -m pytest tests -q` | |
 
 ### Edge AI worker với ESP32-CAM
@@ -120,3 +120,4 @@ Nguồn khác để thử nghiệm: `--source <URL | file.mp4 | thư mục | s�
   (`side_view = true`). Thiếu sàn này, chỉ hơi cúi cũng bị đọc thành gục.
 - Phòng tối (độ sáng < 45/255): ảnh đưa vào model được nâng gamma. `brightness` vẫn đo trên ảnh gốc.
 - Trễ (hysteresis): đã BAD thì phải xuống dưới ngưỡng 2° (cổ) / 0,02 (mũi) mới về GOOD, nên trạng thái không nhấp nháy khi ngồi sát ngưỡng.
+- Mọi ngưỡng ở trên nằm trong `config/monitoring.toml` ở thư mục gốc, sửa file đó thay vì sửa code.

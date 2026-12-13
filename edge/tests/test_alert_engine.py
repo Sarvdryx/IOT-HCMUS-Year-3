@@ -61,12 +61,12 @@ def test_neck_ignored_when_ear_out_of_frame_but_nose_drop_counts():
     assert classify(r, p) == PostureStatus.GOOD
 
 
-# Ngồi sai phải đủ 10 giây mới cảnh báo.
-def test_bad_posture_needs_10_seconds():
+# Ngồi sai phải đủ 3 giây mới cảnh báo.
+def test_bad_posture_needs_3_seconds():
     e = AlertEngine()
-    d, alerts, _ = run(e, "bad", 9.5, 0)
+    d, alerts, _ = run(e, "bad", 2.5, 0)
     assert d.led == "green" and alerts == []
-    d, alerts, _ = run(e, "bad", 1.0, 10.0)
+    d, alerts, _ = run(e, "bad", 1.0, 3.0)
     assert d.led == "red" and alerts == ["bad_posture"]
 
 
@@ -75,7 +75,7 @@ def test_short_bad_posture_is_ignored():
     e = AlertEngine()
     t = 0.0
     for _ in range(5):
-        _, alerts, t = run(e, "bad", 6, t)
+        _, alerts, t = run(e, "bad", 2, t)
         assert alerts == []
         _, _, t = run(e, "good", 2.5, t + 0.5)
         t += 0.5
@@ -94,7 +94,7 @@ def test_unsure_frames_do_not_restart_the_count():
 # Cảnh báo báo một lần, còi kêu sau 15 giây.
 def test_alert_reported_once_then_buzzer_after_15s():
     e = AlertEngine()
-    d, alerts, t = run(e, "bad", 24, 0)
+    d, alerts, t = run(e, "bad", 17, 0)
     assert alerts == ["bad_posture"] and d.buzzer == "off"
     d, alerts, t = run(e, "bad", 2, t + 0.5)
     assert alerts == [] and d.buzzer == "beep"
@@ -129,26 +129,21 @@ def test_dark_room_gives_yellow_after_10s():
     assert d.led == "yellow" and alerts == ["poor_environment"]
 
 
-# Không có người thì tắt đèn, nghỉ lâu thì tính phiên mới.
-def test_no_person_turns_led_off_and_long_break_resets_sitting():
+# Không có người thì tắt đèn, có người lại thì bật lại.
+def test_no_person_turns_led_off():
     e = AlertEngine()
     _, _, t = run(e, "good", 60, 0)
     d, _, t = run(e, "no_person", 30, t + 0.5)
     assert d.led == "off"
-    d, _, t = run(e, "good", 1, t + 0.5)
-    assert d.sitting_s > 60
-    _, _, t = run(e, "no_person", 130, t + 0.5)
     d, _, _ = run(e, "good", 1, t + 0.5)
-    assert d.sitting_s < 5
+    assert d.led == "green"
 
 
-# Chế độ demo báo ngồi lâu sau 30 giây.
-def test_demo_mode_long_sitting_in_30_seconds():
-    e = AlertEngine(speed=90)
-    d, alerts, _ = run(e, "good", 29, 0)
-    assert "long_sitting" not in alerts
-    d, alerts, _ = run(e, "good", 2, 29.5)
-    assert alerts == ["long_sitting"] and d.led == "red"
+# Edge không theo dõi thời gian ngồi, ngồi đúng lâu vẫn đèn xanh và không có cảnh báo.
+def test_sitting_long_with_good_posture_never_alerts():
+    e = AlertEngine()
+    d, alerts, _ = run(e, "good", 3 * 3600, 0, fps=0.5)
+    assert alerts == [] and d.led == "green"
 
 
 # Phòng tối không có cảm biến vẫn đèn vàng.
@@ -200,3 +195,10 @@ def test_dark_room_with_sensor_keeps_the_user_present():
     _, _, t = run_dist(e, "good", 3, 0, distance=60)
     d, alerts, _ = run_dist(e, "no_person", 11, t + 0.5, distance=60, brightness=10)
     assert d.led == "yellow" and "poor_environment" in alerts and "too_close" not in alerts
+
+
+# Phòng đủ sáng mà camera chưa nhìn rõ thì không báo môi trường kém.
+def test_unsure_frames_in_bright_room_are_not_poor_environment():
+    e = AlertEngine()
+    d, alerts, _ = run(e, "unknown", 15, 0)
+    assert "poor_environment" not in alerts and d.led == "green"

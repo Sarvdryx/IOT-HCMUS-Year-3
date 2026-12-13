@@ -45,7 +45,7 @@ const src = computed(() => {
 })
 const streamLabel = computed(() => {
   if (props.paused) return 'Tạm dừng'
-  if (!props.streamUrl) return 'Mô phỏng'
+  if (!props.streamUrl) return 'Khung xương AI'
   return streamFailed.value ? 'Đang kết nối lại' : 'Luồng camera'
 })
 

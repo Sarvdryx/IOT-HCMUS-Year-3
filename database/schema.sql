@@ -53,9 +53,8 @@ CREATE TABLE monitor_settings (
     neck_delta_deg       DOUBLE PRECISION NOT NULL DEFAULT 15,
     nose_rel_max         DOUBLE PRECISION NOT NULL DEFAULT -0.18,
     nose_delta           DOUBLE PRECISION NOT NULL DEFAULT 0.175,
-    bad_hold_s           DOUBLE PRECISION NOT NULL DEFAULT 10,
+    bad_hold_s           DOUBLE PRECISION NOT NULL DEFAULT 3,
     too_close_cm         DOUBLE PRECISION NOT NULL DEFAULT 50,
-    sit_max_min          DOUBLE PRECISION NOT NULL DEFAULT 45,
     buzzer_after_s       DOUBLE PRECISION NOT NULL DEFAULT 15,
     slump_sos_s          DOUBLE PRECISION NOT NULL DEFAULT 30,
     dark_brightness      DOUBLE PRECISION NOT NULL DEFAULT 40,
@@ -83,8 +82,7 @@ CREATE TABLE posture_readings (
     brightness        DOUBLE PRECISION,
     confidence        DOUBLE PRECISION,
     distance_cm       DOUBLE PRECISION,
-    led               VARCHAR(8) NOT NULL,
-    sitting_s         DOUBLE PRECISION NOT NULL DEFAULT 0
+    led               VARCHAR(8) NOT NULL
 );
 CREATE INDEX idx_posture_readings_user_ts ON posture_readings(user_id, ts);
 
@@ -102,3 +100,16 @@ CREATE TABLE alerts (
     duration_s   INTEGER
 );
 CREATE INDEX idx_alerts_user_started ON alerts(user_id, started_at);
+
+-- Phiên tập trung Pomodoro, trang web ghi khi phiên kết thúc hoặc bị đặt lại.
+CREATE TABLE focus_sessions (
+    id          BIGSERIAL PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    device_id   INTEGER REFERENCES devices(id) ON DELETE CASCADE,
+    started_at  TIMESTAMPTZ NOT NULL,
+    ended_at    TIMESTAMPTZ NOT NULL,
+    planned_min DOUBLE PRECISION NOT NULL,
+    actual_min  DOUBLE PRECISION NOT NULL,
+    completed   BOOLEAN NOT NULL
+);
+CREATE INDEX idx_focus_sessions_user_started ON focus_sessions(user_id, started_at);

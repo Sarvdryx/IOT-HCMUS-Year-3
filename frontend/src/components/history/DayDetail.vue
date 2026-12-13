@@ -1,4 +1,4 @@
-<!-- Chi tiết một ngày trên trang Lịch sử: phiên ngồi, biểu đồ theo giờ (phút đúng/sai, góc cổ, cảnh báo) và danh sách cảnh báo. -->
+<!-- Chi tiết một ngày trên trang Lịch sử: phiên Pomodoro, biểu đồ theo giờ (phút đúng/sai, góc cổ, cảnh báo) và danh sách cảnh báo. -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { iotApi } from '@/api/iot'
@@ -35,19 +35,14 @@ const hm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2
 // Phút sang dạng 1h 20m.
 const mins = (v: number | null) => (v === null ? '—' : fmtMinutes(Math.round(v)))
 
-const sess = computed(() => detail.value?.sessions ?? null)
-const sessStats = computed(() => {
-  const s = sess.value
-  if (!s) return []
+const focus = computed(() => detail.value?.focus ?? null)
+const focusStats = computed(() => {
+  const f = focus.value
+  if (!f || !f.count) return []
   return [
-    { label: 'Thời gian ngồi', value: mins(s.sitting_min), note: `${s.count} phiên`, alert: false },
-    {
-      label: 'Phiên dài nhất',
-      value: mins(s.longest_min),
-      note: s.over_limit ? `${s.over_limit} phiên quá ${s.limit_min} phút` : `Giới hạn ${s.limit_min} phút`,
-      alert: s.over_limit > 0,
-    },
-    { label: 'Số lần đứng dậy', value: String(s.breaks), note: 'Nghỉ từ 2 phút', alert: false },
+    { label: 'Phiên tập trung', value: `${f.completed}/${f.count}`, note: 'Hoàn thành trên tổng số', alert: f.completed < f.count / 2 },
+    { label: 'Thời gian tập trung', value: mins(f.focus_min), note: 'Cộng các phiên', alert: false },
+    { label: 'Điểm khi tập trung', value: f.score === null ? '—' : String(f.score), note: `Điểm cả ngày ${props.day.score}`, alert: f.score !== null && f.score < props.day.score },
   ]
 })
 </script>
@@ -59,13 +54,27 @@ const sessStats = computed(() => {
       <SkeletonBlock v-if="!detail && !failed" height="320px" />
       <p v-else-if="failed" class="text-sm text-alert">Không tải được chi tiết ngày</p>
       <template v-else-if="detail">
-        <dl class="grid grid-cols-3 gap-4">
-          <div v-for="s in sessStats" :key="s.label" class="min-w-0">
-            <dt class="truncate text-xs text-muted">{{ s.label }}</dt>
-            <dd class="num mt-1 text-xl font-semibold tracking-tight" :class="s.alert ? 'text-alert' : 'text-ink'">{{ s.value }}</dd>
-            <dd class="mt-0.5 truncate text-[11px]" :class="s.alert ? 'text-alert' : 'text-muted'">{{ s.note }}</dd>
-          </div>
-        </dl>
+        <p class="eyebrow mb-3">Phiên Pomodoro</p>
+        <p v-if="!focusStats.length" class="text-sm text-muted">Không bật Pomodoro trong ngày này</p>
+        <template v-else>
+          <dl class="grid grid-cols-3 gap-4">
+            <div v-for="s in focusStats" :key="s.label" class="min-w-0">
+              <dt class="truncate text-xs text-muted">{{ s.label }}</dt>
+              <dd class="num mt-1 text-xl font-semibold tracking-tight" :class="s.alert ? 'text-alert' : 'text-ink'">{{ s.value }}</dd>
+              <dd class="mt-0.5 truncate text-[11px]" :class="s.alert ? 'text-alert' : 'text-muted'">{{ s.note }}</dd>
+            </div>
+          </dl>
+          <ul class="mt-4 max-h-48 space-y-2 overflow-auto">
+            <li v-for="s in focus!.sessions" :key="s.started_at" class="flex items-baseline gap-3 text-sm">
+              <span class="num w-24 shrink-0 text-xs text-muted">{{ hm(s.started_at) }} – {{ hm(s.ended_at) }}</span>
+              <span class="num text-ink">{{ s.actual_min }}/{{ s.planned_min }} phút</span>
+              <span class="text-xs" :class="s.completed ? 'text-safe' : 'text-muted'">{{ s.completed ? 'Hoàn thành' : 'Dừng sớm' }}</span>
+              <span class="num ml-auto text-xs text-muted">
+                {{ s.score === null ? 'Không có dữ liệu tư thế' : `Điểm ${s.score}` }}
+              </span>
+            </li>
+          </ul>
+        </template>
 
         <div class="mt-6 border-t border-line pt-6">
           <p class="eyebrow mb-3">Theo giờ</p>

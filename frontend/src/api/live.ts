@@ -22,7 +22,6 @@ export interface EdgeState {
   led: 'green' | 'yellow' | 'red' | 'off'
   buzzer: 'off' | 'beep' | 'continuous'
   active_alerts: string[]
-  sitting_s: number
   calibrated: boolean
   neck_limit_deg: number | null
   nose_limit: number | null

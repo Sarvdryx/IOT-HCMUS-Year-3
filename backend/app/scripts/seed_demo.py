@@ -1,4 +1,4 @@
-# Sinh dữ liệu mẫu nhiều ngày cho posture_readings và alerts để demo trang Phân tích.
+# Sinh dữ liệu mẫu nhiều ngày cho posture_readings, alerts và focus_sessions để demo trang Phân tích.
 from __future__ import annotations
 
 import argparse
@@ -11,14 +11,16 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import delete, insert, or_, select
 
 from app.core.config import settings
+from app.core.monitoring_config import POMODORO
 from app.db.session import AsyncSessionLocal
-from app.models.monitoring import Alert, Device, MonitorSettings, PostureReading
+from app.models.monitoring import Alert, Device, FocusSession, PostureReading
 from app.models.user import User
 
 STEP_S = 5
 HOLD_S = 10
 DEMO_PREFIX = "demo-seed-"
 BATCH = 5000
+POMODORO_SHARE = 0.65
 
 
 # Tên thiết bị mẫu của người dùng.
@@ -29,13 +31,13 @@ def edge_key(user_id: int) -> str:
 # Mô phỏng một ngày ngồi của một người dùng.
 class DaySim:
     # Khởi tạo bộ sinh ngẫu nhiên và danh sách kết quả.
-    def __init__(self, rng: random.Random, zone: ZoneInfo, progress: float, limit_min: float) -> None:
+    def __init__(self, rng: random.Random, zone: ZoneInfo, progress: float) -> None:
         self.rng = rng
         self.zone = zone
         self.progress = progress
-        self.limit_s = limit_min * 60
         self.readings: list[dict] = []
         self.alerts: list[dict] = []
+        self.focus: list[dict] = []
 
     # Thêm một cảnh báo mẫu.
     def alert(self, kind: str, start: datetime, end: datetime, **extra) -> None:
@@ -58,6 +60,18 @@ class DaySim:
     def fix_steps(self) -> int:
         react = self.rng.expovariate(1 / (38 - 22 * self.progress))
         return max(1, round((HOLD_S + react) / STEP_S))
+
+    # Phủ các phiên Pomodoro lên một lần ngồi, phần cuối ngắn hơn thì là phiên dở dang.
+    def pomodoro(self, t0: datetime, minutes: float) -> None:
+        focus_min, break_min = self.rng.choice(POMODORO["presets"])
+        at = 0.0
+        while minutes - at >= POMODORO["focus_min"]:
+            actual = min(focus_min, minutes - at)
+            start = t0 + timedelta(minutes=at)
+            self.focus.append({"started_at": start, "ended_at": start + timedelta(minutes=actual),
+                               "planned_min": float(focus_min), "actual_min": round(actual, 1),
+                               "completed": actual >= focus_min * POMODORO["complete_ratio"]})
+            at += focus_min + break_min
 
     # Sinh dữ liệu cho một phiên ngồi.
     def session(self, t0: datetime, minutes: float) -> None:
@@ -106,8 +120,7 @@ class DaySim:
                 "brightness": round(bright, 1), "confidence": round(rng.uniform(0.55, 0.7) if is_dark
                                                                     else rng.uniform(0.85, 0.98), 3),
                 "distance_cm": round(rng.uniform(36, 47) if close else rng.gauss(62, 6), 1),
-                "led": "red" if bad or close or into > self.limit_s else "yellow" if is_dark else "green",
-                "sitting_s": float(into),
+                "led": "red" if bad or close else "yellow" if is_dark else "green",
             })
 
         # Khoảng thời gian cảnh báo của một đoạn, tính sau thời gian chờ.
@@ -120,11 +133,11 @@ class DaySim:
             self.alert("poor_environment", *span(dark_from, dark_len))
         if slump_from >= 0:
             self.alert("slumped", *span(slump_from, 9), sos_sent=False)
+        if rng.random() < POMODORO_SHARE:
+            self.pomodoro(t0, minutes)
         if len(nod_at) >= 3:
             self.alert("drowsy", t0 + timedelta(seconds=nod_at[2] * STEP_S),
                        t0 + timedelta(seconds=min(n, nod_at[-1] + 24) * STEP_S))
-        if n * STEP_S > self.limit_s:
-            self.alert("long_sitting", t0 + timedelta(seconds=self.limit_s), t0 + timedelta(seconds=n * STEP_S))
 
     # Sinh dữ liệu cho cả ngày.
     def day(self, d: date, until: datetime) -> None:
@@ -165,8 +178,6 @@ async def main(who: str, days: int, clear: bool, seed: int) -> None:
             print(f"Removed the sample data of {user.username}." if removed else "No sample data to remove.")
             return
 
-        ms = await db.get(MonitorSettings, user.id)
-        limit_min = float(ms.sit_max_min) if ms else 45.0
         device = Device(edge_key=edge_key(user.id), name="Dữ liệu mẫu (demo)", owner_id=user.id)
         db.add(device)
         await db.flush()
@@ -174,10 +185,10 @@ async def main(who: str, days: int, clear: bool, seed: int) -> None:
         rng = random.Random(seed)
         now = datetime.now(zone)
         first = now.date() - timedelta(days=days - 1)
-        readings = alerts = 0
+        readings = alerts = focus_n = 0
         for i in range(days):
             d = first + timedelta(days=i)
-            sim = DaySim(rng, zone, i / max(1, days - 1), limit_min)
+            sim = DaySim(rng, zone, i / max(1, days - 1))
             sim.day(d, until=now - timedelta(minutes=1))
             rows = [{**r, "device_id": device.id, "user_id": user.id} for r in sim.readings]
             for j in range(0, len(rows), BATCH):
@@ -187,10 +198,14 @@ async def main(who: str, days: int, clear: bool, seed: int) -> None:
                       "sos_sent": False, **a} for a in sim.alerts]
             if arows:
                 await db.execute(insert(Alert), arows)
+            frows = [{"user_id": user.id, "device_id": device.id, **f} for f in sim.focus]
+            if frows:
+                await db.execute(insert(FocusSession), frows)
             readings += len(rows)
             alerts += len(arows)
+            focus_n += len(frows)
         await db.commit()
-        print(f"Seeded {readings} readings ({readings * STEP_S / 3600:.1f} h of sitting) and {alerts} alerts "
+        print(f"Seeded {readings} readings ({readings * STEP_S / 3600:.1f} h of sitting), {alerts} alerts and {focus_n} focus sessions "
               f"over {days} days for {user.username} on device '{device.name}'.\n"
               f"Remove with: python -m app.scripts.seed_demo --user {user.username} --clear")
 

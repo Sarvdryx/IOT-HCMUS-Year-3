@@ -1,4 +1,4 @@
-<!-- Cảnh báo trên trang Lịch sử: xem theo từng ngày (lịch, tới lui), lọc, đánh dấu đã xem, bật tắt thông báo cảnh báo mới. -->
+<!-- Cảnh báo trên trang Lịch sử: xem theo từng ngày (lịch, tới lui), lọc, đánh dấu đã xem, bật tắt thông báo cảnh báo mới, ẩn hiện cả mục. -->
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { getErrorMessage } from '@/api/http'
@@ -7,19 +7,27 @@ import AppIcon from '@/components/ui/AppIcon.vue'
 import DatePicker from '@/components/ui/DatePicker.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
+import SelectMenu from '@/components/ui/SelectMenu.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
+import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 import { ALERT_LABEL } from '@/constants/iot'
 import { useAlertFeedStore } from '@/stores/alertFeed'
 import { useToastStore } from '@/stores/toast'
 import type { AlertDay, AlertType, PostureAlert } from '@/types/iot'
 import { addDays, fmtDayShort, fmtDuration, timeAgo, toYmd } from '@/utils/format'
 
+// Ngày đang chọn trên lịch của trang Lịch sử, mục cảnh báo đi theo ngày này.
+const props = defineProps<{ day?: string | null }>()
 const toast = useToastStore()
 const feed = useAlertFeedStore()
 
+const OPEN_KEY = 'postureai.alerts.open'
 const today = toYmd(new Date())
+// Mục cảnh báo đang hiện hay ẩn, trình duyệt nhớ lựa chọn.
+const open = ref(localStorage.getItem(OPEN_KEY) !== '0')
+watch(open, (v) => localStorage.setItem(OPEN_KEY, v ? '1' : '0'))
 // Ngày đang xem.
-const day = ref(today)
+const day = ref(props.day ?? today)
 const alerts = ref<PostureAlert[] | null>(null)
 const days = ref<AlertDay[]>([])
 const failed = ref(false)
@@ -52,9 +60,10 @@ async function loadDay(silent = false): Promise<void> {
 onMounted(async () => {
   await loadDays()
   const last = days.value[days.value.length - 1]?.date
-  if (last && !days.value.some((d) => d.date === today)) day.value = last
+  if (!props.day && last && !days.value.some((d) => d.date === today)) day.value = last
   await loadDay()
 })
+watch(() => props.day, (d) => { if (d) day.value = d })
 watch(day, () => {
   acked.value = new Set()
   void loadDay()
@@ -79,13 +88,25 @@ const prevAlertDay = computed(() => [...days.value].reverse().find((d) => d.date
 
 const ICON: Record<AlertType, string> = {
   bad_posture: 'alert',
-  long_sitting: 'clock',
   too_close: 'ruler',
   poor_environment: 'sun',
   slumped: 'alert',
   drowsy: 'clock',
   device_offline: 'wifiOff',
 }
+// Các lựa chọn lọc theo loại, kèm số cảnh báo của từng loại trong ngày.
+const typeOptions = computed(() => {
+  const all = alerts.value ?? []
+  return [
+    { value: '' as AlertType | '', label: 'Mọi loại', icon: 'bell', count: all.length },
+    ...(Object.keys(ALERT_LABEL) as AlertType[]).map((k) => ({
+      value: k as AlertType | '',
+      label: ALERT_LABEL[k],
+      icon: ICON[k],
+      count: all.filter((a) => a.type === k).length,
+    })),
+  ]
+})
 // Lấy giờ phút của một mốc thời gian.
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
 
@@ -127,18 +148,20 @@ async function ackAll(): Promise<void> {
         </h2>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <button class="grid size-9 place-items-center rounded-md border border-line bg-surface text-ink hover:bg-subtle" aria-label="Ngày trước" @click="day = addDays(day, -1)">
-          <AppIcon name="chevronLeft" :size="16" />
-        </button>
-        <DatePicker v-model="day" :max="today" :marks="marks" label="Ngày xem cảnh báo" />
-        <button
-          class="grid size-9 place-items-center rounded-md border border-line bg-surface text-ink hover:bg-subtle disabled:pointer-events-none disabled:opacity-40"
-          aria-label="Ngày sau"
-          :disabled="day >= today"
-          @click="day = addDays(day, 1)"
-        >
-          <AppIcon name="chevronRight" :size="16" />
-        </button>
+        <template v-if="open">
+          <button class="grid size-9 place-items-center rounded-md border border-line bg-surface text-ink hover:bg-subtle" aria-label="Ngày trước" @click="day = addDays(day, -1)">
+            <AppIcon name="chevronLeft" :size="16" />
+          </button>
+          <DatePicker v-model="day" :max="today" :marks="marks" label="Ngày xem cảnh báo" />
+          <button
+            class="grid size-9 place-items-center rounded-md border border-line bg-surface text-ink hover:bg-subtle disabled:pointer-events-none disabled:opacity-40"
+            aria-label="Ngày sau"
+            :disabled="day >= today"
+            @click="day = addDays(day, 1)"
+          >
+            <AppIcon name="chevronRight" :size="16" />
+          </button>
+        </template>
         <button
           class="ml-1 grid size-9 place-items-center rounded-md border transition-colors"
           :class="feed.muted ? 'border-line bg-subtle text-muted hover:text-ink' : 'border-line bg-surface text-ink hover:bg-subtle'"
@@ -149,60 +172,65 @@ async function ackAll(): Promise<void> {
         >
           <AppIcon :name="feed.muted ? 'bellOff' : 'bell'" :size="16" />
         </button>
+        <label class="ml-3 flex items-center gap-2 border-l border-line pl-4 text-[13px] text-muted">
+          Hiện chi tiết
+          <ToggleSwitch v-model="open" label="Hiện chi tiết cảnh báo" />
+        </label>
       </div>
     </div>
 
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-3">
-        <SegmentedControl
-          v-model="filter"
-          label="Lọc theo trạng thái"
-          :options="[
-            { value: 'all', label: 'Tất cả' },
-            { value: 'unread', label: 'Chưa xem' },
-          ]"
-        />
-        <select v-model="type" class="input h-9 w-auto text-[13px]" aria-label="Lọc theo loại cảnh báo">
-          <option value="">Mọi loại</option>
-          <option v-for="(label, key) in ALERT_LABEL" :key="key" :value="key">{{ label }}</option>
-        </select>
-      </div>
-      <button class="btn-ghost" :disabled="!feed.unread && !unread" @click="ackAll"><AppIcon name="check" :size="16" /> Đã xem tất cả</button>
-    </div>
+    <p v-if="!open" class="text-sm text-muted">Danh sách cảnh báo đang ẩn. Bật công tắc để xem theo ngày, lọc và đánh dấu đã xem</p>
 
-    <div class="overflow-hidden rounded-md border border-line bg-surface">
-      <div v-if="!alerts" class="p-8"><SkeletonBlock :lines="6" height="1.25rem" /></div>
-      <p v-else-if="failed" class="p-8 text-sm text-alert">Không tải được cảnh báo của ngày này. Thử tải lại trang</p>
-      <EmptyState v-else-if="total === 0" icon="bell" title="Không có cảnh báo" description="Ngày này không ghi nhận cảnh báo nào">
-        <button v-if="prevAlertDay" class="btn-secondary h-9 text-[13px]" @click="day = prevAlertDay">
-          Xem ngày gần nhất có cảnh báo ({{ fmtDayShort(prevAlertDay) }})
-        </button>
-      </EmptyState>
-      <EmptyState v-else-if="list.length === 0" icon="bell" title="Không có cảnh báo" description="Không có cảnh báo nào khớp với bộ lọc này" />
-      <ul v-else class="max-h-[36rem] divide-y divide-line overflow-y-auto">
-        <li v-for="a in list" :key="a.id" class="flex items-center gap-5 px-8 py-5" :class="isAcked(a) ? '' : 'bg-subtle/50'">
-          <span
-            class="grid size-9 shrink-0 place-items-center rounded-md border"
-            :class="a.type === 'device_offline' || a.type === 'poor_environment' || a.type === 'drowsy' ? 'border-line text-ink' : 'border-alert/30 text-alert'"
-          >
-            <AppIcon :name="ICON[a.type]" :size="18" />
-          </span>
-          <div class="min-w-0 flex-1">
-            <p class="flex items-center gap-2 text-sm font-medium text-ink">
-              {{ ALERT_LABEL[a.type] }}
-              <span v-if="!isAcked(a)" class="size-1.5 rounded-md bg-alert" aria-label="Chưa xem" />
-            </p>
-            <p class="mt-0.5 text-[13px] text-muted">
-              {{ a.message }} · kéo dài {{ fmtDuration(a.duration_seconds) }}<span v-if="a.sos_sent" class="font-medium text-alert"> · đã gửi thông báo khẩn cấp</span>
-            </p>
-          </div>
-          <div class="hidden text-right text-xs text-muted sm:block">
-            <p class="num text-[13px] font-medium text-ink">{{ clock(a.ts) }}</p>
-            <p>{{ timeAgo(a.ts) }}</p>
-          </div>
-          <button v-if="!isAcked(a)" class="btn-ghost shrink-0" @click="ack(a)">Đã xem</button>
-        </li>
-      </ul>
-    </div>
+    <template v-else>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <SegmentedControl
+            v-model="filter"
+            label="Lọc theo trạng thái"
+            :options="[
+              { value: 'all', label: 'Tất cả' },
+              { value: 'unread', label: 'Chưa xem' },
+            ]"
+          />
+          <SelectMenu v-model="type" label="Lọc theo loại cảnh báo" :options="typeOptions" />
+        </div>
+        <button class="btn-ghost" :disabled="!feed.unread && !unread" @click="ackAll"><AppIcon name="check" :size="16" /> Đã xem tất cả</button>
+      </div>
+
+      <div class="overflow-hidden rounded-md border border-line bg-surface">
+        <div v-if="!alerts" class="p-8"><SkeletonBlock :lines="6" height="1.25rem" /></div>
+        <p v-else-if="failed" class="p-8 text-sm text-alert">Không tải được cảnh báo của ngày này. Thử tải lại trang</p>
+        <EmptyState v-else-if="total === 0" icon="bell" title="Không có cảnh báo" description="Ngày này không ghi nhận cảnh báo nào">
+          <button v-if="prevAlertDay" class="btn-secondary h-9 text-[13px]" @click="day = prevAlertDay">
+            Xem ngày gần nhất có cảnh báo ({{ fmtDayShort(prevAlertDay) }})
+          </button>
+        </EmptyState>
+        <EmptyState v-else-if="list.length === 0" icon="bell" title="Không có cảnh báo" description="Không có cảnh báo nào khớp với bộ lọc này" />
+        <ul v-else class="max-h-[36rem] divide-y divide-line overflow-y-auto">
+          <li v-for="a in list" :key="a.id" class="flex items-center gap-5 px-8 py-5" :class="isAcked(a) ? '' : 'bg-subtle/50'">
+            <span
+              class="grid size-9 shrink-0 place-items-center rounded-md border"
+              :class="a.type === 'device_offline' || a.type === 'poor_environment' || a.type === 'drowsy' ? 'border-line text-ink' : 'border-alert/30 text-alert'"
+            >
+              <AppIcon :name="ICON[a.type]" :size="18" />
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="flex items-center gap-2 text-sm font-medium text-ink">
+                {{ ALERT_LABEL[a.type] }}
+                <span v-if="!isAcked(a)" class="size-1.5 rounded-md bg-alert" aria-label="Chưa xem" />
+              </p>
+              <p class="mt-0.5 text-[13px] text-muted">
+                {{ a.message }} · kéo dài {{ fmtDuration(a.duration_seconds) }}<span v-if="a.sos_sent" class="font-medium text-alert"> · đã gửi thông báo khẩn cấp</span>
+              </p>
+            </div>
+            <div class="hidden text-right text-xs text-muted sm:block">
+              <p class="num text-[13px] font-medium text-ink">{{ clock(a.ts) }}</p>
+              <p>{{ timeAgo(a.ts) }}</p>
+            </div>
+            <button v-if="!isAcked(a)" class="btn-ghost shrink-0" @click="ack(a)">Đã xem</button>
+          </li>
+        </ul>
+      </div>
+    </template>
   </section>
 </template>

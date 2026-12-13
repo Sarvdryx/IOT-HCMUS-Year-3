@@ -1,4 +1,4 @@
-# Model các bảng giám sát: devices, monitor_settings, posture_readings, alerts.
+# Model các bảng giám sát: devices, monitor_settings, posture_readings, alerts, focus_sessions.
 from datetime import datetime
 from uuid import UUID
 
@@ -32,9 +32,8 @@ class MonitorSettings(Base):
     neck_delta_deg: Mapped[float] = mapped_column(Float, nullable=False, server_default=text("15"))
     nose_rel_max: Mapped[float] = mapped_column(Float, nullable=False, server_default=text("-0.18"))
     nose_delta: Mapped[float] = mapped_column(Float, nullable=False, server_default=text("0.175"))
-    bad_hold_s: Mapped[float] = mapped_column(Float, nullable=False, server_default=text("10"))
+    bad_hold_s: Mapped[float] = mapped_column(Float, nullable=False, server_default=text("3"))
     too_close_cm: Mapped[float] = mapped_column(Float, nullable=False, server_default=text("50"))
-    sit_max_min: Mapped[float] = mapped_column(Float, nullable=False, server_default=text("45"))
     buzzer_after_s: Mapped[float] = mapped_column(Float, nullable=False, server_default=text("15"))
     slump_sos_s: Mapped[float] = mapped_column(Float, nullable=False, server_default=text("30"))
     dark_brightness: Mapped[float] = mapped_column(Float, nullable=False, server_default=text("40"))
@@ -67,7 +66,6 @@ class PostureReading(Base):
     confidence: Mapped[float | None] = mapped_column(Float)
     distance_cm: Mapped[float | None] = mapped_column(Float)
     led: Mapped[str] = mapped_column(String(8), nullable=False)
-    sitting_s: Mapped[float] = mapped_column(Float, nullable=False, server_default=text("0"))
 
     __table_args__ = (Index("idx_posture_readings_user_ts", "user_id", "ts"),)
 
@@ -90,3 +88,19 @@ class Alert(Base):
     duration_s: Mapped[int | None] = mapped_column(Integer)
 
     __table_args__ = (Index("idx_alerts_user_started", "user_id", "started_at"),)
+
+
+# Một phiên tập trung Pomodoro, ghi khi phiên kết thúc hoặc bị đặt lại.
+class FocusSession(Base):
+    __tablename__ = "focus_sessions"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    planned_min: Mapped[float] = mapped_column(Float, nullable=False)
+    actual_min: Mapped[float] = mapped_column(Float, nullable=False)
+    completed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+    __table_args__ = (Index("idx_focus_sessions_user_started", "user_id", "started_at"),)

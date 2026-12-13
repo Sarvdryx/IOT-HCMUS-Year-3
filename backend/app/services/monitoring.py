@@ -9,6 +9,8 @@ from sqlalchemy import Integer, cast, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings as app_settings
+from app.core.monitoring_config import DISPLAY, USER_DEFAULTS, USER_LIMITS
+from app.db.session import AsyncSessionLocal
 from app.models.monitoring import Alert, Device, MonitorSettings, PostureReading
 from app.models.user import User
 from app.schemas.live import EdgeState
@@ -32,13 +34,13 @@ SAVE_EVERY_S = 5.0
 MQTT_EVERY_S = 2.0
 ONLINE_S = 10.0
 SEGMENT_GAP_S = 20.0
-TRACKED_ALERTS = {"bad_posture", "too_close", "long_sitting", "poor_environment", "slumped", "drowsy"}
+STALE_ALERT_S = 15.0
+TRACKED_ALERTS = {"bad_posture", "too_close", "poor_environment", "slumped", "drowsy"}
 
 ALERT_MESSAGE = {
-    "bad_posture": "Ngồi sai tư thế (cúi đầu / gù lưng) quá 10 giây",
+    "bad_posture": "Ngồi sai tư thế (cúi đầu / gù lưng) kéo dài",
     "too_close": "Ngồi quá gần thiết bị",
-    "long_sitting": "Ngồi liên tục quá lâu, nên đứng dậy vận động",
-    "poor_environment": "Môi trường kém: thiếu sáng hoặc camera nhìn không rõ",
+    "poor_environment": "Môi trường kém: phòng thiếu ánh sáng",
     "slumped": "Nghi gục xuống bàn",
     "drowsy": "Có dấu hiệu buồn ngủ: gật gù nhiều lần trong một phút",
     "device_offline": "Mất kết nối thiết bị",
@@ -54,11 +56,11 @@ def _bg(coro) -> None:
     task.add_done_callback(_bg_tasks.discard)
 
 
-# Đọc cài đặt của người dùng, tạo mặc định nếu chưa có.
+# Đọc cài đặt của người dùng, tạo theo mặc định trong config nếu chưa có.
 async def get_settings(db: AsyncSession, user_id: int) -> MonitorSettings:
     ms = await db.get(MonitorSettings, user_id)
     if ms is None:
-        ms = MonitorSettings(user_id=user_id)
+        ms = MonitorSettings(user_id=user_id, **USER_DEFAULTS)
         db.add(ms)
         await db.flush()
         await db.refresh(ms)
@@ -81,6 +83,8 @@ def settings_read(ms: MonitorSettings) -> MonitorSettingsRead:
         mqtt_connected=mqtt.publisher.connected,
         mqtt_broker=f"{app_settings.MQTT_HOST}:{app_settings.MQTT_PORT}" if app_settings.mqtt_enabled else "",
         mqtt_topic=mqtt.user_topic(ms.user_id) if app_settings.mqtt_enabled else "",
+        limits=USER_LIMITS,
+        display=DISPLAY,
     )
 
 
@@ -97,10 +101,8 @@ async def update_settings(db: AsyncSession, user_id: int, data: MonitorSettingsU
 # Đưa ngưỡng về mặc định, giữ hiệu chỉnh và kênh SOS.
 async def reset_settings(db: AsyncSession, user_id: int) -> MonitorSettingsRead:
     ms = await get_settings(db, user_id)
-    defaults = EdgeConfig(owned=True)
-    for f in SETTING_FIELDS:
-        if hasattr(defaults, f):
-            setattr(ms, f, getattr(defaults, f))
+    for f, v in USER_DEFAULTS.items():
+        setattr(ms, f, v)
     await db.commit()
     await db.refresh(ms)
     return settings_read(ms)
@@ -140,13 +142,54 @@ async def _runtime(db: AsyncSession, edge_key: str) -> DeviceRuntime:
     return rt
 
 
-# Cập nhật chủ thiết bị trong bộ nhớ từ database.
-def _refresh_owner(device: Device) -> None:
+# Đóng trong DB các cảnh báo đang mở của thiết bị, mốc kết thúc là lần cuối nhận dữ liệu.
+async def _close_open(db: AsyncSession, rt: DeviceRuntime) -> None:
+    ids = list(rt.open_alert_ids.values())
+    rt.open_alert_ids.clear()
+    rt.active_alerts.clear()
+    if not ids:
+        return
+    end = func.greatest(Alert.started_at, rt.received_at or datetime.now(timezone.utc))
+    await db.execute(update(Alert).where(Alert.id.in_(ids), Alert.ended_at.is_(None)).values(
+        ended_at=end, duration_s=cast(func.extract("epoch", end - Alert.started_at), Integer)))
+
+
+# Đóng mọi cảnh báo còn mở từ lần chạy trước của backend, mốc kết thúc là lần cuối thiết bị gửi dữ liệu.
+async def close_orphan_alerts() -> int:
+    async with AsyncSessionLocal() as db:
+        res = await db.execute(text("""
+            UPDATE alerts a
+            SET ended_at = greatest(a.started_at, coalesce(d.last_seen_at, a.started_at)),
+                duration_s = extract(epoch FROM greatest(a.started_at, coalesce(d.last_seen_at, a.started_at))
+                                                - a.started_at)::int
+            FROM devices d
+            WHERE d.id = a.device_id AND a.ended_at IS NULL
+        """))
+        await db.commit()
+        return res.rowcount or 0
+
+
+# Đóng cảnh báo của các thiết bị đã ngừng gửi dữ liệu quá STALE_ALERT_S giây.
+async def close_stale_alerts() -> None:
+    now = time.monotonic()
+    stale = [rt for rt in live_store.devices.values() if rt.open_alert_ids and now - rt.mono > STALE_ALERT_S]
+    if not stale:
+        return
+    async with AsyncSessionLocal() as db:
+        for rt in stale:
+            await _close_open(db, rt)
+        await db.commit()
+
+
+# Cập nhật chủ và tên thiết bị trong bộ nhớ, đóng cảnh báo đang mở nếu thiết bị đổi chủ.
+async def _refresh_owner(db: AsyncSession, device: Device) -> None:
     rt = live_store.devices.get(device.edge_key)
-    if rt is not None:
-        rt.owner_id, rt.name = device.owner_id, device.name
-        rt.active_alerts.clear()
-        rt.open_alert_ids.clear()
+    if rt is None:
+        return
+    if rt.owner_id != device.owner_id:
+        await _close_open(db, rt)
+        await db.commit()
+    rt.owner_id, rt.name = device.owner_id, device.name
 
 
 # Danh sách thiết bị của người dùng và thiết bị chưa có chủ đang online.
@@ -186,7 +229,7 @@ async def claim_device(db: AsyncSession, user: User, device_uuid: str) -> Device
     dev.owner_id = user.id
     await get_settings(db, user.id)
     await db.commit()
-    _refresh_owner(dev)
+    await _refresh_owner(db, dev)
     return next(d for d in await list_devices(db, user) if d.id == device_uuid)
 
 
@@ -197,7 +240,7 @@ async def release_device(db: AsyncSession, user: User, device_uuid: str) -> bool
         return False
     dev.owner_id = None
     await db.commit()
-    _refresh_owner(dev)
+    await _refresh_owner(db, dev)
     return True
 
 
@@ -208,7 +251,7 @@ async def rename_device(db: AsyncSession, user: User, device_uuid: str, name: st
         return False
     dev.name = name
     await db.commit()
-    _refresh_owner(dev)
+    await _refresh_owner(db, dev)
     return True
 
 
@@ -234,7 +277,6 @@ def _publish_mqtt(rt: DeviceRuntime, state: EdgeState, user_id: int,
         "led": state.led,
         "neck_angle_deg": round(state.neck_angle_deg, 1) if state.ear_in_frame and state.neck_angle_deg is not None else None,
         "distance_cm": round(state.distance_cm) if state.distance_cm is not None else None,
-        "sitting_min": round(state.sitting_s / 60, 1),
         "alerts": sorted(rt.active_alerts),
         "device": rt.name,
         "at": at,
@@ -296,7 +338,7 @@ async def ingest(db: AsyncSession, state: EdgeState) -> EdgeConfig:
             neck_angle_deg=state.neck_angle_deg if state.ear_in_frame else None,
             nose_rel=state.nose_rel, shoulder_tilt_deg=state.shoulder_tilt_deg,
             brightness=state.brightness, confidence=state.confidence, distance_cm=state.distance_cm,
-            led=state.led, sitting_s=state.sitting_s,
+            led=state.led,
         ))
     config = edge_config(ms)
     await db.commit()

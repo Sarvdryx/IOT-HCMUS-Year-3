@@ -1,8 +1,6 @@
-// Dữ liệu trang Live: đọc trạng thái AI từ backend, không có thì chạy mô phỏng.
+// Dữ liệu trang Live: đọc trạng thái AI mới nhất của thiết bị từ backend.
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { liveApi, type EdgePoint, type EdgeState } from '@/api/live'
-import { DEFAULT_THRESHOLDS } from '@/constants/iot'
-import { nextLiveReading } from '@/mocks/liveSimulation'
 import type { Keypoints, PostureReading, PostureStatus } from '@/types/iot'
 
 const POLL_MS = 250
@@ -16,15 +14,14 @@ export function useLiveStream(opts: { historySize?: number } = {}) {
   const history = shallowRef<PostureReading[]>([])
   const paused = ref(false)
   const connected = ref(false)
-  const source = ref<'ai' | 'mock'>('mock')
+  const live = ref(false)
   const device = ref<{ id: string; name: string; owned: boolean } | null>(null)
   const relayPort = ref<number | null>(null)
   let pollTimer: number | undefined
-  let mockTimer: number | undefined
   let lastHistoryAt = 0
-  let sittingOffset = 0
   let controller: AbortController | null = null
   let relaySeenAt = 0
+  let lastOkAt = 0
   let disposed = false
 
   // Thêm số liệu mới vào lịch sử.
@@ -37,11 +34,10 @@ export function useLiveStream(opts: { historySize?: number } = {}) {
     }
   }
 
-  // Sinh một số liệu mô phỏng.
-  function mockTick(): void {
-    if (paused.value || source.value === 'ai') return
-    const prev = reading.value?.source === 'mock' ? reading.value : null
-    push({ ...nextLiveReading(prev, DEFAULT_THRESHOLDS), source: 'mock' })
+  // Xóa số liệu khi thiết bị ngừng gửi dữ liệu.
+  function goOffline(): void {
+    live.value = false
+    reading.value = null
   }
 
   // Đọc trạng thái AI mới nhất từ backend.
@@ -61,14 +57,16 @@ export function useLiveStream(opts: { historySize?: number } = {}) {
           relayPort.value = null
         }
         if (fresh && res.state) {
-          if (source.value !== 'ai') history.value = []
-          source.value = 'ai'
-          push(fromEdge(res.state, res.age_s ?? 0, sittingOffset))
+          if (!live.value) history.value = []
+          live.value = true
+          lastOkAt = Date.now()
+          push(fromEdge(res.state, res.age_s ?? 0))
         } else {
-          source.value = 'mock'
+          goOffline()
         }
       } catch {
-        source.value = 'mock'
+        // Lỗi mạng thoáng qua thì giữ số liệu cũ, chỉ coi là mất kết nối khi quá STALE_S giây không đọc được.
+        if (Date.now() - lastOkAt > STALE_S * 1000) goOffline()
         if (Date.now() - relaySeenAt > RELAY_HOLD_MS) relayPort.value = null
       }
       connected.value = true
@@ -77,26 +75,16 @@ export function useLiveStream(opts: { historySize?: number } = {}) {
   }
 
   onMounted(() => {
-    mockTick()
-    mockTimer = window.setInterval(mockTick, 1000)
     void poll()
   })
   onBeforeUnmount(() => {
     disposed = true
     window.clearTimeout(pollTimer)
-    window.clearInterval(mockTimer)
     controller?.abort()
     connected.value = false
   })
 
-  // Bắt đầu lại phiên ngồi mô phỏng.
-  function resetSession(): void {
-    if (!reading.value) return
-    if (source.value === 'ai') sittingOffset += reading.value.sitting_seconds
-    reading.value = { ...reading.value, sitting_seconds: 0 }
-  }
-
-  return { reading, history, paused, connected, source, device, relayPort, resetSession }
+  return { reading, history, paused, connected, live, device, relayPort }
 }
 
 // Trung điểm của hai điểm.
@@ -133,7 +121,7 @@ function toStatus(s: EdgeState['status']): PostureStatus {
 }
 
 // Đổi trạng thái AI sang số liệu hiển thị.
-function fromEdge(s: EdgeState, ageS: number, sittingOffset: number): PostureReading {
+function fromEdge(s: EdgeState, ageS: number): PostureReading {
   return {
     ts: new Date().toISOString(),
     status: toStatus(s.status),
@@ -142,12 +130,10 @@ function fromEdge(s: EdgeState, ageS: number, sittingOffset: number): PostureRea
     back_angle_deg: 0,
     distance_cm: s.distance_cm,
     confidence: s.confidence,
-    environment: s.led === 'yellow' ? 'poor' : 'ok',
+    environment: s.active_alerts.includes('poor_environment') ? 'poor' : 'ok',
     brightness: Math.round(s.brightness),
-    sitting_seconds: Math.max(0, Math.round(s.sitting_s - sittingOffset)),
     led: s.led,
     keypoints: s.status === 'no_person' ? null : toKeypoints(s.keypoints),
-    source: 'ai',
     ai: {
       status: s.status,
       nose_rel: s.nose_rel,

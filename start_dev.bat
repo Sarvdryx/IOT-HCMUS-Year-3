@@ -75,8 +75,7 @@ start "AIOT-frontend" /min cmd /c "cd /d "%ROOT%frontend" && npm run dev -- --ho
 start "AIOT-typecheck" /min cmd /c "cd /d "%ROOT%frontend" && npx vue-tsc -b > "%ROOT%.devlogs\typecheck.log" 2>&1 && echo TYPECHECK OK>> "%ROOT%.devlogs\typecheck.log" || echo TYPECHECK FAILED>> "%ROOT%.devlogs\typecheck.log""
 
 echo [4/4] Edge AI worker (tu tim ESP32-CAM) ...
-rem --ignore-distance: HC-SR04 dang do sai, xoa co nay khi cam bien da dung
-start "AIOT-edge-worker" /min cmd /c "cd /d "%ROOT%edge" && .venv\Scripts\python scripts\live_posture.py --headless --ignore-distance > "%ROOT%.devlogs\edge_worker.log" 2>&1"
+start "AIOT-edge-worker" /min cmd /c "cd /d "%ROOT%edge" && .venv\Scripts\python scripts\live_posture.py --headless > "%ROOT%.devlogs\edge_worker.log" 2>&1"
 
 echo === STARTED %date% %time% >> "%LOG%"
 timeout /t 6 /nobreak >nul

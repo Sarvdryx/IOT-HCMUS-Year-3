@@ -51,15 +51,16 @@ backend/
 │   │   ├── deps.py             # get_current_user (kiểm tra role + token_version), require_roles(), client_ip
 │   │   ├── cookies.py          # refresh cookie HttpOnly
 │   │   └── v1/endpoints/       # auth · users · wifi · live (edge worker) · monitoring
-│   ├── core/                   # config.py (DB ngoài, SSL, SMTP, Telegram) · security.py · rate_limit.py
+│   ├── core/                   # config.py (DB ngoài, SSL, SMTP, Telegram) · monitoring_config.py · security.py · rate_limit.py
 │   ├── crud/                   # user.py · password_reset.py
 │   ├── models/                 # User, PasswordResetToken, Device, MonitorSettings, PostureReading, Alert
 │   ├── services/               # auth · password · email · notify (SOS) · monitoring · analytics · live_state · servo · wifi
 │   └── scripts/                # wait_for_db · bootstrap · create_admin · seed_demo
 └── tests/
+config/monitoring.toml          # mọi ngưỡng tư thế và cảnh báo, dùng chung cho edge, backend, frontend
 database/                       # stack Postgres riêng, SSL overlay, backup.sh, schema.sql (tham khảo)
 edge/                           # edge AI worker, xem edge/README.md
-├── posture/                    # thư viện AI: features, alert_engine, drowsiness, calibration, camera_finder,
+├── posture/                    # thư viện AI: config, features, alert_engine, drowsiness, calibration, camera_finder,
 │                               # board_output, backend_client, mjpeg_reader, mjpeg_relay, video_source, preview
 ├── scripts/live_posture.py     # edge worker chạy thật (start_dev.bat gọi file này)
 ├── scripts/dataset/            # quay video, trích ảnh, trích đặc trưng, phân tích chọn ngưỡng
@@ -73,9 +74,8 @@ frontend/src/
 │   ├── charts/                 # ColumnChart, LineChart, HeatmapGrid, TimelineStrip (SVG, có tooltip)
 │   ├── analytics/              # AnalyticsPanel (trang Lịch sử)
 │   └── iot/                    # CameraFeed (khung xương), DeviceServoControl, WifiSetup, LedIndicator, MetricBar
-├── composables/                # useLiveStream (dữ liệu edge AI, mô phỏng khi chưa có thiết bị), useAsync, useElementWidth
-├── constants/iot.ts            # nhãn cảnh báo, ngưỡng mặc định
-├── mocks/liveSimulation.ts     # mô phỏng luồng trực tiếp
+├── composables/                # useLiveStream (dữ liệu edge AI), useAsync, useElementWidth
+├── constants/iot.ts            # nhãn cảnh báo
 ├── types/iot.ts                # hợp đồng dữ liệu IoT
 └── views/
     ├── auth/                   # Login, Register, ForgotPassword, ResetPassword
@@ -103,6 +103,8 @@ tools/make_dev_env.py           # tạo .env dev cho start_dev.bat
 | POST | `/api/v1/wifi` · GET `/wifi/logs` · GET `/cameras` | user | Đổi Wi-Fi ESP32-CAM, log UDP, tìm camera trong mạng |
 | GET | `/api/v1/live/state` | user | Trạng thái trực tiếp từ edge AI |
 | GET | `/api/v1/posture/dashboard` · `/history` · `/analytics` | user | Tổng quan, lịch sử theo ngày, phân tích |
+| GET / POST | `/api/v1/focus-sessions` | user | Phiên Pomodoro của một ngày (`?date=`), ghi phiên vừa kết thúc |
+| GET | `/api/v1/raw/readings` · `/raw/readings.csv` · `/raw/alerts` | user | Dữ liệu gốc một ngày (`?date=`): bản ghi 5 giây có phân trang và lọc, CSV, cảnh báo đủ cột |
 | GET | `/api/v1/alerts` · POST `/alerts/{uuid}/ack` · POST `/alerts/ack-all` | user | Cảnh báo, đánh dấu đã xem |
 | GET / PUT | `/api/v1/settings/monitoring` | user | Ngưỡng, còi, người nhận SOS |
 | POST | `/api/v1/settings/monitoring/reset` · PUT `/demo` | user | Về mặc định, bật/tắt chế độ demo |

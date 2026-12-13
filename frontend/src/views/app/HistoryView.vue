@@ -1,4 +1,4 @@
-<!-- Trang Lịch sử: điểm so với kỳ trước, chuỗi ngày đạt, lịch điểm theo ngày kèm nhận xét thói quen, chi tiết ngày và cảnh báo. -->
+<!-- Trang Lịch sử: điểm so với kỳ trước, chuỗi ngày đạt, lịch điểm theo ngày kèm nhận xét thói quen, chi tiết ngày, cảnh báo và dữ liệu gốc. -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { iotApi, type HistoryRange } from '@/api/iot'
@@ -6,6 +6,7 @@ import AlertList from '@/components/alerts/AlertList.vue'
 import AnalyticsPanel from '@/components/analytics/AnalyticsPanel.vue'
 import CalendarHeatmap from '@/components/charts/CalendarHeatmap.vue'
 import DayDetail from '@/components/history/DayDetail.vue'
+import RawDataPanel from '@/components/history/RawDataPanel.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import InsightCard from '@/components/ui/InsightCard.vue'
 import KpiCell from '@/components/ui/KpiCell.vue'
@@ -160,6 +161,8 @@ function exportCsv(): void {
     </div>
 
 
-    <AlertList />
+    <AlertList :day="selected" />
+
+    <RawDataPanel :day="selected" />
   </div>
 </template>

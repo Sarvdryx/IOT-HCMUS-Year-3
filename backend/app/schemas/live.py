@@ -38,7 +38,6 @@ class EdgeState(BaseModel):
     led: LedColor
     buzzer: BuzzerMode = "off"
     active_alerts: list[str] = Field(default_factory=list, max_length=10)
-    sitting_s: float = 0
     calibrated: bool = False
     neck_limit_deg: float | None = None
     nose_limit: float | None = None

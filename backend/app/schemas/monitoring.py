@@ -2,23 +2,24 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field, model_validator
+from pydantic import BaseModel, EmailStr, Field, ValidationInfo, field_validator, model_validator
+
+from app.core.monitoring_config import POMODORO, USER_DEFAULTS, USER_LIMITS
 
 UiStatus = Literal["good", "bad", "away"]
 
 
 # Các trường người dùng chỉnh được trên trang Cài đặt.
 class MonitorSettingsBase(BaseModel):
-    neck_max_deg: float = Field(ge=5, le=90)
-    neck_delta_deg: float = Field(ge=3, le=45)
-    nose_rel_max: float = Field(ge=-1, le=0.5)
-    nose_delta: float = Field(ge=0.02, le=1)
-    bad_hold_s: float = Field(ge=3, le=120)
-    too_close_cm: float = Field(ge=20, le=150)
-    sit_max_min: float = Field(ge=1, le=240)
-    buzzer_after_s: float = Field(ge=3, le=300)
-    slump_sos_s: float = Field(ge=10, le=300)
-    dark_brightness: float = Field(ge=0, le=255)
+    neck_max_deg: float
+    neck_delta_deg: float
+    nose_rel_max: float
+    nose_delta: float
+    bad_hold_s: float
+    too_close_cm: float
+    buzzer_after_s: float
+    slump_sos_s: float
+    dark_brightness: float
     buzzer_enabled: bool
     demo_mode: bool
     sos_email: EmailStr | None = None
@@ -26,9 +27,38 @@ class MonitorSettingsBase(BaseModel):
     sos_ntfy_topic: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{6,64}$")
 
 
-# Dữ liệu cập nhật cài đặt.
+# Dữ liệu cập nhật cài đặt, giới hạn lấy từ config/monitoring.toml.
 class MonitorSettingsUpdate(MonitorSettingsBase):
-    pass
+    # Từ chối giá trị nằm ngoài khoảng cho phép của từng ngưỡng.
+    @field_validator(*USER_LIMITS)
+    @classmethod
+    def _in_range(cls, v: float, info: ValidationInfo) -> float:
+        lim = USER_LIMITS[info.field_name]
+        if not lim["min"] <= v <= lim["max"]:
+            raise ValueError(f"phải nằm trong khoảng {lim['min']:g} đến {lim['max']:g}")
+        return v
+
+
+# Mặc định và giới hạn của một ngưỡng.
+class SettingLimit(BaseModel):
+    default: float
+    min: float
+    max: float
+    step: float
+
+
+# Quy tắc Pomodoro lấy từ config/monitoring.toml.
+class PomodoroRules(BaseModel):
+    focus_default: float
+    focus_min: float
+    focus_max: float
+    focus_step: float
+    break_default: float
+    break_min: float
+    break_max: float
+    break_step: float
+    presets: list[tuple[float, float]]
+    complete_ratio: float
 
 
 # Cài đặt trả về cho trang web.
@@ -44,6 +74,9 @@ class MonitorSettingsRead(MonitorSettingsBase):
     mqtt_connected: bool = False
     mqtt_broker: str = ""
     mqtt_topic: str = ""
+    limits: dict[str, SettingLimit] = Field(default_factory=dict)
+    display: dict[str, float] = Field(default_factory=dict)
+    pomodoro: PomodoroRules = Field(default_factory=lambda: PomodoroRules(**POMODORO))
 
 
 # Bật tắt chế độ demo.
@@ -54,18 +87,16 @@ class DemoToggle(BaseModel):
 # Cài đặt trả về edge worker sau mỗi lần gửi trạng thái.
 class EdgeConfig(BaseModel):
     owned: bool
-    neck_max_deg: float = 30
-    neck_delta_deg: float = 15
-    nose_rel_max: float = -0.18
-    nose_delta: float = 0.175
-    bad_hold_s: float = 10
-    too_close_cm: float = 50
-    sit_max_min: float = 45
-    buzzer_after_s: float = 15
-    slump_sos_s: float = 30
-    dark_brightness: float = 40
-    buzzer_enabled: bool = True
-    demo_mode: bool = False
+    neck_max_deg: float = USER_DEFAULTS["neck_max_deg"]
+    neck_delta_deg: float = USER_DEFAULTS["neck_delta_deg"]
+    nose_rel_max: float = USER_DEFAULTS["nose_rel_max"]
+    nose_delta: float = USER_DEFAULTS["nose_delta"]
+    bad_hold_s: float = USER_DEFAULTS["bad_hold_s"]
+    too_close_cm: float = USER_DEFAULTS["too_close_cm"]
+    buzzer_after_s: float = USER_DEFAULTS["buzzer_after_s"]
+    slump_sos_s: float = USER_DEFAULTS["slump_sos_s"]
+    dark_brightness: float = USER_DEFAULTS["dark_brightness"]
+    buzzer_enabled: bool = USER_DEFAULTS["buzzer_enabled"]
     baseline_neck_deg: float | None = None
     baseline_nose_rel: float | None = None
     calibrate_id: int = 0
@@ -171,21 +202,50 @@ class HourStat(BaseModel):
     alerts: int
 
 
-# Phiên ngồi liên tục trong ngày (ngắt khi vắng quá 2 phút).
-class DaySessions(BaseModel):
+# Phiên tập trung trang web gửi lên khi phiên kết thúc hoặc bị đặt lại.
+class FocusSessionCreate(BaseModel):
+    started_at: datetime
+    ended_at: datetime
+    planned_min: float
+    actual_min: float = Field(ge=0)
+
+    # Kiểm tra thời lượng theo quy tắc Pomodoro và thứ tự hai mốc thời gian.
+    @model_validator(mode="after")
+    def _check(self) -> "FocusSessionCreate":
+        if not POMODORO["focus_min"] <= self.planned_min <= POMODORO["focus_max"]:
+            raise ValueError(f"Thời lượng tập trung phải từ {POMODORO['focus_min']} đến {POMODORO['focus_max']} phút")
+        if self.ended_at < self.started_at:
+            raise ValueError("Thời điểm kết thúc phải sau thời điểm bắt đầu")
+        self.actual_min = min(self.actual_min, self.planned_min)
+        return self
+
+
+# Một phiên tập trung kèm điểm tư thế trong phiên.
+class FocusSessionRead(BaseModel):
+    started_at: datetime
+    ended_at: datetime
+    planned_min: float
+    actual_min: float
+    completed: bool
+    score: int | None
+    good_minutes: float
+    bad_minutes: float
+
+
+# Tổng hợp phiên tập trung trong một ngày.
+class DayFocus(BaseModel):
     count: int
-    longest_min: float | None
-    breaks: int
-    sitting_min: float
-    over_limit: int
-    limit_min: float
+    completed: int
+    focus_min: float
+    score: int | None
+    sessions: list[FocusSessionRead]
 
 
 # Chi tiết một ngày trên trang Lịch sử.
 class DayDetail(BaseModel):
     date: str
     hourly: list[HourStat]
-    sessions: DaySessions
+    focus: DayFocus
     alerts: list[PostureAlertRead]
 
 

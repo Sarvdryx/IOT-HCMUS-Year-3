@@ -1,4 +1,9 @@
-<!-- Pomodoro cho phiên ngồi: đếm ngược tập trung và nghỉ, kiểm tra trước phiên, nhắc khi mỏi, lưu tiến độ trong trình duyệt. -->
+<!-- Pomodoro cho phiên ngồi: đếm ngược tập trung và nghỉ, kiểm tra trước phiên, nhắc khi mỏi, ghi phiên lên backend, đồng bộ giữa các tab. -->
+<script lang="ts">
+// Đã kiểm tra pha hết giờ trong lần tải trang này chưa, giữ qua các lần chuyển trang trong app.
+let checkedThisLoad = false
+</script>
+
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { getErrorMessage } from '@/api/http'
@@ -7,7 +12,7 @@ import AppIcon from '@/components/ui/AppIcon.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 import { FATIGUE_REASON_TEXT, useFatigueMonitor } from '@/composables/useFatigueMonitor'
 import { useToastStore } from '@/stores/toast'
-import type { PostureReading } from '@/types/iot'
+import type { PomodoroRules, PostureReading } from '@/types/iot'
 import { chime, closeAudio, unlockAudio } from '@/utils/chime'
 
 const props = defineProps<{
@@ -17,6 +22,9 @@ const props = defineProps<{
   reading: PostureReading | null
   minDistance: number
   minBrightness: number
+  // Hệ số tua đồng hồ khi bật chế độ demo, bình thường là 1.
+  speed: number
+  rules: PomodoroRules
 }>()
 const toast = useToastStore()
 
@@ -29,14 +37,7 @@ interface Saved {
   endsAt: number | null
   remaining: number
   useBuzzer: boolean
-}
-interface SessionRecord {
-  date: string
-  endedAt: number
-  plannedMin: number
-  actualMin: number
-  earlyByMin: number
-  counted: boolean
+  startedAt: number | null
 }
 interface Check {
   label: string
@@ -45,23 +46,21 @@ interface Check {
 }
 
 const KEY = 'postureai.pomodoro'
-const SESSIONS_KEY = 'postureai.pomodoro.sessions'
-const LIMITS = { focus: { min: 5, max: 120, step: 5 }, break: { min: 1, max: 30, step: 1 } }
-const PRESETS = [
-  { focus: 25, rest: 5 },
-  { focus: 45, rest: 10 },
-  { focus: 50, rest: 10 },
-]
-const COUNT_RATIO = 0.8
-
-// Lấy ngày hôm nay dạng YYYY-MM-DD.
-function today(): string {
-  return new Date().toISOString().slice(0, 10)
+const LOCK = 'postureai.pomodoro.leader'
+const MIN_RECORD_S = 60
+const R = props.rules
+const LIMITS = {
+  focus: { min: R.focus_min, max: R.focus_max, step: R.focus_step },
+  break: { min: R.break_min, max: R.break_max, step: R.break_step },
 }
+const PRESETS = R.presets.map(([focus, rest]) => ({ focus, rest }))
 
-// Đọc trạng thái đồng hồ đã lưu, thiếu thì dùng mặc định 25 và 5 phút.
+// Đọc trạng thái đồng hồ đã lưu, thiếu thì dùng thời lượng mặc định trong config.
 function loadState(): Saved {
-  const base: Saved = { focusMin: 25, breakMin: 5, phase: 'focus', running: false, endsAt: null, remaining: 25 * 60, useBuzzer: true }
+  const base: Saved = {
+    focusMin: R.focus_default, breakMin: R.break_default, phase: 'focus', running: false, endsAt: null,
+    remaining: R.focus_default * 60, useBuzzer: true, startedAt: null,
+  }
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>
     return Object.fromEntries(Object.keys(base).map((k) => [k, raw[k as keyof Saved] ?? base[k as keyof Saved]])) as unknown as Saved
@@ -70,33 +69,31 @@ function loadState(): Saved {
   }
 }
 
-// Đọc danh sách phiên tập trung đã ghi nhận.
-function loadSessions(): SessionRecord[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(SESSIONS_KEY) ?? '[]')
-    return Array.isArray(v) ? (v as SessionRecord[]) : []
-  } catch {
-    return []
-  }
-}
-
 const st = ref<Saved>(loadState())
-const sessions = ref<SessionRecord[]>(loadSessions())
+const doneToday = ref(0)
 const now = ref(Date.now())
 const checks = ref<Check[] | null>(null)
+// Chỉ một tab giữ khóa được tự chuyển pha, ghi phiên, hú còi và theo dõi mỏi; các tab khác chỉ hiển thị.
+const leader = ref(!('locks' in navigator))
 let tick: number | undefined
+let releaseLock: (() => void) | null = null
+const lockAbort = new AbortController()
 
 const total = computed(() => (st.value.phase === 'focus' ? st.value.focusMin : st.value.breakMin) * 60)
-const left = computed(() => (st.value.running && st.value.endsAt ? Math.max(0, Math.round((st.value.endsAt - now.value) / 1000)) : st.value.remaining))
+const left = computed(() => (st.value.running && st.value.endsAt ? Math.max(0, Math.round(((st.value.endsAt - now.value) * props.speed) / 1000)) : st.value.remaining))
 const pct = computed(() => Math.min(100, ((total.value - left.value) / total.value) * 100))
 const clock = computed(() => `${String(Math.floor(left.value / 60)).padStart(2, '0')}:${String(left.value % 60).padStart(2, '0')}`)
 const canBuzz = computed(() => props.deviceOnline && props.buzzerEnabled)
-const doneToday = computed(() => sessions.value.filter((s) => s.date === today() && s.counted).length)
 const resumable = computed(() => !st.value.running && left.value < total.value)
 const failed = computed(() => checks.value?.filter((c) => !c.ok) ?? [])
 
 watch(st, (v) => localStorage.setItem(KEY, JSON.stringify(v)), { deep: true })
-watch(sessions, (v) => localStorage.setItem(SESSIONS_KEY, JSON.stringify(v.slice(-200))), { deep: true })
+watch(() => props.speed, (next, prev) => {
+  const s = st.value
+  if (!s.running || !s.endsAt) return
+  const leftS = Math.max(0, ((s.endsAt - Date.now()) * prev) / 1000)
+  s.endsAt = Date.now() + (leftS * 1000) / next
+})
 
 // Hú còi trên thiết bị nếu người dùng bật và thiết bị đang trực tuyến.
 async function buzz(): Promise<void> {
@@ -124,30 +121,45 @@ const promptLeft = computed(() => (prompt.value ? Math.max(0, Math.ceil((prompt.
 watch(
   () => props.reading,
   (r) => {
-    if (r && props.live && st.value.running && st.value.phase === 'focus' && !prompt.value) fatigue.observe(r)
+    if (r && leader.value && props.live && st.value.running && st.value.phase === 'focus' && !prompt.value) fatigue.observe(r)
   },
 )
 
-// Ghi một phiên tập trung vừa kết thúc, chỉ tính nếu chạy đủ 80% thời lượng.
-function recordFocus(elapsedS: number): void {
-  if (elapsedS <= 0) return
-  const planned = st.value.focusMin
-  sessions.value.push({
-    date: today(),
-    endedAt: Date.now(),
-    plannedMin: planned,
-    actualMin: Math.round((elapsedS / 60) * 10) / 10,
-    earlyByMin: Math.max(0, Math.round(((planned * 60 - elapsedS) / 60) * 10) / 10),
-    counted: elapsedS >= planned * 60 * COUNT_RATIO,
-  })
+// Đếm số phiên đã hoàn thành hôm nay từ backend.
+async function loadDoneToday(): Promise<void> {
+  try {
+    doneToday.value = (await iotApi.focusSessions()).completed
+  } catch {
+    doneToday.value = 0
+  }
 }
 
-// Chuyển sang pha kế tiếp, báo hết giờ và chạy tiếp.
+// Gửi phiên tập trung vừa kết thúc lên backend, bỏ qua phiên dưới một phút và phiên chạy ở chế độ demo.
+function recordFocus(elapsedS: number, endedAt = Date.now()): void {
+  const startedAt = st.value.startedAt
+  st.value.startedAt = null
+  if (!startedAt || elapsedS < MIN_RECORD_S) return
+  if (props.speed > 1) {
+    if (elapsedS >= st.value.focusMin * 60 * R.complete_ratio) doneToday.value += 1
+    return
+  }
+  iotApi.recordFocus({
+    started_at: new Date(startedAt).toISOString(),
+    ended_at: new Date(Math.max(endedAt, startedAt)).toISOString(),
+    planned_min: st.value.focusMin,
+    actual_min: Math.round((elapsedS / 60) * 10) / 10,
+  })
+    .then((s) => { if (s.completed) doneToday.value += 1 })
+    .catch((err) => toast.error(getErrorMessage(err)))
+}
+
+// Chuyển sang pha kế tiếp, báo hết giờ và chạy tiếp, ghi phiên với đúng giờ hết hạn.
 function advance(): void {
+  const endedAt = st.value.endsAt ?? Date.now()
   const next: Phase = st.value.phase === 'focus' ? 'break' : 'focus'
-  if (st.value.phase === 'focus') recordFocus(total.value)
+  if (st.value.phase === 'focus') recordFocus(total.value, endedAt)
   const secs = (next === 'focus' ? st.value.focusMin : st.value.breakMin) * 60
-  Object.assign(st.value, { phase: next, remaining: secs, endsAt: st.value.running ? Date.now() + secs * 1000 : null })
+  Object.assign(st.value, { phase: next, remaining: secs, endsAt: st.value.running ? Date.now() + (secs * 1000) / props.speed : null })
   fatigue.reset(true)
   chime()
   toast.info(next === 'break' ? 'Hết giờ tập trung, đứng dậy nghỉ một chút' : 'Hết giờ nghỉ, quay lại làm việc')
@@ -182,6 +194,7 @@ function preflight(): Check[] {
 function onTick(): void {
   now.value = Date.now()
   fatigue.expire(now.value)
+  if (!leader.value) return
   if (prompt.value && now.value >= prompt.value.endsAt) acceptPause()
   if (st.value.running && st.value.endsAt && now.value >= st.value.endsAt) advance()
 }
@@ -189,7 +202,8 @@ function onTick(): void {
 // Chạy đồng hồ ngay.
 function run(): void {
   checks.value = null
-  Object.assign(st.value, { running: true, endsAt: Date.now() + left.value * 1000 })
+  if (st.value.phase === 'focus' && !st.value.startedAt) st.value.startedAt = Date.now()
+  Object.assign(st.value, { running: true, endsAt: Date.now() + (left.value * 1000) / props.speed })
 }
 
 // Bắt đầu hoặc tiếp tục, kiểm tra trước nếu là phiên tập trung mới.
@@ -242,12 +256,54 @@ function applyPreset(p: { focus: number; rest: number }): void {
   setMinutes('break', p.rest)
 }
 
+// Mở lại trang khi pha đang chạy đã hết giờ lúc mọi tab đều đóng: hủy pha đó, không ghi phiên. Chuyển trang trong app không tính là đóng.
+function dropExpired(): void {
+  const s = st.value
+  if (!s.running || !s.endsAt || Date.now() < s.endsAt) return
+  const wasFocus = s.phase === 'focus'
+  Object.assign(s, { phase: 'focus', running: false, endsAt: null, remaining: s.focusMin * 60, startedAt: null })
+  toast.info(wasFocus ? 'Phiên tập trung đã hết giờ khi trang đóng nên không được tính' : 'Giờ nghỉ đã kết thúc khi trang đóng')
+}
+
+// Nhận trạng thái đồng hồ mà tab khác vừa lưu.
+function onStorage(e: StorageEvent): void {
+  if (e.key !== KEY) return
+  const before = st.value.phase
+  st.value = loadState()
+  if (before !== st.value.phase) void loadDoneToday()
+}
+
 onMounted(() => {
+  void loadDoneToday()
+  window.addEventListener('storage', onStorage)
+  // Chỉ lần gắn đầu tiên sau khi tải trang mới được hủy pha hết giờ.
+  const freshLoad = !checkedThisLoad
+  checkedThisLoad = true
+  // Nhận vai tab chính, kiểm tra pha hết giờ nếu đây là tab đầu tiên mở lại.
+  const lead = (first: boolean) => new Promise<void>((resolve) => {
+    if (first) dropExpired()
+    leader.value = true
+    releaseLock = resolve
+    onTick()
+  })
+  if ('locks' in navigator) {
+    navigator.locks
+      .request(LOCK, { ifAvailable: true }, (lock) => (lock ? lead(freshLoad) : 'busy'))
+      .then((r) => {
+        if (r === 'busy') return navigator.locks.request(LOCK, { signal: lockAbort.signal }, () => lead(false))
+      })
+      .catch(() => undefined)
+  } else if (freshLoad) {
+    dropExpired()
+  }
   onTick()
   tick = window.setInterval(onTick, 250)
 })
 onBeforeUnmount(() => {
   window.clearInterval(tick)
+  window.removeEventListener('storage', onStorage)
+  lockAbort.abort()
+  releaseLock?.()
   closeAudio()
 })
 </script>
@@ -259,6 +315,7 @@ onBeforeUnmount(() => {
         <span class="size-2 rounded-md" :class="st.phase === 'focus' ? 'bg-ink' : 'bg-safe'" />
         {{ st.phase === 'focus' ? 'Tập trung' : 'Nghỉ giải lao' }}
         <span class="text-muted">· {{ st.running ? 'đang chạy' : 'tạm dừng' }}</span>
+        <span v-if="speed > 1" class="num text-alert">· Demo ×{{ speed }}</span>
       </p>
       <p class="num mt-4 text-6xl font-semibold tracking-tight text-ink" aria-live="off">{{ clock }}</p>
       <div class="mt-5 h-1.5 bg-subtle">

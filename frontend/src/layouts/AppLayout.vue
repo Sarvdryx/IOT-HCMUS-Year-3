@@ -3,12 +3,13 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getErrorMessage } from '@/api/http'
-import { iotApi } from '@/api/iot'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AppLogo from '@/components/ui/AppLogo.vue'
 import { useAlertFeedStore } from '@/stores/alertFeed'
 import { useAuthStore } from '@/stores/auth'
+import { useMonitorSettingsStore } from '@/stores/monitorSettings'
 import { useToastStore } from '@/stores/toast'
+import { demoSummary } from '@/utils/demo'
 
 const auth = useAuthStore()
 const toast = useToastStore()
@@ -22,15 +23,15 @@ const collapsed = ref(localStorage.getItem(COLLAPSE_KEY) === '1')
 watch(collapsed, (v) => localStorage.setItem(COLLAPSE_KEY, v ? '1' : '0'))
 
 const alertFeed = useAlertFeedStore()
+const monitorSettings = useMonitorSettingsStore()
 
 // Phím Ctrl Shift D bật tắt chế độ demo.
 async function onKey(e: KeyboardEvent): Promise<void> {
   if (!(e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'd')) return
   e.preventDefault()
   try {
-    const current = await iotApi.settings()
-    const next = await iotApi.setDemo(!current.demo_mode)
-    toast.info(next.demo_mode ? 'Đã BẬT chế độ demo: thời gian ngồi tua nhanh ×90 (45 phút ≈ 30 giây)' : 'Đã TẮT chế độ demo')
+    const next = await monitorSettings.toggleDemo()
+    toast.info(next.demo_mode ? `Đã BẬT chế độ demo: ${demoSummary(next).toLowerCase()}` : 'Đã TẮT chế độ demo')
   } catch (err) {
     toast.error(getErrorMessage(err))
   }

@@ -1,6 +1,9 @@
 // Gọi API giám sát: thiết bị, servo, dashboard, lịch sử, phân tích, cảnh báo, cài đặt.
 import { http } from './http'
-import type { AlertDay, AnalyticsData, DailySummary, DashboardData, DayDetail, Device, MonitorSettings, PostureAlert } from '@/types/iot'
+import type {
+  AiStatus, AlertDay, AlertRow, AnalyticsData, DailySummary, DashboardData, DayDetail, DayFocus, Device, FocusSession,
+  MonitorSettings, PostureAlert, ReadingPage,
+} from '@/types/iot'
 
 // Số ngày của trang Lịch sử.
 export type HistoryRange = 'week' | 'month' | 'quarter'
@@ -10,7 +13,7 @@ export type ServoDirection = 'up' | 'down' | 'left' | 'right'
 export type MonitorSettingsInput = Omit<
   MonitorSettings,
   | 'baseline_neck_deg' | 'baseline_nose_rel' | 'calibrated_at' | 'calibration_pending' | 'telegram_enabled' | 'email_enabled'
-  | 'ntfy_server' | 'mqtt_enabled' | 'mqtt_connected' | 'mqtt_broker' | 'mqtt_topic'
+  | 'ntfy_server' | 'mqtt_enabled' | 'mqtt_connected' | 'mqtt_broker' | 'mqtt_topic' | 'limits' | 'display' | 'pomodoro'
 >
 
 export const iotApi = {
@@ -21,6 +24,17 @@ export const iotApi = {
   day: async (date: string): Promise<DayDetail> => (await http.get<DayDetail>('/posture/day', { params: { date } })).data,
   analytics: async (range: HistoryRange): Promise<AnalyticsData> =>
     (await http.get<AnalyticsData>('/posture/analytics', { params: { range } })).data,
+  // Phiên Pomodoro của một ngày, bỏ trống là hôm nay.
+  focusSessions: async (date?: string): Promise<DayFocus> =>
+    (await http.get<DayFocus>('/focus-sessions', { params: date ? { date } : undefined })).data,
+  // Dữ liệu gốc của một ngày cho bảng xem chi tiết.
+  rawReadings: async (date: string, offset: number, limit: number, status?: AiStatus): Promise<ReadingPage> =>
+    (await http.get<ReadingPage>('/raw/readings', { params: { date, offset, limit, status } })).data,
+  rawReadingsCsv: async (date: string): Promise<Blob> =>
+    (await http.get<Blob>('/raw/readings.csv', { params: { date }, responseType: 'blob' })).data,
+  rawAlerts: async (date: string): Promise<AlertRow[]> => (await http.get<AlertRow[]>('/raw/alerts', { params: { date } })).data,
+  recordFocus: async (s: { started_at: string; ended_at: string; planned_min: number; actual_min: number }): Promise<FocusSession> =>
+    (await http.post<FocusSession>('/focus-sessions', s)).data,
 
   alerts: async (date?: string): Promise<PostureAlert[]> =>
     (await http.get<PostureAlert[]>('/alerts', { params: date ? { date } : undefined })).data,

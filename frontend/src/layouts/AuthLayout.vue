@@ -29,7 +29,7 @@ const specs = [
       <div class="mt-16 max-w-xl">
         <p class="eyebrow">Smart Posture & Health Monitoring</p>
         <h2 class="mt-4 text-3xl leading-tight font-semibold tracking-tight text-ink">
-          Tư thế ngồi, được đo bằng dữ liệu —<br />không phải bằng cảm giác
+          Camera và cảm biến theo dõi tư thế ngồi,<br />phân tích và cảnh báo theo thời gian thực
         </h2>
       </div>
 

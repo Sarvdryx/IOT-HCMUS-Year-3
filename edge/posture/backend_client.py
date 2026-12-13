@@ -16,7 +16,7 @@ EDGE_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_POST = "http://127.0.0.1:8000/api/v1/edge/state"
 KP_INDEX = {"nose": 0, "l_ear": 7, "r_ear": 8, "l_shoulder": 11, "r_shoulder": 12, "l_hip": 23, "r_hip": 24}
 CONFIG_TO_PARAMS = ("neck_max_deg", "neck_delta_deg", "nose_rel_max", "nose_delta")
-CONFIG_TO_ENGINE = ("bad_hold_s", "too_close_cm", "sit_max_min", "buzzer_after_s", "slump_sos_s", "dark_brightness")
+CONFIG_TO_ENGINE = ("bad_hold_s", "too_close_cm", "buzzer_after_s", "slump_sos_s", "dark_brightness")
 
 
 # Đọc biến cấu hình từ môi trường, không có thì lấy trong backend/.env.
@@ -111,7 +111,7 @@ def state_payload(r, d, params: PostureParams, distance: float, fps: float, sour
         "shoulder_tilt_deg": rnd(r.shoulder_tilt_deg, 1), "nose_rel": rnd(r.nose_rel, 3),
         "shoulder_width": rnd(r.shoulder_width, 3), "brightness": round(min(max(r.brightness, 0), 255), 1),
         "confidence": round(min(max(r.confidence, 0), 1), 3), "distance_cm": distance or None,
-        "led": d.led, "buzzer": d.buzzer, "active_alerts": d.active, "sitting_s": round(d.sitting_s, 1),
+        "led": d.led, "buzzer": d.buzzer, "active_alerts": d.active,
         "calibrated": params.calibrated, "neck_limit_deg": round(params.neck_limit(), 1),
         "nose_limit": round(params.nose_limit(), 3), "keypoints": kps,
         "inference_ms": round(r.inference_ms, 1), "fps": round(fps, 1), "camera_fps": round(camera_fps, 1),
@@ -130,7 +130,6 @@ def apply_config(cfg: dict, params: PostureParams, engine: AlertEngine, keep_bas
         if k in cfg:
             setattr(engine.th, k, float(cfg[k]))
     engine.buzzer_enabled = bool(cfg.get("buzzer_enabled", True))
-    engine.speed = 90.0 if cfg.get("demo_mode") else 1.0
     if not keep_baseline:
         params.baseline_neck_deg = cfg.get("baseline_neck_deg")
         params.baseline_nose_rel = cfg.get("baseline_nose_rel")
