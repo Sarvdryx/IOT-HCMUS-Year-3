@@ -27,7 +27,10 @@ def main() -> None:
         f"JWT_SECRET_KEY={secrets.token_hex(32)}\nCOOKIE_SECURE=false\n"
         f"FIRST_ADMIN_EMAIL=admin@example.com\nFIRST_ADMIN_USERNAME=admin\nFIRST_ADMIN_PASSWORD={admin_pw}\n"
         f"UVICORN_WORKERS=1\nWIFI_LOG_PORT=4210\nEDGE_TOKEN={secrets.token_hex(24)}\n"
-        "APP_TIMEZONE=Asia/Ho_Chi_Minh\nTELEGRAM_BOT_TOKEN=\n", encoding="utf-8")
+        "APP_TIMEZONE=Asia/Ho_Chi_Minh\nTELEGRAM_BOT_TOKEN=\n"
+        "# MQTT: broker cong cong, dien thoai nhan duoc o moi mang (ai cung doc duoc, chi de demo)\nMQTT_HOST=broker.hivemq.com\nMQTT_PORT=1883\nMQTT_TLS=false\n"
+        "# Gmail: SMTP_HOST=smtp.gmail.com, SMTP_USER=<ban>@gmail.com, SMTP_PASSWORD=<App Password 16 ky tu>\n"
+        "SMTP_HOST=\nSMTP_PORT=587\nSMTP_USER=\nSMTP_PASSWORD=\nSMTP_FROM=PostureAI <no-reply@example.com>\n", encoding="utf-8")
     print(f"Created {db_env.relative_to(ROOT)} and {be_env.relative_to(ROOT)}")
     print("Admin login: admin / see FIRST_ADMIN_PASSWORD in backend/.env")
 

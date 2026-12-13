@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import logging
+import socket
 from typing import Any
 from uuid import uuid4
 
@@ -13,6 +14,8 @@ from app.core.config import settings
 logger = logging.getLogger("app.mqtt")
 
 ONLINE_TOPIC = "backend/online"
+LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+DOCKER_HOSTS = {"mosquitto", "host.docker.internal"}
 
 
 # Topic đầy đủ từ phần đuôi.
@@ -28,6 +31,36 @@ def user_key(user_id: int) -> str:
 # Topic gốc của người dùng, ví dụ postureai/3f9c0a1b2d4e5f60.
 def user_topic(user_id: int) -> str:
     return topic(user_key(user_id))
+
+
+# IP LAN của máy đang chạy backend (đường ra mặc định), None nếu không có mạng.
+def _lan_ip() -> str | None:
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))  # UDP connect không gửi gói nào, chỉ chọn card mạng
+            ip = s.getsockname()[0]
+    except OSError:
+        try:
+            ip = socket.gethostbyname(socket.gethostname())  # mạng không có gateway (hotspot offline)
+        except OSError:
+            return None
+    return None if ip.startswith("127.") else ip
+
+
+# Địa chỉ host:port mà điện thoại dùng để kết nối broker; chuỗi rỗng nếu không tự xác định được.
+def public_broker() -> str:
+    if not settings.mqtt_enabled:
+        return ""
+    port = settings.MQTT_PORT
+    if settings.MQTT_PUBLIC_HOST:
+        return f"{settings.MQTT_PUBLIC_HOST}:{port}"
+    host = (settings.MQTT_HOST or "").lower()
+    if host in LOOPBACK_HOSTS:
+        ip = _lan_ip()
+        return f"{ip}:{port}" if ip else ""
+    if host in DOCKER_HOSTS:
+        return ""  # tên nội bộ của Docker, điện thoại không phân giải được: cần MQTT_PUBLIC_HOST
+    return f"{settings.MQTT_HOST}:{port}"
 
 
 # Kết nối MQTT dùng chung, tự kết nối lại khi mất mạng.

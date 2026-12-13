@@ -3,6 +3,7 @@
 **FastAPI + PostgreSQL** (async SQLAlchemy, Alembic, JWT, RBAC) · **Vue 3 + Vite + Pinia + Tailwind v4** · **Docker Compose**.
 Database được **host riêng** (VPS riêng hoặc Supabase/Neon) — xem [`database/README.md`](database/README.md).
 Quy tắc giao diện: [`CLAUDE.md`](CLAUDE.md).
+Thông báo khẩn cấp (Mail, ntfy, MQTT) cho cả nhóm: [`docs/HUONG_DAN_THONG_BAO.md`](docs/HUONG_DAN_THONG_BAO.md).
 
 ## Chạy ở máy local
 

@@ -1,0 +1,16 @@
+# Broker Mosquitto cho môi trường dev (start_dev.bat). Điện thoại trong cùng LAN kết nối tới IP-máy-này:1883.
+name: aiot-dev-mqtt
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "${MQTT_BIND_ADDRESS:-0.0.0.0}:${MQTT_PORT:-1883}:1883"
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mqttdata:/mosquitto/data
+
+volumes:
+  mqttdata:
+    name: aiot-dev_mqttdata

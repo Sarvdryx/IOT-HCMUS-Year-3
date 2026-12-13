@@ -28,7 +28,13 @@ async function copy(text: string): Promise<void> {
   <InsightCard title="MQTT" :meta="store.full?.mqtt_enabled ? (store.full.mqtt_connected ? 'Đã kết nối' : 'Chưa kết nối') : undefined">
     <SkeletonBlock v-if="!store.full" height="10rem" />
     <template v-else-if="store.full.mqtt_enabled">
-      <p class="text-[13px] text-muted">Broker <span class="num text-ink">{{ store.full.mqtt_broker }}</span></p>
+      <div v-if="store.full.mqtt_broker" class="flex items-center justify-between gap-4">
+        <p class="text-[13px] text-muted">Broker <span class="num text-ink">{{ store.full.mqtt_broker }}</span></p>
+        <button type="button" class="btn-ghost shrink-0 text-xs" @click="copy(store.full.mqtt_broker)">Chép</button>
+      </div>
+      <p v-else class="text-[13px] leading-relaxed text-muted">
+        Chưa biết địa chỉ broker cho điện thoại. Đặt <span class="num text-ink">MQTT_PUBLIC_HOST</span> là IP máy chủ trong <span class="num text-ink">.env</span>
+      </p>
       <ul class="mt-4 divide-y divide-line border-y border-line">
         <li v-for="t in MQTT_TOPICS" :key="t.sub" class="flex items-center justify-between gap-4 py-2.5">
           <div class="min-w-0">
@@ -39,8 +45,9 @@ async function copy(text: string): Promise<void> {
         </li>
       </ul>
       <p class="mt-4 text-xs leading-relaxed text-muted">
-        Dùng app IoT MQTT Panel trên Android hoặc MQTTool trên iOS, thêm broker ở trên rồi subscribe các topic.
-        Topic <span class="num">{{ store.full.mqtt_topic }}/#</span> nhận tất cả
+        Dùng app IoT MQTT Panel trên Android hoặc MQTTool trên iOS,
+        thêm broker ở trên rồi subscribe các topic. Topic <span class="num">{{ store.full.mqtt_topic }}/#</span> nhận tất cả.
+        Bật thông báo cho topic <span class="num">sos</span> và cho app chạy nền để điện thoại báo ngay khi có người gục xuống bàn
       </p>
     </template>
     <p v-else class="text-sm leading-relaxed text-muted">

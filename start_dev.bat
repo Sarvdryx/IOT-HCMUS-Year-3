@@ -49,6 +49,8 @@ if errorlevel 1 (
 pushd database
 docker compose -p aiot-dev -f docker-compose.yml -f docker-compose.dev.yml up -d >> "%LOG%" 2>&1 || ( popd & echo [ERROR] docker compose database >> "%LOG%" & goto fail )
 popd
+rem MQTT: backend\.env cu chua co thi dung broker cong cong broker.hivemq.com (xem docs/HUONG_DAN_THONG_BAO.md)
+findstr /b /c:"MQTT_HOST=" backend\.env >nul 2>&1 || ( (echo.& echo MQTT_HOST=broker.hivemq.com& echo MQTT_PORT=1883& echo MQTT_TLS=false) >> backend\.env )
 
 echo [2/4] Backend (lan dau cai thu vien ~2-3 phut) ...
 pushd backend
@@ -67,9 +69,8 @@ start "AIOT-backend" /min cmd /c "cd /d "%ROOT%backend" && .venv\Scripts\python 
 
 echo [3/4] Frontend (lan dau npm install ~1-2 phut) ...
 pushd frontend
-if not exist node_modules (
-  call npm install >> "%LOG%" 2>&1
-)
+rem Luon chay npm install de nhan thu vien moi sau khi pull (nhanh neu da du)
+call npm install --no-audit --no-fund >> "%LOG%" 2>&1
 popd
 start "AIOT-frontend" /min cmd /c "cd /d "%ROOT%frontend" && npm run dev -- --host > "%ROOT%.devlogs\frontend.log" 2>&1"
 start "AIOT-typecheck" /min cmd /c "cd /d "%ROOT%frontend" && npx vue-tsc -b > "%ROOT%.devlogs\typecheck.log" 2>&1 && echo TYPECHECK OK>> "%ROOT%.devlogs\typecheck.log" || echo TYPECHECK FAILED>> "%ROOT%.devlogs\typecheck.log""

@@ -81,7 +81,7 @@ def settings_read(ms: MonitorSettings) -> MonitorSettingsRead:
         ntfy_server=app_settings.NTFY_SERVER,
         mqtt_enabled=mqtt.publisher.enabled,
         mqtt_connected=mqtt.publisher.connected,
-        mqtt_broker=f"{app_settings.MQTT_HOST}:{app_settings.MQTT_PORT}" if app_settings.mqtt_enabled else "",
+        mqtt_broker=mqtt.public_broker(),
         mqtt_topic=mqtt.user_topic(ms.user_id) if app_settings.mqtt_enabled else "",
         limits=USER_LIMITS,
         display=DISPLAY,

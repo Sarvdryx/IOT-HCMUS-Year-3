@@ -71,6 +71,8 @@ class Settings(BaseSettings):
     MQTT_PASSWORD: str | None = None
     MQTT_TLS: bool = False
     MQTT_TOPIC_PREFIX: str = Field(default="postureai", pattern=r"^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$")
+    # Địa chỉ broker hiển thị cho điện thoại; để trống thì tự lấy IP LAN của máy khi broker chạy cùng máy.
+    MQTT_PUBLIC_HOST: str | None = None
 
     FIRST_ADMIN_EMAIL: str | None = None
     FIRST_ADMIN_USERNAME: str = "admin"
@@ -87,7 +89,7 @@ class Settings(BaseSettings):
     # Đổi chuỗi rỗng thành None.
     @field_validator(
         "DATABASE_URL", "SMTP_HOST", "DB_SSL_ROOT_CERT", "FIRST_ADMIN_EMAIL",
-        "NTFY_TOKEN", "MQTT_HOST", "MQTT_USER", "MQTT_PASSWORD", mode="before",
+        "NTFY_TOKEN", "MQTT_HOST", "MQTT_USER", "MQTT_PASSWORD", "MQTT_PUBLIC_HOST", mode="before",
     )
     @classmethod
     def _empty_to_none(cls, v: Any) -> Any:
