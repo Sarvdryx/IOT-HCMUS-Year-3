@@ -34,33 +34,33 @@ Nhóm chia công việc thành 3 vai trò, mỗi vai trò phụ trách trọn v�
 \hline
 1 & Luồng Thiết bị $\rightarrow$ Web: hình ảnh & Lập trình ESP32-CAM kết nối Wi-Fi, chụp ảnh và gửi lên máy chủ & SV1 & 8\% \\
 \hline
-2 & Luồng Thiết bị $\rightarrow$ Web: khoảng cách & Đọc HC-SR04, lọc nhiễu, gửi dữ liệu lên máy chủ & SV1 & 4\% \\
+2 & Luồng Thiết bị $\rightarrow$ Web: khoảng cách & Đọc HC-SR04, lọc nhiễu và trả số đo cho Edge AI qua phản hồi HTTP & SV1 & 4\% \\
 \hline
-3 & Luồng Web $\rightarrow$ Thiết bị: đèn LED & Nút điều khiển trên web, API gửi lệnh, firmware nhận lệnh đổi màu LED & SV2 & 5\% \\
+3 & Luồng Edge AI $\rightarrow$ Thiết bị: đèn LED & Edge AI gửi lệnh, firmware đổi màu LED và web hiển thị trạng thái & SV2 & 5\% \\
 \hline
-4 & Luồng Web $\rightarrow$ Thiết bị: Pan-Tilt & Điều khiển 2 servo từ web, giới hạn góc, lưu góc mặc định & SV2 & 5\% \\
+4 & Luồng Web $\rightarrow$ Thiết bị: Pan-Tilt & Điều khiển 2 servo từ web, giới hạn góc và đặt góc mặc định trong firmware & SV2 & 5\% \\
 \hline
-5 & Luồng Web $\rightarrow$ Thiết bị: còi & Nút điều khiển trên web, firmware nhận lệnh và phát âm báo & SV3 & 5\% \\
+5 & Luồng Edge AI $\rightarrow$ Thiết bị: còi & Firmware phát âm báo theo lệnh Edge AI, web có tùy chọn bật/tắt còi nhắc nhở & SV3 & 5\% \\
 \hline
 6 & Lắp ráp phần cứng & Mua linh kiện, đi dây, cấp nguồn, làm vỏ hộp & SV2 & 5\% \\
 \hline
 \multicolumn{5}{|l|}{\textbf{Yêu cầu nâng cao}} \\
 \hline
-7 & Backend máy chủ & FastAPI, kiến trúc API, nhận dữ liệu thiết bị, WebSocket thời gian thực & SV1 & 8\% \\
+7 & Backend máy chủ & FastAPI nhận dữ liệu từ Edge AI và cung cấp API HTTP để web đọc trạng thái định kỳ & SV1 & 8\% \\
 \hline
-8 & Frontend website & Giao diện Vue.js: dashboard, giám sát trực tiếp, điều khiển, lịch sử, cài đặt & SV1 & 8\% \\
+8 & Frontend website & Giao diện Vue.js gồm Giám sát (camera, servo, Pomodoro), Lịch sử và Cài đặt & SV1 & 8\% \\
 \hline
-9 & Bảo mật hệ thống & Đăng ký/đăng nhập, mã hóa mật khẩu, quên/đổi mật khẩu, mỗi tài khoản chỉ truy cập dữ liệu của mình & SV1 & 5\% \\
+9 & Bảo mật hệ thống & Đăng ký, đăng nhập, băm mật khẩu bằng bcrypt, quên/đổi mật khẩu và giới hạn lịch sử theo tài khoản & SV1 & 5\% \\
 \hline
 10 & Lưu trữ dữ liệu & Thiết kế bảng dữ liệu (tư thế, cảnh báo, thiết bị, ngưỡng), lưu lịch sử & SV2 & 5\% \\
 \hline
-11 & Hiển thị thống kê & Biểu đồ, bảng lịch sử theo ngày/tuần trên web & SV2 & 5\% \\
+11 & Hiển thị thống kê & Tổng quan theo kỳ 7, 30 hoặc 90 ngày, chi tiết theo ngày và xuất CSV & SV2 & 5\% \\
 \hline
 12 & AI nhận diện tư thế & Chọn/huấn luyện mô hình, tính góc cổ/vai, phân loại tư thế, đánh giá độ chính xác & SV3 & 14\% \\
 \hline
 13 & Logic cảnh báo & Đếm thời gian ngồi, kết hợp AI + khoảng cách, hiệu chỉnh tư thế chuẩn, ngưỡng do người dùng tùy chỉnh, chế độ demo & SV3 & 6\% \\
 \hline
-14 & Thông báo khẩn cấp & Phát hiện gục xuống bàn, gửi Telegram/Email cho người thân & SV3 & 5\% \\
+14 & Thông báo khẩn cấp & Phát hiện dấu hiệu gục xuống bàn, cấu hình và gửi thử email hoặc ntfy trên web & SV3 & 5\% \\
 \hline
 15 & Triển khai hệ thống & Docker Compose, đưa lên VPS, cấu hình tên miền/HTTPS; chuẩn bị chế độ chạy LAN trên laptop cho buổi demo & SV3 & 4\% \\
 \hline

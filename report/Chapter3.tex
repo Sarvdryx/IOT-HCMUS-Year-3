@@ -30,7 +30,7 @@ Bảng \ref{tab:thietbi} liệt kê toàn bộ linh kiện và thiết bị đi�
 \hline
 3 & Động cơ Servo SG90 & 2 & cái & Dùng để điều khiển chuyển động xoay ngang (Pan) và xoay dọc (Tilt). & \href{https://hshop.vn/dong-co-rc-servo-9g}{Servo SG90} & 42.000 & 84.000 \\
 \hline
-4 & Nguồn điện 5V AC/DC Adapter & 1 & cái & Cung cấp nguồn điện DC 5V ổn định cho ESP32-CAM và các động cơ servo. & \href{https://hshop.vn/nguon-power-adaptor-ac-dc-5v-2a}{Nguồn} & 25.000 & 25.000 \\
+4 & Nguồn điện 5V AC/DC Adapter & 1 & cái & Cung cấp nguồn điện DC 5V ổn định cho ESP32-CAM và các động cơ servo. & \href{https://shopee.vn/Ngu%E1%BB%93n-Adapter-5v1a-5a-5.5-2.5-3.5-1.7-Micro-US-D%C3%B9ng-cho-camera-wifi-box-TV-...-i.176532164.48909888562?extraParams=%7B%22display_model_id%22%3A375871079395%2C%22model_selection_logic%22%3A3%7D&image_ids=vn-11134207-81ztc-mnsad8a8w35x08}{Nguồn} & 125.000 & 125.000 \\
 \hline
 5 & Breadboard 400 lỗ & 1 & cái & Đi dây các linh kiện và nguồn & \href{https://hshop.vn/bang-thu-mach-solderless-breadboard-400-point}{Breadboard} & 20.000 & 20.000 \\
 \hline
@@ -44,7 +44,7 @@ Bảng \ref{tab:thietbi} liệt kê toàn bộ linh kiện và thiết bị đi�
 \hline
 10 & Điện trở 1\,k$\Omega$ & 1 & cái & Hạn dòng chân B của transistor điều khiển còi & \href{https://www.thegioiic.com/dien-tro-1-kohm-1-4w-1-5-vong-mau}{1k$\Omega$} & 64 & 64 \\
 \hline
-11 & Điện trở 220\,$\Omega$ & 3 & cái & Hạn dòng cho 3 LED (khoảng 4\,mA mỗi LED ở 3,3V) & \href{https://www.thegioiic.com/dien-tro-220-ohm-1-4w-1-5-vong-mau}{220$\Omega$} & 64 & 192 \\
+11 & Điện trở 1\,k$\Omega$ & 3 & cái & Hạn dòng cho 3 LED (khoảng 0,9\,mA mỗi LED) & \href{https://www.thegioiic.com/dien-tro-1-kohm-1-4w-1-5-vong-mau}{1k$\Omega$} & 64 & 192 \\
 \hline
 12 & Điện trở 10\,k$\Omega$ & 6 & cái & Giúp ổn định mức tín hiệu và điều chỉnh điện áp & \href{https://www.thegioiic.com/dien-tro-10-kohm-1-4w-5-4-vong-mau}{10k$\Omega$} & 55 & 330 \\
 \hline
@@ -62,11 +62,11 @@ Bảng \ref{tab:thietbi} liệt kê toàn bộ linh kiện và thiết bị đi�
 \hline
 19 & Cảm biến siêu âm HC-SR04 & 1 & cái & Đo khoảng cách từ người ngồi đến thiết bị; input bổ sung để tăng độ tin cậy dự đoán. & \href{https://hshop.vn/cam-bien-sieu-am-srf04}{Ultrasonic} & 27.000 & 27.000 \\
 \hline
-20 & Đèn LED 5\,mm (xanh, vàng, đỏ) & 3 & cái & Hiển thị cảnh báo (Xanh: ngồi đúng; Vàng: môi trường kém; Đỏ: ngồi sai/quá gần/quá lâu). & \href{https://www.thegioiic.com/led-xanh-la-5mm-chan-dai}{Xanh}, \href{https://www.thegioiic.com/led-vang-5mm-chan-dai}{Vàng}, \href{https://www.thegioiic.com/led-do-5mm-chan-dai}{Đỏ} & 285 & 855 \\
+20 & Đèn LED 5\,mm (xanh, vàng, đỏ) & 3 & cái & Hiển thị trạng thái giám sát và cảnh báo theo Bảng~\ref{tab:canhbao}. & \href{https://www.thegioiic.com/led-xanh-la-5mm-chan-dai}{Xanh}, \href{https://www.thegioiic.com/led-vang-5mm-chan-dai}{Vàng}, \href{https://www.thegioiic.com/led-do-5mm-chan-dai}{Đỏ} & 285 & 855 \\
 \hline
 21 & Buzzer (Còi chíp) & 1 & cái & Phát âm thanh bíp bíp nhắc nhở. & \href{https://hshop.vn/coi-buzzer-5vdc}{Buzzer} & 5.000 & 5.000 \\
 \hline
-\multicolumn{7}{|r|}{\textbf{Tổng cộng}} & \textbf{634.349} \\
+\multicolumn{7}{|r|}{\textbf{Tổng cộng}} & \textbf{734.349} \\
 \hline
 \end{longtable}
 }
@@ -130,8 +130,8 @@ Bảng \ref{tab:thietbi} liệt kê toàn bộ linh kiện và thiết bị đi�
     \caption{Góc nhìn từ trên xuống của thiết bị}
     \label{fig:top}
 \end{figure}
-Thiết bị có phần đế dạng hộp chữ nhật, phía trên bố trí cụm camera ESP32-CAM gắn trên khung Pan-Tilt. Phần đế dự kiến được làm từ \textbf{bìa carton} gấp và gia cố thành hộp, hoặc tận dụng \textbf{hộp nhựa có sẵn đã bỏ nắp}.
-Phần đế sẽ được đục lỗ để đi dây của các linh kiện như servo và mạch ESP32-CAM cho thuận tiện và đảm bảo sự gọn gàng, thẩm mỹ. Thiết bị được đặt trên mặt bàn, lệch sang một bên và hướng camera chéo khoảng 45$^\circ$ về phía người ngồi, sao cho quan sát được đường nối tai -- vai và phần thân. Vị trí đặt cần bằng phẳng, không vướng đồ dùng và chừa đủ khoảng trống cho camera xoay ngang, dọc.
+Thiết bị có phần đế dạng hộp chữ nhật, phía trên bố trí cụm camera ESP32-CAM gắn trên khung Pan-Tilt. Phần đế dự kiến được làm từ \textbf{bìa carton} gấp và gia cố thành hộp, hoặc tận dụng \textbf{hộp nhựa có sẵn}.
+Phần đế sẽ được đục lỗ để đi dây của các linh kiện như servo và mạch ESP32-CAM cho thuận tiện và đảm bảo sự gọn gàng, thẩm mỹ. Thiết bị được đặt trên mặt bàn, lệch sang một bên và hướng camera về phía người ngồi, sao cho quan sát được đường nối tai -- vai và phần thân. Vị trí đặt cần bằng phẳng, không vướng đồ dùng và chừa đủ khoảng trống cho camera xoay ngang, dọc.
 
 \section{Bản vẽ phác thảo cấu trúc bên trong}
 
@@ -146,7 +146,7 @@ Phần đế sẽ được đục lỗ để đi dây của các linh kiện nh�
     \label{fig:in}
 \end{figure}
 
-\textit{Ghi chú:} Hình \ref{fig:in} mô tả cấu trúc bên trong đế của thiết bị, nơi đặt breadboard để đấu nối các linh kiện điện tử, đồng thời còn là không gian đi dây
+Bên trong cấu trúc đế của thiết bị là nơi đặt breadboard để đấu nối các linh kiện điện tử, đồng thời còn là không gian đi dây
 để đảm bảo tính thẩm mỹ cho thiết bị.
 
 \begin{figure}[H]
@@ -156,7 +156,7 @@ Phần đế sẽ được đục lỗ để đi dây của các linh kiện nh�
         height=9cm,
         keepaspectratio
     ]{images/sodomach.png}
-    \caption{Sơ đồ mạch (dự kiến) kết nối các linh kiện}
+    \caption{Sơ đồ mạch kết nối các linh kiện}
     \label{fig:sodomach}
 \end{figure}
 
@@ -170,7 +170,7 @@ Phần đế sẽ được đục lỗ để đi dây của các linh kiện nh�
     >{\raggedright\arraybackslash}p{0.18\textwidth}|
     >{\raggedright\arraybackslash}p{\dimexpr0.60\textwidth-6\tabcolsep-4\arrayrulewidth\relax}|}
 
-\caption{Bảng kết nối chân dự kiến của ESP32-CAM}
+\caption{Bảng kết nối chân của ESP32-CAM}
 \label{tab:noichan}\\
 \hline
 \textbf{Linh kiện} &
@@ -193,7 +193,7 @@ Phần đế sẽ được đục lỗ để đi dây của các linh kiện nh�
 
 Nguồn 5V / GND
 & 5V, GND
-& Adapter 5V--2A cấp nguồn; tất cả linh kiện chung GND.
+& Adapter 5V--5A cấp nguồn; tất cả linh kiện chung GND.
 Nguồn servo chia nhánh trực tiếp từ adapter, không đi qua
 board ESP32-CAM. \\
 \hline
@@ -202,7 +202,7 @@ Nguồn IC 74HC595
 & 3V3
 & VCC (chân 16) và SRCLR (chân 10) nối 3,3V.
 GND (chân 8) và OE (chân 13) nối GND.
-Tụ gốm 100\,nF mắc giữa VCC và GND, sát IC. \\
+Tụ gốm 100\,nF mắc giữa VCC và GND. \\
 \hline
 
 74HC595 -- SER
@@ -249,7 +249,7 @@ mắc nối tiếp, hạ 5V xuống khoảng 3,33V. \\
 LED xanh lá / vàng / đỏ
 & Qua IC 74HC595
 & Lần lượt nối QA (chân 15), QB (chân 1), QC (chân 2)
-qua điện trở 220\,$\Omega$ riêng tới anode từng LED (khoảng 4\,mA mỗi LED);
+qua điện trở 1\,k$\Omega$ riêng tới anode từng LED (khoảng 0.9\,mA mỗi LED);
 các cathode nối GND. \\
 \hline
 

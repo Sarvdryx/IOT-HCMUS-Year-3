@@ -7,48 +7,77 @@
 \chapter{Chức năng của sản phẩm}
 \section{Tổng quan hệ thống}
 
-Hệ thống gồm 3 khối chính kết nối với nhau qua mạng:
+Hệ thống gồm bốn thành phần xử lý chính, cùng cơ sở dữ liệu PostgreSQL và các dịch vụ gửi thông báo SOS.
 
 \begin{enumerate}
-    \item \textbf{Thiết bị (phần cứng):} ESP32-CAM gắn trên khung Pan-Tilt (2 servo SG90), cảm biến siêu âm HC-SR04, 3 đèn LED (xanh/vàng/đỏ) và còi buzzer được điều khiển qua IC mở rộng ngõ ra 74HC595. Thiết bị chịu trách nhiệm thu hình ảnh, đo khoảng cách và thực hiện các lệnh cảnh báo.
-    \item \textbf{Máy chủ (backend):} viết bằng FastAPI (Python), đóng gói bằng Docker; mục tiêu triển khai là VPS Linux. Máy chủ nhận dữ liệu từ thiết bị, chạy mô hình AI nhận diện tư thế, quyết định có cảnh báo hay không, lưu dữ liệu vào cơ sở dữ liệu PostgreSQL và gửi lệnh ngược lại xuống thiết bị.
-    \item \textbf{Website (frontend):} viết bằng Vue.js 3, cho phép người dùng đăng nhập, xem camera trực tiếp, xem thống kê, điều khiển thiết bị và tự chỉnh ngưỡng cảnh báo của mình.
+    \item \textbf{Thiết bị ESP32-CAM:} Camera phát video MJPEG, cảm biến siêu âm HC-SR04 đo khoảng cách, hai servo SG90 xoay khung pan--tilt. ESP32-CAM điều khiển ba đèn LED (xanh, vàng, đỏ) và còi qua IC 74HC595.
+    \item \textbf{Tiến trình Edge AI:} Edge AI dùng MediaPipe Pose để phân tích tư thế và dùng số đo HC-SR04 để xét cảnh báo ngồi quá gần. Tiến trình điều khiển LED và còi, gửi kết quả đến backend và phát lại video cho trình duyệt.
+    \item \textbf{Backend FastAPI:} Backend cung cấp API cho website, lưu số đo và cảnh báo vào PostgreSQL, trả cấu hình cho Edge AI, chuyển lệnh servo và Wi-Fi xuống thiết bị, và gửi thông báo SOS.
+    \item \textbf{Website Vue.js 3:} Người dùng đăng nhập, xem video và số liệu trực tiếp, tra cứu lịch sử và cảnh báo, điều khiển thiết bị và chỉnh ngưỡng giám sát.
 \end{enumerate}
 
 \begin{figure}[H]
 \centering
+\resizebox{\linewidth}{!}{%
 \begin{tikzpicture}[
-  box/.style={draw, rounded corners, thick, align=center, text width=3.1cm, minimum height=1.4cm, font=\small},
-  arr/.style={->, thick, >=stealth},
-  lb/.style={font=\scriptsize, align=center}
+  box/.style={draw, rounded corners, thick, align=center, text width=3.15cm, minimum height=1.55cm, font=\small},
+  link/.style={thick, >=stealth},
+  lb/.style={font=\scriptsize, align=center, inner sep=2pt}
 ]
-\node[box, fill=blue!8] (dev) at (0,0) {\textbf{Thiết bị}\\ESP32-CAM, Pan-Tilt, HC-SR04, LED, Buzzer};
-\node[box, fill=orange!10] (be) at (7,0) {\textbf{Máy chủ}\\FastAPI + AI tư thế (Docker; VPS, demo: LAN)};
-\node[box, fill=purple!8] (web) at (14,0) {\textbf{Website}\\Vue.js 3\\(giao diện người dùng)};
-\node[box, fill=green!10] (db) at (7,-3.2) {\textbf{Cơ sở dữ liệu}\\PostgreSQL};
-\node[box, fill=red!8] (noti) at (14,-3.2) {\textbf{Thông báo nhanh}\\Telegram / Email};
+\node[box, fill=blue!8]    (dev)  at (-5.15,0)    {\textbf{ESP32-CAM}\\Camera, HC-SR04\\Servo, LED và còi};
+\node[box, fill=cyan!10]   (edge) at ( 5.15,0)    {\textbf{Edge AI worker}\\MediaPipe Pose\\và relay video};
+\node[box, fill=orange!10] (be)   at (-5.15,-4.9) {\textbf{Backend FastAPI}\\API và xử lý dữ liệu};
+\node[box, fill=purple!8]  (web)  at ( 5.15,-4.9) {\textbf{Website Vue.js 3}\\Trình duyệt người dùng};
+\node[box, fill=green!10]  (db)   at (-5.15,-8.2) {\textbf{Cơ sở dữ liệu}\\PostgreSQL};
+\node[box, fill=red!8]     (noti) at ( 5.15,-8.2) {\textbf{Dịch vụ SOS}\\ntfy, SMTP\\Telegram, MQTT};
 
-\draw[arr] ([yshift=4mm]dev.east) -- node[lb, above]{ảnh + khoảng cách} ([yshift=4mm]be.west);
-\draw[arr] ([yshift=-4mm]be.west) -- node[lb, below]{lệnh LED / còi / servo} ([yshift=-4mm]dev.east);
-\draw[arr, <->] (be) -- node[lb, right]{lưu / truy vấn} (db);
-\draw[arr, <->] (be) -- node[lb, above]{API, WebSocket} (web);
-\draw[arr] (be.south east) -- node[lb, below left]{SOS} (noti.north west);
+\draw[link, ->] ([yshift=5mm]dev.east) --
+  node[lb, above]{HTTP cổng 81\\Video MJPEG từ camera}
+  ([yshift=5mm]edge.west);
+\draw[link, <->] ([yshift=-4mm]dev.east) --
+  node[lb, below]{HTTP cổng 8080\\Edge gửi lệnh LED và còi\\ESP32 trả số đo HC-SR04}
+  ([yshift=-4mm]edge.west);
+
+\draw[link, <->] ([xshift=-10mm]dev.south) --
+  node[lb, right, align=left]{UDP broadcast cổng 4210\\ESP32 gửi IP, trạng thái Wi-Fi\\[4pt]
+    HTTP cổng 8080\\FastAPI gửi lệnh servo, Wi-Fi\\ESP32 trả góc hoặc kết quả}
+  ([xshift=-10mm]be.north);
+\draw[link, <->] ([xshift=-6mm]edge.south) --
+  node[lb, fill=white]{HTTP/JSON\\Edge gửi tư thế, khoảng cách, cảnh báo\\FastAPI trả ngưỡng và lệnh hiệu chỉnh}
+  (be.north east);
+\draw[link, ->] ([xshift=10mm]edge.south) --
+  node[lb, left, align=left]{HTTP cổng 81\\Video MJPEG}
+  ([xshift=10mm]web.north);
+
+\draw[link, <->] (be.east) --
+  node[lb, above]{API HTTP\\Web lấy số liệu định kỳ\\và gửi lệnh, cài đặt}
+  (web.west);
+\draw[link, <->] (be.south) --
+  node[lb, left]{PostgreSQL\\qua TCP}
+  node[lb, right, align=left]{FastAPI ghi hoặc truy vấn\\PostgreSQL trả kết quả}
+  (db.north);
+\coordinate (sosStart) at ([yshift=-5mm]be.east);
+\coordinate (sosTurn) at (-1.7,-6.45);
+\draw[link, ->] (sosStart) -- (sosTurn |- sosStart) -- (sosTurn) --
+  node[lb, above]{SOS qua các kênh đã cấu hình}
+  (noti.north |- sosTurn) -- (noti.north);
 \end{tikzpicture}
-\caption{Sơ đồ tổng quan hệ thống}
+}
+\caption{Thành phần, luồng dữ liệu và giao thức của hệ thống}
 \label{fig:tongquan}
 \end{figure}
+ESP32-CAM có bộ nhớ và tốc độ xử lý hạn chế nên không chạy được mô hình nhận diện tư thế. Vì vậy, việc phân tích ảnh bằng AI được thực hiện trên máy chủ; thiết bị chỉ thu ảnh, tiền xử lý nhẹ và thực thi lệnh (xem mục~\ref{sec:edgeai}).
 
-\textit{Ghi chú:} ESP32-CAM có bộ nhớ và tốc độ xử lý hạn chế nên không chạy được mô hình nhận diện tư thế. Vì vậy, việc phân tích ảnh bằng AI được thực hiện trên máy chủ; thiết bị chỉ thu ảnh, tiền xử lý nhẹ và thực thi lệnh (xem mục~\ref{sec:edgeai}).
+Trong sơ đồ, ESP32-CAM báo danh để backend xác định địa chỉ camera. Edge AI lấy địa chỉ từ backend, đọc video để phân tích tư thế và gửi lệnh điều khiển LED, còi xuống thiết bị. ESP32-CAM trả về số đo khoảng cách trong phản hồi lệnh điều khiển để Edge AI xét cảnh báo ngồi quá gần. Edge AI gửi kết quả giám sát cho backend và nhận lại cấu hình của người dùng. Backend lưu số đo và cảnh báo vào PostgreSQL, đồng thời cung cấp số liệu cho website. Trình duyệt xem video do Edge AI phát lại. Khi người dùng chỉnh góc camera hoặc cấu hình Wi-Fi trên website, backend chuyển lệnh tới ESP32-CAM. Khi có sự kiện SOS, backend gửi thông báo tới người liên hệ qua các kênh đã cấu hình.
 
-\textit{Môi trường chạy:} mục tiêu của nhóm là triển khai máy chủ và website lên VPS để thiết bị và người dùng truy cập được qua Internet. Khi demo và vấn đáp, hệ thống chạy ở chế độ mạng LAN: máy chủ và website chạy trên laptop, ESP32-CAM và laptop cùng kết nối vào điểm phát Wi-Fi của nhóm, nhờ đó buổi demo không phụ thuộc vào mạng Internet tại nơi vấn đáp.
+Khi demo, ESP32-CAM và laptop dùng chung mạng LAN. Laptop chạy backend, Edge AI và website. Sau khi đã chuẩn bị mô hình và môi trường chạy, các chức năng giám sát nội bộ có thể hoạt động qua LAN. Gửi SOS cần kết nối đến dịch vụ tương ứng với kênh đã cấu hình. Nhóm dự kiến triển khai backend và website trên VPS Linux. Với cấu hình hiện tại, để xem video từ relay HTTP của Edge AI, người dùng mở website qua HTTP trong mạng nội bộ. Trang chạy qua HTTPS chỉ hiển thị số liệu và khung xương khi nhận được kết quả AI.
 
-\textit{Giao thức truyền dữ liệu:} thiết bị và máy chủ trao đổi dữ liệu qua Wi-Fi, nhóm dự kiến dùng \textbf{WebSocket} để máy chủ có thể gửi lệnh xuống thiết bị ngay khi cần. Website cũng nhận dữ liệu thời gian thực từ máy chủ.
 
 \section{Bảng tóm tắt các chức năng}
 % Bảng tóm tắt các chức năng của sản phẩm (cả chức năng nhỏ/phụ, trên web)
 
 \begin{longtable}{|c|p{4.2cm}|p{8.3cm}|c|}
-\caption{Bảng tóm tắt các chức năng của sản phẩm và website}
+\caption{Các chức năng của sản phẩm và website}
 \label{tab:chucnang}\\
 \hline
 \textbf{STT} & \textbf{Chức năng} & \textbf{Mô tả ngắn} & \textbf{Loại} \\
@@ -60,13 +89,13 @@ Hệ thống gồm 3 khối chính kết nối với nhau qua mạng:
 \endhead
 \multicolumn{4}{|l|}{\textbf{A. Chức năng của thiết bị}} \\
 \hline
-1 & Thu hình ảnh từ camera & ESP32-CAM chụp ảnh liên tục và gửi lên máy chủ qua Wi-Fi & Chính \\
+1 & Thu hình ảnh từ camera & ESP32-CAM phát luồng video MJPEG để Edge AI đọc qua mạng Wi-Fi & Chính \\
 \hline
-2 & Đo khoảng cách & HC-SR04 đo khoảng cách từ người ngồi đến thiết bị/màn hình & Chính \\
+2 & Đo khoảng cách & HC-SR04 đo khoảng cách từ người ngồi đến thiết bị & Chính \\
 \hline
-3 & Cảnh báo bằng đèn LED & Xanh: ngồi đúng; Vàng: môi trường kém (thiếu sáng); Đỏ: ngồi sai, ngồi quá gần hoặc ngồi quá lâu & Chính \\
+3 & Cảnh báo bằng đèn LED & Xanh khi có người và chưa có cảnh báo bằng đèn. Vàng khi môi trường kém hoặc có dấu hiệu buồn ngủ. Đỏ khi ngồi sai, quá gần, quá lâu hoặc nghi gục & Chính \\
 \hline
-4 & Cảnh báo bằng còi & Kêu khi người dùng phớt lờ cảnh báo đèn quá lâu hoặc khi nghi ngờ gục xuống bàn & Chính \\
+4 & Cảnh báo bằng còi & Khi còi được bật, thiết bị phát tiếng bíp nếu cảnh báo đỏ kéo dài và kêu liên tục nếu nghi gục đủ thời gian cấu hình SOS & Chính \\
 \hline
 5 & Xoay camera (Pan-Tilt) & Điều chỉnh góc ngang/dọc từ website để giữ đầu và vai trong khung hình & Phụ \\
 \hline
@@ -80,37 +109,37 @@ Hệ thống gồm 3 khối chính kết nối với nhau qua mạng:
 \hline
 9 & Ra quyết định cảnh báo & Kết hợp kết quả AI + khoảng cách + thời gian để gửi lệnh LED/còi xuống thiết bị & Chính \\
 \hline
-10 & Thông báo khẩn cấp (SOS) & Khi phát hiện người gục xuống bàn lâu bất thường, gửi tin nhắn Telegram/Email tới người thân & Nâng cao \\
+10 & Thông báo khẩn cấp (SOS) & Khi nghi gục xuống bàn đủ thời gian, backend gửi thông báo qua các kênh đã cấu hình. Người dùng thiết lập email và ntfy trên web & Nâng cao \\
 \hline
 11 & Lưu trữ dữ liệu & Lưu lịch sử tư thế, khoảng cách, cảnh báo vào cơ sở dữ liệu & Nâng cao \\
 \hline
 \multicolumn{4}{|l|}{\textbf{C. Chức năng trên website -- Tài khoản}} \\
 \hline
-12 & Đăng ký / Đăng nhập & Tạo tài khoản, đăng nhập bằng tên đăng nhập hoặc email & Nâng cao \\
+12 & Đăng ký / Đăng nhập & Đăng ký bằng email, tên đăng nhập và mật khẩu. Đăng nhập bằng tên đăng nhập hoặc email và mật khẩu & Nâng cao \\
 \hline
-13 & Quên / đổi mật khẩu & Gửi link đặt lại mật khẩu qua email; đổi mật khẩu & Phụ \\
+13 & Quên / đổi mật khẩu & Yêu cầu liên kết đặt lại mật khẩu qua email hoặc đổi mật khẩu trong tab Tài khoản & Phụ \\
 \hline
-14 & Bảo mật & Mã hóa mật khẩu, phiên đăng nhập an toàn, mỗi tài khoản chỉ truy cập dữ liệu của mình & Nâng cao \\
+14 & Bảo mật & Băm mật khẩu bằng bcrypt, quản lý phiên đăng nhập và giới hạn truy cập lịch sử theo tài khoản & Nâng cao \\
 \hline
 \multicolumn{4}{|l|}{\textbf{D. Chức năng trên website -- Người dùng}} \\
 \hline
-15 & Tổng quan (Dashboard) & Thống kê nhanh trong ngày: thời gian ngồi, tỉ lệ ngồi đúng, số lần cảnh báo & Chính \\
+15 & Tổng quan lịch sử & Xem điểm tư thế, thời gian ngồi đúng trung bình mỗi ngày, chuỗi ngày đạt và số cảnh báo trong kỳ & Chính \\
 \hline
 16 & Giám sát trực tiếp & Xem camera trực tiếp kèm khung xương tư thế, khoảng cách, trạng thái hiện tại & Chính \\
 \hline
-17 & Bảng điều khiển thủ công & Nút bật/tắt và đổi màu LED, bật còi, xoay camera trực tiếp từ web & Chính \\
+17 & Điều khiển góc camera & Xoay camera của thiết bị đã gắn vào tài khoản bằng nút mũi tên, thanh trượt hoặc nút Về giữa & Chính \\
 \hline
-18 & Lịch sử và biểu đồ & Biểu đồ theo ngày/tuần: thời gian ngồi, số lần ngồi sai, khoảng cách trung bình & Nâng cao \\
+18 & Lịch sử và biểu đồ & Chọn kỳ 7, 30 hoặc 90 ngày, xem chi tiết từng ngày và biểu đồ theo giờ, xuất CSV & Nâng cao \\
 \hline
-19 & Danh sách cảnh báo & Xem lại các cảnh báo đã xảy ra (ngồi sai, ngồi lâu, ngồi gần, môi trường kém, mất kết nối) & Phụ \\
+19 & Danh sách cảnh báo & Xem cảnh báo trong trang Lịch sử: ngồi sai, ngồi lâu, ngồi gần, môi trường kém, nghi gục và có dấu hiệu buồn ngủ & Phụ \\
 \hline
-20 & Quản lý thiết bị & Thêm/đặt tên thiết bị, xem trạng thái trực tuyến & Phụ \\
+20 & Quản lý thiết bị & Gắn, đổi tên hoặc gỡ thiết bị, xem trạng thái trực tuyến/ngoại tuyến, đổi Wi-Fi và xem nhật ký kết nối & Phụ \\
 \hline
-21 & Cài đặt cá nhân & Đổi thông tin, bật/tắt còi, đặt người nhận thông báo khẩn cấp & Phụ \\
+21 & Tài khoản và tùy chọn cảnh báo & Sửa họ tên, đổi mật khẩu, bật/tắt còi nhắc nhở, cấu hình và gửi thử SOS qua email hoặc ntfy & Phụ \\
 \hline
-22 & Hiệu chỉnh và tùy chỉnh ngưỡng & Hiệu chỉnh tư thế chuẩn (ngồi thẳng 5 giây để lưu góc cổ chuẩn); chỉnh góc cổ tối đa, khoảng cách tối thiểu, thời gian ngồi tối đa, thời gian chờ trước khi bật còi\ldots{} cho thiết bị của mình; khôi phục giá trị mặc định & Phụ \\
+22 & Hiệu chỉnh và tùy chỉnh ngưỡng & Ghi mốc tư thế sau khoảng 5 giây ngồi thẳng. Cho phép chỉnh các ngưỡng về tư thế, khoảng cách, ánh sáng, thời gian ngồi và cảnh báo, hoặc khôi phục mặc định & Phụ \\
 \hline
-23 & Chế độ demo (tua nhanh) & Nút ẩn để rút ngắn thời gian chờ (ví dụ ngồi lâu 45 phút $\rightarrow$ 30 giây) khi trình bày & Phụ \\
+23 & Hẹn giờ Pomodoro & Đặt thời gian tập trung và nghỉ, nhận nhắc đứng dậy khi chuyển phiên. Tiến độ và lịch sử Pomodoro được lưu trong trình duyệt & Phụ \\
 \hline
 \end{longtable}
 
@@ -120,41 +149,50 @@ Hệ thống gồm 3 khối chính kết nối với nhau qua mạng:
 Một chu trình hoạt động của hệ thống diễn ra như sau:
 
 \begin{enumerate}
-    \item Khi cắm nguồn, ESP32-CAM kết nối Wi-Fi, gửi tín hiệu ``đang hoạt động'' lên máy chủ và đưa camera về góc mặc định. Đèn LED nháy xanh báo kết nối thành công.
-    \item Thiết bị chụp ảnh với tốc độ 2 khung hình/giây (ảnh JPEG 640$\times$480) và đo khoảng cách bằng HC-SR04, gửi cả hai lên máy chủ.
-    \item Máy chủ chạy mô hình AI trên ảnh để xác định tư thế, kết hợp với khoảng cách và thời gian ngồi liên tục.
-    \item Máy chủ so sánh với các ngưỡng cảnh báo (giá trị mặc định hoặc do người dùng tự chỉnh) và gửi lệnh xuống thiết bị: đổi màu LED, bật/tắt còi.
-    \item Kết quả được lưu vào cơ sở dữ liệu và đẩy lên website theo thời gian thực.
-    \item Nếu phát hiện tình huống nguy hiểm (gục xuống bàn), máy chủ gửi thông báo khẩn cấp.
+    \item Khi cắm nguồn, ESP32-CAM kết nối Wi-Fi, báo danh qua UDP và khởi động máy chủ video. Thiết bị khởi tạo góc đích mặc định của servo và tắt LED, còi.
+    \item Edge AI đọc luồng video MJPEG qua HTTP. ESP32-CAM đo khoảng cách bằng HC-SR04 và trả số đo trong phản hồi của API điều khiển LED và còi.
+    \item Edge AI chạy mô hình trên khung hình để xác định tư thế và dùng khoảng cách cùng thời gian ngồi liên tục để xét cảnh báo.
+    \item Edge AI áp dụng các ngưỡng mặc định hoặc do người dùng điều chỉnh, rồi gửi lệnh cập nhật LED và còi tới thiết bị.
+    \item Backend nhận trạng thái từ Edge AI, lưu lịch sử cho thiết bị đã gắn với tài khoản và trả số liệu khi website truy vấn định kỳ.
+    \item Khi phát hiện dấu hiệu gục xuống bàn đủ thời gian cấu hình SOS, backend gửi thông báo qua các kênh đã thiết lập.
 \end{enumerate}
 
 \begin{figure}[H]
 \centering
+\begin{adjustbox}{max totalsize={\linewidth}{11.5cm}}
 \begin{tikzpicture}[
-  st/.style={draw, rounded corners, thick, align=center, text width=6.5cm, font=\small, fill=blue!5, minimum height=0.9cm},
-  dec/.style={draw, diamond, aspect=2.4, thick, align=center, font=\small, fill=gray!10, inner sep=1pt},
+  font=\small\setstretch{1},
+  st/.style={draw, rounded corners, thick, align=center, text width=7.5cm, fill=blue!5, minimum height=0.9cm},
+  dec/.style={draw, diamond, aspect=3, thick, align=center, fill=gray!10, inner sep=1.5pt},
   arr/.style={->, thick, >=stealth},
   lb/.style={font=\scriptsize}
 ]
-\node[st] (a) at (0,0) {Thiết bị: thu ảnh + đo khoảng cách};
-\node[st] (b) at (0,-1.5) {Máy chủ: AI nhận diện tư thế};
-\node[dec] (c) at (0,-3.6) {Tư thế sai / quá gần\\/ ngồi quá lâu?};
-\node[st, text width=4.4cm, fill=red!10] (e) at (6.2,-3.6) {LED đỏ; quá 15 giây $\Rightarrow$ còi bíp; gục quá 30 giây $\Rightarrow$ còi liên tục + SOS};
-\node[dec] (g) at (0,-6.5) {Ảnh quá tối /\\AI kém tin cậy?};
-\node[st, text width=3.0cm, fill=yellow!25] (y) at (-5.6,-6.5) {LED vàng};
-\node[st, text width=3.0cm, fill=green!10] (d) at (0,-8.7) {LED xanh};
-\node[st] (f) at (0,-10.2) {Lưu dữ liệu, cập nhật website};
-\draw[arr] (a) -- (b);
-\draw[arr] (b) -- (c);
-\draw[arr] (c.east) -- node[lb, above]{Có} (e.west);
-\draw[arr] (c.south) -- node[lb, right]{Không} (g.north);
-\draw[arr] (g.west) -- node[lb, above]{Có} (y.east);
-\draw[arr] (g.south) -- node[lb, right]{Không} (d.north);
-\draw[arr] (d) -- (f);
-\draw[arr] (y.south) |- (f.west);
-\draw[arr] (e.south) |- (f.east);
-\draw[arr] (f.south) -- ++(0,-0.6) -- ++(-8.0,0) |- (a.west);
+\node[st] (device) {Thiết bị: thu ảnh + đo khoảng cách};
+\node[st, below=6mm of device] (edge) {Edge AI: nhận diện tư thế và xét ngưỡng};
+\node[dec, below=6mm of edge] (redCheck) {Ngồi sai, quá gần,\\quá lâu hoặc nghi gục?};
+\node[dec, below=7mm of redCheck] (yellowCheck) {Môi trường kém\\hoặc dấu hiệu buồn ngủ?};
+\node[st, text width=4.1cm, fill=green!10, below=7mm of yellowCheck] (normal)
+  {LED xanh khi có người\\Tắt LED khi vắng};
+\node[st, below=6mm of normal] (save) {Lưu dữ liệu, cập nhật website};
+
+\node[st, text width=5.0cm, fill=red!10, right=12mm of redCheck] (red)
+  {LED đỏ. Còi bíp khi cảnh báo kéo dài và kêu liên tục khi nghi gục đủ ngưỡng, nếu còi đang bật. Gửi SOS khi nghi gục đủ ngưỡng.};
+\node[st, text width=2.0cm, fill=yellow!25, left=12mm of yellowCheck] (yellow) {LED vàng};
+\coordinate (loopLeft) at ([xshift=-8mm]yellow.west);
+\coordinate (loopBottom) at ([yshift=-6mm]save.south);
+
+\draw[arr] (device.south) -- (edge.north);
+\draw[arr] (edge.south) -- (redCheck.north);
+\draw[arr] (redCheck.east) -- node[lb, above]{Có} (red.west);
+\draw[arr] (redCheck.south) -- node[lb, right]{Không} (yellowCheck.north);
+\draw[arr] (yellowCheck.west) -- node[lb, above]{Có} (yellow.east);
+\draw[arr] (yellowCheck.south) -- node[lb, right]{Không} (normal.north);
+\draw[arr] (normal.south) -- (save.north);
+\draw[arr] (yellow.south) |- (save.west);
+\draw[arr] (red.south) |- (save.east);
+\draw[arr] (save.south) -- (loopBottom) -- (loopLeft |- loopBottom) |- (device.west);
 \end{tikzpicture}
+\end{adjustbox}
 \caption{Lưu đồ chu trình hoạt động}
 \label{fig:chutrinh}
 \end{figure}
@@ -166,14 +204,14 @@ Một chu trình hoạt động của hệ thống diễn ra như sau:
     \item \textbf{Đặc trưng:} từ các điểm khớp, máy chủ tính:
     \begin{itemize}
         \item Góc nghiêng cổ: góc giữa đoạn nối tai -- vai và phương thẳng đứng. Góc càng lớn thì đầu càng đưa về trước (cúi đầu, gù lưng).
-        \item Độ lệch vai: chênh lệch chiều cao giữa hai vai (ngồi nghiêng, lệch người).
-        \item Vị trí đầu so với vai: đầu thấp hơn vai bất thường $\rightarrow$ nghi gục xuống bàn.
+        \item Độ lệch vai: góc của đoạn nối hai vai so với phương ngang, dùng để hiển thị mức lệch trên trang Giám sát.
+        \item Vị trí mũi so với vai: dùng để xét đầu tụt so với tư thế chuẩn hoặc có dấu hiệu gục xuống bàn.
     \end{itemize}
-    \item \textbf{Phân loại:} 3 trạng thái chính là \emph{Ngồi đúng}, \emph{Gù lưng/cúi đầu}, \emph{Gục xuống bàn}. Ngoài ra có trạng thái \emph{Không có người} khi không phát hiện ai trong khung hình (dùng để dừng đếm thời gian ngồi).
-    \item \textbf{Điều kiện ánh sáng:} máy chủ đánh giá độ sáng trung bình của ảnh và độ tin cậy của mô hình; nếu ảnh quá tối (độ sáng trung bình dưới 40 trên thang 0--255) hoặc độ tin cậy thấp (dưới 0,5) kéo dài quá 10 giây, hệ thống kết luận \emph{môi trường kém} (thiếu sáng) và bật LED vàng để nhắc người dùng bổ sung ánh sáng.
-    \item \textbf{Chống báo động giả:} chỉ kết luận ngồi sai khi tư thế sai kéo dài liên tục trong 10 giây, tránh cảnh báo khi người dùng chỉ cúi xuống nhặt đồ.
-    \item \textbf{Hiệu chỉnh tư thế chuẩn:} góc cổ đo trên ảnh phụ thuộc góc đặt camera và dáng ngồi của từng người, nên lần đầu sử dụng, người dùng ngồi thẳng khoảng 5 giây và bấm nút hiệu chỉnh trên website; máy chủ lưu góc cổ lúc đó làm \emph{góc chuẩn}.
-    \item \textbf{Ngưỡng mặc định:} cảnh báo khi góc cổ vượt góc chuẩn quá 15$^\circ$ (chưa hiệu chỉnh thì dùng ngưỡng tuyệt đối 30$^\circ$); thời gian ngồi liên tục tối đa 45 phút. Toàn bộ ngưỡng mặc định được tổng hợp ở Bảng~\ref{tab:nguong}.
+    \item \textbf{Phân loại:} Edge AI xác định các trạng thái \emph{Ngồi đúng}, \emph{Ngồi sai}, \emph{Nghi gục xuống bàn}, \emph{Không có người} và \emph{Chưa xác định}. Khi thiếu sáng, số đo khoảng cách có thể hỗ trợ xác định người dùng còn ngồi trước thiết bị.
+    \item \textbf{Điều kiện ánh sáng:} khi có người, ảnh quá tối (mặc định dưới 40 trên thang 0--255) hoặc tư thế chưa xác định trong 10 giây có thể kích hoạt cảnh báo \emph{môi trường kém}. LED vàng hiển thị khi cảnh báo này đang hoạt động và hệ thống không ưu tiên cảnh báo đỏ.
+    \item \textbf{Chống báo động giả:} hệ thống chờ mặc định 10 giây trước khi báo ngồi sai, ngồi quá gần hoặc nghi gục. Bộ đếm cho phép gián đoạn ngắn để cảnh báo ổn định hơn.
+    \item \textbf{Hiệu chỉnh tư thế chuẩn:} người dùng bấm \textbf{Hiệu chỉnh ngay} rồi giữ tư thế ngồi thẳng khoảng 5 giây. Hệ thống lưu vị trí mũi so với vai và góc cổ khi camera nhìn rõ tai để làm mốc riêng cho tài khoản.
+    \item \textbf{Ngưỡng mặc định:} hệ thống xét ngồi sai theo vị trí mũi hoặc góc cổ khi camera thấy tai. Ngưỡng góc cổ mặc định là 15$^\circ$ so với mốc hiệu chỉnh, hoặc 30$^\circ$ khi chưa có mốc. Thời gian ngồi liên tục tối đa mặc định là 45 phút. Các ngưỡng được tóm tắt ở Bảng~\ref{tab:nguong}.
 \end{itemize}
 
 \subsection{Đo khoảng cách}
@@ -182,11 +220,11 @@ Cảm biến siêu âm HC-SR04 được đặt cùng hướng với camera, đo 
 
 Công dụng trong hệ thống:
 \begin{itemize}
-    \item \textbf{Cảnh báo ngồi quá gần} khi $d$ nhỏ hơn ngưỡng (mặc định 50\,cm), giúp bảo vệ mắt. Vì thiết bị đặt chéo nên $d$ không bằng khoảng cách tới màn hình; người dùng chỉnh ngưỡng này theo vị trí đặt thiết bị trong trang Cài đặt.
+    \item \textbf{Cảnh báo ngồi quá gần} khi khoảng cách $d$ tới thiết bị thấp hơn ngưỡng (mặc định 50\,cm) đủ thời gian chờ. Người dùng chỉnh ngưỡng theo vị trí đặt thiết bị trong tab Cảnh báo.
     \item \textbf{Phát hiện có người ngồi hay không}, hỗ trợ AI khi ảnh thiếu sáng.
-    \item \textbf{Tăng độ tin cậy dự đoán:} khi người ngồi chồm về phía trước, khoảng cách giảm rõ rệt, kết hợp với góc cổ để kết luận chính xác hơn.
+    \item \textbf{Hỗ trợ xét tình huống mất dấu:} Edge AI dùng thay đổi khoảng cách để phân biệt một số trường hợp chồm sát camera, rời ghế hoặc nghi gục.
 \end{itemize}
-Thiết bị lấy trung bình nhiều lần đo (ví dụ 5 lần) để giảm nhiễu.
+Thiết bị lấy trung bình các số đo hợp lệ trong cửa sổ tối đa 5 lần đo để giảm nhiễu.
 
 \subsection{Cảnh báo bằng đèn LED và còi}
 
@@ -199,20 +237,22 @@ Thiết bị lấy trung bình nhiều lần đo (ví dụ 5 lần) để giảm
 \hline
 \textbf{Tín hiệu} & \textbf{Ý nghĩa} & \textbf{Hành động} \\
 \hline
-LED xanh & Ngồi đúng tư thế & Không làm gì \\
+LED tắt & Vắng người & Chờ người dùng trở lại \\
 \hline
-LED vàng & Môi trường kém: ảnh quá tối/thiếu sáng, AI khó nhận diện chính xác & Nhắc người dùng bật đèn, bổ sung ánh sáng \\
+LED xanh & Có người và chưa có cảnh báo bằng đèn & Tiếp tục giám sát \\
 \hline
-LED đỏ & Ngồi sai tư thế, ngồi quá gần màn hình hoặc đã ngồi quá lâu & Yêu cầu sửa tư thế, lùi ra xa / đứng dậy vận động \\
+LED vàng & Môi trường kém hoặc có dấu hiệu buồn ngủ & Nhắc người dùng kiểm tra ánh sáng hoặc nghỉ ngắn \\
 \hline
-Còi kêu bíp ngắt quãng & LED đỏ đã sáng quá 15 giây mà người dùng chưa sửa & Tự tắt khi người dùng ngồi đúng lại hoặc tắt trên web \\
+LED đỏ & Ngồi sai, ngồi quá gần thiết bị, ngồi quá lâu hoặc nghi gục xuống bàn & Nhắc người dùng sửa tư thế, lùi ra xa hoặc đứng dậy tùy cảnh báo \\
 \hline
-Còi kêu liên tục & Nghi ngờ gục xuống bàn quá 30 giây & Đồng thời gửi thông báo khẩn cấp \\
+Còi kêu bíp ngắt quãng & Điều kiện cảnh báo đỏ kéo dài đủ thời gian chờ (mặc định 15 giây) & Nhắc khi tùy chọn còi đang bật \\
+\hline
+Còi kêu liên tục & Nghi gục xuống bàn đủ thời gian cấu hình SOS (mặc định 30 giây) & Còi kêu nếu đang bật. Backend xử lý SOS theo các kênh đã cấu hình \\
 \hline
 \end{tabular}
 \end{table}
 
-Lệnh điều khiển LED và còi được máy chủ gửi xuống thiết bị qua mạng (luồng \emph{Website $\rightarrow$ Thiết bị}). Người dùng cũng có thể điều khiển thủ công trên website và tắt còi khi cần yên tĩnh (ví dụ trong lớp học).
+Edge AI tự động gửi lệnh LED và còi xuống ESP32-CAM. Người dùng có thể tắt còi nhắc nhở tại \textbf{Cài đặt $\rightarrow$ Cảnh báo} khi cần yên tĩnh. Đèn LED và luồng SOS vẫn hoạt động. Pomodoro có thể phát tiếng bíp trên thiết bị khi chuyển phiên nếu thiết bị đã gắn với tài khoản, đang trực tuyến và còi được bật.
 
 Hệ thống lựa chọn \textbf{3 LED đơn riêng biệt}, gồm một LED xanh, một LED vàng và một LED đỏ. Mỗi LED có điện trở hạn dòng riêng và được điều khiển bật/tắt độc lập qua khối mở rộng ngõ ra 74HC595. Ba đèn được bố trí cạnh nhau ở mặt trước thiết bị, để người dùng dễ quan sát.
 
@@ -224,36 +264,209 @@ Camera gắn trên khung Pan-Tilt gồm 2 servo SG90:
     \item \textbf{Servo Tilt} quay camera theo phương dọc (lên -- xuống).
 \end{itemize}
 
-Người dùng chỉnh góc camera trên website bằng các nút mũi tên hoặc thanh trượt để camera bắt trọn phần đầu và vai. Góc được lưu lại cho lần khởi động sau. Góc quay được giới hạn trong khoảng an toàn để tránh kẹt dây và quá tải servo.
+Với thiết bị đã gắn vào tài khoản và đang trực tuyến, người dùng có thể chỉnh góc bằng nút mũi tên hoặc thanh trượt ở trang \textbf{Giám sát} và tab \textbf{Thiết bị}. Nút \textbf{Về giữa} đặt góc ngang về 90$^\circ$ và góc dọc về 10$^\circ$. Firmware khởi tạo góc đích về cặp giá trị này mỗi lần khởi động. Góc ngang được giới hạn từ 30$^\circ$ đến 150$^\circ$, góc dọc từ 0$^\circ$ đến 50$^\circ$.
 
 
 \section{Mô tả chi tiết chức năng của web}
+
+% Lưu ảnh GUI vào report/images/ hoặc chỉnh đường dẫn \guiimage trong từng hình.
+
 \subsection{Tài khoản và bảo mật}
 
 Website do nhóm tự xây dựng (không dùng nền tảng IoT có sẵn như Blynk, ThingSpeak), gồm backend FastAPI, frontend Vue.js 3 và cơ sở dữ liệu PostgreSQL.
 
 \begin{itemize}
-    \item \textbf{Đăng ký, đăng nhập:} tạo tài khoản bằng email; đăng nhập bằng tên đăng nhập hoặc email.
-    \item \textbf{Quên và đổi mật khẩu:} đặt lại mật khẩu qua link gửi về email; đổi mật khẩu trong trang cài đặt.
-    \item \textbf{Bảo mật:} mật khẩu được mã hóa trước khi lưu; mỗi tài khoản chỉ xem và điều khiển được dữ liệu, thiết bị của chính mình.
+    \item \textbf{Đăng ký, đăng nhập:} đăng ký bằng email, tên đăng nhập và mật khẩu. Sau khi có tài khoản, người dùng đăng nhập bằng tên đăng nhập hoặc email cùng mật khẩu.
+    \begin{figure}[H]
+        \centering
+        \def\guiimage{images/dangky.png}
+        \IfFileExists{\guiimage}{%
+            \includegraphics[width=0.85\linewidth,height=9cm,keepaspectratio]{\guiimage}%
+        }{%
+            \fbox{\parbox[c][2cm][c]{0.85\linewidth}{%
+                \centering Chèn ảnh GUI vào\par
+                \texttt{\guiimage}%
+            }}%
+        }
+        \caption{Giao diện đăng ký tài khoản}
+        \label{fig:gui-dang-ky}
+    \end{figure}
+    \begin{figure}[H]
+        \centering
+        \def\guiimage{images/dangnhap.png}
+        \IfFileExists{\guiimage}{%
+            \includegraphics[width=0.85\linewidth,height=9cm,keepaspectratio]{\guiimage}%
+        }{%
+            \fbox{\parbox[c][2cm][c]{0.85\linewidth}{%
+                \centering Chèn ảnh GUI vào\par
+                \texttt{\guiimage}%
+            }}%
+        }
+        \caption{Giao diện đăng nhập}
+        \label{fig:gui-dang-nhap}
+    \end{figure}
+    \item \textbf{Quên và đổi mật khẩu:} người dùng có thể yêu cầu liên kết đặt lại mật khẩu qua email hoặc đổi mật khẩu trong \textbf{Cài đặt $\rightarrow$ Tài khoản}. Máy chủ cần cấu hình SMTP để gửi email.
+    \begin{figure}[H]
+        \centering
+        \def\guiimage{images/quenmatkhau.png}
+        \IfFileExists{\guiimage}{%
+            \includegraphics[width=0.85\linewidth,height=9cm,keepaspectratio]{\guiimage}%
+        }{%
+            \fbox{\parbox[c][2cm][c]{0.85\linewidth}{%
+                \centering Chèn ảnh GUI vào\par
+                \texttt{\guiimage}%
+            }}%
+        }
+        \caption{Giao diện đặt lại mật khẩu}
+        \label{fig:gui-dat-lai-mat-khau}
+    \end{figure}
+    \begin{figure}[H]
+        \centering
+        \def\guiimage{images/doimatkhau.png}
+        \IfFileExists{\guiimage}{%
+            \includegraphics[width=0.85\linewidth,height=9cm,keepaspectratio]{\guiimage}%
+        }{%
+            \fbox{\parbox[c][2cm][c]{0.85\linewidth}{%
+                \centering Chèn ảnh GUI vào\par
+                \texttt{\guiimage}%
+            }}%
+        }
+        \caption{Giao diện đổi mật khẩu}
+        \label{fig:gui-doi-mat-khau}
+    \end{figure}
+    \item \textbf{Bảo mật:} backend băm mật khẩu bằng bcrypt trước khi lưu. Lịch sử giám sát và quyền điều khiển servo được giới hạn theo tài khoản. Hệ thống bắt đầu lưu lịch sử sau khi thiết bị được gắn vào tài khoản.
 \end{itemize}
 
-\subsection{Ghép nối thiết bị}
+\subsection{Gắn thiết bị vào tài khoản}
 \label{sec:xacthucthietbi}
 
-Để thêm thiết bị, người dùng tạo một mã ghép nối ngắn trên website và nhập mã đó vào trang cài đặt của thiết bị. Sau khi ghép nối, thiết bị được gắn với tài khoản và dùng một khóa bí mật riêng mỗi lần kết nối, nhờ đó máy chủ biết dữ liệu đến từ thiết bị nào và từ chối các thiết bị lạ.
+Bật ESP32-CAM và chạy Edge AI. Khi thiết bị chưa có chủ xuất hiện trên trang \textbf{Giám sát} hoặc trong \textbf{Cài đặt $\rightarrow$ Thiết bị}, người dùng chọn \textbf{Gắn vào tài khoản của tôi}. Sau khi gắn, người dùng có thể đổi tên hoặc gỡ thiết bị, xem trạng thái trực tuyến, thông tin camera và các cảm biến. Tab Thiết bị cũng có form đổi mạng Wi-Fi cho ESP32-CAM và nhật ký kết nối. Nếu máy chủ đã bật MQTT, tab này hiển thị trạng thái broker và các topic theo dõi.
+
+\begin{figure}[H]
+    \centering
+    \def\guiimage{images/ghepnoi.png}
+    \IfFileExists{\guiimage}{%
+        \includegraphics[width=0.85\linewidth,height=9cm,keepaspectratio]{\guiimage}%
+    }{%
+        \fbox{\parbox[c][2cm][c]{0.85\linewidth}{%
+            \centering Chèn ảnh GUI vào\par
+            \texttt{\guiimage}%
+        }}%
+    }
+    \caption{Giao diện gắn thiết bị vào tài khoản}
+    \label{fig:gui-ghep-noi}
+\end{figure}
 
 \subsection{Chức năng cho người dùng}
 
+Sau khi đăng nhập, thanh điều hướng có ba mục \textbf{Giám sát}, \textbf{Lịch sử} và \textbf{Cài đặt}.
+
 \begin{itemize}
-    \item \textbf{Tổng quan:} thống kê nhanh trong ngày như thời gian ngồi, tỉ lệ ngồi đúng, số lần cảnh báo.
-    \item \textbf{Giám sát trực tiếp:} xem camera theo thời gian thực kèm khung xương tư thế, khoảng cách và trạng thái hiện tại.
-    \item \textbf{Bảng điều khiển:} bật/tắt, đổi màu LED, bật/tắt còi, xoay camera.
-    \item \textbf{Lịch sử:} biểu đồ theo ngày/tuần để theo dõi thói quen ngồi.
-    \item \textbf{Cảnh báo:} danh sách các cảnh báo đã xảy ra (ngồi sai, ngồi lâu, ngồi gần, môi trường kém, mất kết nối).
-    \item \textbf{Thiết bị:} thêm thiết bị, xem trạng thái trực tuyến.
-    \item \textbf{Cài đặt:} đổi thông tin cá nhân, bật/tắt còi, đặt người nhận thông báo khẩn cấp, hiệu chỉnh tư thế chuẩn, tùy chỉnh ngưỡng cảnh báo.
-    \item \textbf{Chế độ demo:} tua nhanh thời gian để trình bày đồ án không phải chờ lâu.
+    \item \textbf{Giám sát trực tiếp:} xem video camera qua relay HTTP trong mạng nội bộ, kèm khung xương tư thế khi Edge AI gửi kết quả. Trang cũng hiển thị góc cổ, độ lệch vai, khoảng cách tới thiết bị, ánh sáng, thời gian ngồi liên tục và trạng thái tư thế. Khi chưa nhận được dữ liệu AI, giao diện hiển thị dữ liệu mô phỏng có ghi chú.
+    \begin{figure}[H]
+        \centering
+        \def\guiimage{images/giamsat.png}
+        \IfFileExists{\guiimage}{%
+            \includegraphics[width=0.85\linewidth,height=9cm,keepaspectratio]{\guiimage}%
+        }{%
+            \fbox{\parbox[c][2cm][c]{0.85\linewidth}{%
+                \centering Chèn ảnh GUI vào\par
+                \texttt{\guiimage}%
+            }}%
+        }
+        \caption{Giám sát trực tiếp và hiển thị số liệu theo thời gian thực}
+        \label{fig:gui-giam-sat1}
+    \end{figure}
+    \item \textbf{Pomodoro:} người dùng đặt thời lượng tập trung và nghỉ ngay trên trang Giám sát. Đồng hồ nhắc đứng dậy theo chu kỳ, có thể tạm dừng và đặt lại. Khi nhận được dữ liệu trực tiếp, Pomodoro có thể nhắc nghỉ sớm nếu phát hiện dấu hiệu mỏi. Cài đặt và tiến độ Pomodoro được lưu trong trình duyệt.
+    \begin{figure}[H]
+        \centering
+        \def\guiimage{images/pomodoro.png}
+        \IfFileExists{\guiimage}{%
+            \includegraphics[width=0.85\linewidth,height=9cm,keepaspectratio]{\guiimage}%
+        }{%
+            \fbox{\parbox[c][2cm][c]{0.85\linewidth}{%
+                \centering Chèn ảnh GUI vào\par
+                \texttt{\guiimage}%
+            }}%
+        }
+        \caption{Người dùng cài đặt thời lượng tập trung và dừng nghỉ}
+        \label{fig:gui-giam-sat2}
+    \end{figure}
+    \item \textbf{Điều khiển góc camera:} chỉnh servo bằng thanh trượt, nút mũi tên hoặc nút \textbf{Về giữa} trên trang Giám sát hoặc tab Thiết bị.
+    \begin{figure}[H]
+        \centering
+        \def\guiimage{images/gui-dieu-kfhien.png}
+        \IfFileExists{\guiimage}{%
+            \includegraphics[width=0.85\linewidth,height=9cm,keepaspectratio]{\guiimage}%
+        }{%
+            \fbox{\parbox[c][2cm][c]{0.85\linewidth}{%
+                \centering Chèn ảnh GUI vào\par
+                \texttt{\guiimage}%
+            }}%
+        }
+        \caption{Giao diện điều khiển góc camera}
+        \label{fig:gui-dieu-khien}
+    \end{figure}
+    \item \textbf{Tổng quan lịch sử:} trang Lịch sử hiển thị điểm tư thế, số phút ngồi đúng trung bình mỗi ngày, chuỗi ngày đạt và tổng số cảnh báo trong kỳ. Người dùng chọn kỳ 7, 30 hoặc 90 ngày để theo dõi và so sánh với kỳ liền trước.
+    \item \textbf{Chi tiết lịch sử:} người dùng chọn một ngày trên lịch để xem số liệu phiên ngồi, số phút ngồi đúng và sai theo giờ, cùng các cảnh báo trong ngày. Trang Lịch sử còn có nhận xét về thói quen ngồi và nút \textbf{Xuất CSV} cho kỳ đang xem.
+    \begin{figure}[H]
+        \centering
+        \def\guiimage{images/tongquan1.png}
+        \IfFileExists{\guiimage}{%
+            \includegraphics[width=0.85\linewidth,height=9cm,keepaspectratio]{\guiimage}%
+        }{%
+            \fbox{\parbox[c][2cm][c]{0.85\linewidth}{%
+                \centering Chèn ảnh GUI vào\par
+                \texttt{\guiimage}%
+            }}%
+        }
+        \caption{Lịch điểm tư thế và chi tiết theo ngày}
+        \label{fig:gui-tong-quan1}
+    \end{figure}
+    \item \textbf{Cảnh báo:} danh sách trong trang Lịch sử cho phép xem theo ngày, lọc theo loại và đánh dấu đã đọc. Các loại cảnh báo gồm ngồi sai, ngồi quá lâu, ngồi quá gần, môi trường kém, nghi gục và có dấu hiệu buồn ngủ. Trạng thái kết nối hiện tại được hiển thị trong tab Thiết bị.
+    \begin{figure}[H]
+        \centering
+        \def\guiimage{images/canhbao.png}
+        \IfFileExists{\guiimage}{%
+            \includegraphics[width=0.85\linewidth,height=9cm,keepaspectratio]{\guiimage}%
+        }{%
+            \fbox{\parbox[c][2cm][c]{0.85\linewidth}{%
+                \centering Chèn ảnh GUI vào\par
+                \texttt{\guiimage}%
+            }}%
+        }
+        \caption{Danh sách cảnh báo trong trang Lịch sử}
+        \label{fig:gui-canh-bao}
+    \end{figure}
+    \item \textbf{Cài đặt:} tab \textbf{Thiết bị} dùng để quản lý thiết bị và Wi-Fi, tab \textbf{Tài khoản} dùng để sửa họ tên và đổi mật khẩu. Trong tab \textbf{Cảnh báo}, người dùng có thể hiệu chỉnh tư thế chuẩn, tùy chỉnh hoặc khôi phục ngưỡng, bật/tắt còi và chế độ demo. Mục \textbf{Báo khẩn cấp} cho phép cấu hình email người nhận hoặc topic ntfy. Sau khi lưu, người dùng có thể bấm \textbf{Gửi thử}. Email cần máy chủ SMTP, còn ntfy gửi thông báo đến các điện thoại đăng ký topic đó. Backend còn hỗ trợ Telegram và phát SOS qua MQTT khi các kênh này được cấu hình.
+    \begin{figure}[H]
+        \centering
+        \def\guiimage{images/chinhnguong.png}
+        \IfFileExists{\guiimage}{%
+            \includegraphics[width=0.85\linewidth,height=9cm,keepaspectratio]{\guiimage}%
+        }{%
+            \fbox{\parbox[c][2cm][c]{0.85\linewidth}{%
+                \centering Chèn ảnh GUI vào\par
+                \texttt{\guiimage}%
+            }}%
+        }
+        \caption{Hiệu chỉnh thông số ngưỡng cảnh báo}
+        \label{fig:gui-cai-dat1}
+    \end{figure}
+    \begin{figure}[H]
+        \centering
+        \def\guiimage{images/thongbao.png}
+        \IfFileExists{\guiimage}{%
+            \includegraphics[width=0.85\linewidth,height=9cm,keepaspectratio]{\guiimage}%
+        }{%
+            \fbox{\parbox[c][2cm][c]{0.85\linewidth}{%
+                \centering Chèn ảnh GUI vào\par
+                \texttt{\guiimage}%
+            }}%
+        }
+        \caption{Cài đặt để gửi thông báo qua Email hoặc ntfy}
+        \label{fig:gui-cai-dat2}
+    \end{figure}
 \end{itemize}
 
 \section{Kiến trúc Edge AI}
@@ -261,7 +474,7 @@ Website do nhóm tự xây dựng (không dùng nền tảng IoT có sẵn như 
 
 \subsection{Ý tưởng}
 
-\emph{Edge AI} là cách chạy mô hình AI ngay tại ``biên'' của hệ thống, tức là gần nơi dữ liệu được tạo ra, thay vì gửi dữ liệu lên một dịch vụ AI trên đám mây. Trong hệ thống của nhóm, ảnh từ ESP32-CAM được phân tích trên máy chủ do nhóm tự vận hành: khi demo là laptop nằm cùng mạng Wi-Fi với thiết bị, khi triển khai là VPS. Cách làm này có ba lợi ích:
+\emph{Edge AI} là cách chạy mô hình AI gần nơi dữ liệu được tạo ra. Khi demo, tiến trình Edge AI chạy trên laptop cùng mạng LAN với ESP32-CAM. Khi đưa backend và website lên VPS theo kế hoạch, tiến trình Edge AI vẫn cần truy cập được camera và gửi kết quả tới backend. Kiến trúc này có ba lợi ích:
 \begin{itemize}
     \item \textbf{Độ trễ thấp:} ở chế độ LAN, ảnh chỉ đi trong mạng nội bộ, không phải vòng qua Internet.
     \item \textbf{Riêng tư:} ảnh camera của người dùng không gửi cho bên thứ ba.
@@ -278,25 +491,25 @@ ESP32-CAM chỉ có khoảng 520\,KB SRAM và 4\,MB PSRAM nên không chạy đ�
   lb/.style={font=\scriptsize, align=center, text width=2.1cm}
 ]
 \node[tier, fill=blue!8] (dev) at (0,0) {\textbf{Tầng thiết bị}\\ESP32-CAM\\[0.4em]
-\textbullet\ Chụp ảnh 2 fps\\
+\textbullet\ Phát video MJPEG\\
 \textbullet\ Đo khoảng cách\\
-\textbullet\ Ít gửi ảnh khi vắng\\
+\textbullet\ Báo trạng thái qua UDP\\
 \textbullet\ LED, còi, servo};
-\node[tier, fill=orange!10] (edge) at (6.7,0) {\textbf{Tầng biên}\\Laptop (demo) / VPS\\[0.4em]
-\textbullet\ Xác thực thiết bị\\
+\node[tier, fill=orange!10] (edge) at (6.7,0) {\textbf{Tầng biên}\\Máy chạy Edge AI\\[0.4em]
+\textbullet\ Đọc và phát lại video\\
 \textbullet\ Đo độ sáng ảnh\\
 \textbullet\ MediaPipe Pose\\
 \textbullet\ Tính góc cổ, vai\\
 \textbullet\ Quyết định cảnh báo};
-\node[tier, fill=green!10] (app) at (13.4,0) {\textbf{Tầng ứng dụng}\\PostgreSQL, Website\\[0.4em]
+\node[tier, fill=green!10] (app) at (13.4,0) {\textbf{Tầng ứng dụng}\\FastAPI, PostgreSQL, web\\[0.4em]
 \textbullet\ Lưu lịch sử\\
 \textbullet\ Giám sát trực tiếp\\
-\textbullet\ Thống kê ngày/tuần\\
+\textbullet\ Thống kê lịch sử\\
 \textbullet\ Chỉnh ngưỡng\\
-\textbullet\ Telegram/Email SOS};
-\draw[arr] ([yshift=6mm]dev.east) -- node[lb, above]{ảnh +\\khoảng cách} ([yshift=6mm]edge.west);
-\draw[arr] ([yshift=-6mm]edge.west) -- node[lb, below]{lệnh LED,\\còi, servo} ([yshift=-6mm]dev.east);
-\draw[arr, <->] (edge.east) -- node[lb, above]{trạng thái,\\cảnh báo} (app.west);
+\textbullet\ SOS qua email, ntfy};
+\draw[arr] ([yshift=6mm]dev.east) -- node[lb, above]{video MJPEG} ([yshift=6mm]edge.west);
+\draw[arr, <->] ([yshift=-6mm]edge.west) -- node[lb, below]{lệnh LED, còi\\và số đo} ([yshift=-6mm]dev.east);
+\draw[arr, <->] (edge.east) -- node[lb, above]{trạng thái,\\cấu hình} (app.west);
 \end{tikzpicture}
 \caption{Ba tầng xử lý của kiến trúc Edge AI}
 \label{fig:edgeai}
@@ -311,79 +524,86 @@ ESP32-CAM chỉ có khoảng 520\,KB SRAM và 4\,MB PSRAM nên không chạy đ�
 \hline
 \textbf{Tầng} & \textbf{Chạy trên} & \textbf{Nhiệm vụ} \\
 \hline
-Thiết bị & ESP32-CAM & Chụp ảnh JPEG 640$\times$480 với 2 khung hình/giây và đo khoảng cách. Khi không có người trước máy (khoảng cách lớn hơn 150\,cm) thì chỉ gửi 1 ảnh mỗi 5 giây để tiết kiệm băng thông. Thực thi lệnh LED, còi, servo. \\
+Thiết bị & ESP32-CAM & Phát video MJPEG qua HTTP, báo danh qua UDP và đo khoảng cách độc lập với luồng video. Thực thi lệnh LED, còi, servo. \\
 \hline
-Biên & Laptop (demo) hoặc VPS & Xác thực thiết bị; đánh giá độ sáng ảnh; chạy MediaPipe Pose; tính góc cổ, độ lệch vai, vị trí đầu; phân loại tư thế; chống báo động giả, đếm thời gian ngồi; quyết định lệnh LED/còi. \\
+Biên & Máy chạy Edge AI (laptop khi demo) & Đọc và phát lại video, chạy MediaPipe Pose, phân loại tư thế, đếm thời gian ngồi và quyết định lệnh LED/còi. \\
 \hline
-Ứng dụng & PostgreSQL, website, Telegram/Email & Lưu lịch sử tư thế và cảnh báo; hiển thị trực tiếp và thống kê; gửi thông báo khẩn cấp; cho người dùng chỉnh ngưỡng. \\
+Ứng dụng & FastAPI, PostgreSQL, website và dịch vụ SOS & Lưu và hiển thị dữ liệu, cung cấp cài đặt, chuyển lệnh servo và Wi-Fi tới thiết bị, gửi SOS qua các kênh đã cấu hình. \\
 \hline
 \end{tabular}
 \end{table}
 
 \subsection{Luồng dữ liệu}
 
-Thiết bị giữ một kết nối WebSocket lâu dài tới máy chủ. Mỗi khung hình được gửi kèm khoảng cách đo tại thời điểm chụp; trạng thái thiết bị (cường độ Wi-Fi, phiên bản firmware) được gửi định kỳ 5 giây một lần. Máy chủ chỉ gửi lệnh xuống thiết bị khi trạng thái LED hoặc còi cần thay đổi, và cũng dùng kết nối này để chuyển các lệnh điều khiển thủ công từ website. Lịch sử tư thế được lưu 5 giây một bản ghi, cảnh báo chỉ được lưu một lần tại thời điểm bắt đầu để tránh trùng lặp.
+ESP32-CAM báo trạng thái Wi-Fi qua UDP mỗi 5 giây. Edge AI tìm địa chỉ camera qua backend rồi đọc luồng MJPEG qua HTTP. Khi trạng thái LED hoặc còi thay đổi, Edge AI gọi API \texttt{/output} trên thiết bị. Lệnh cũng được gửi lại định kỳ để duy trì kết nối, và ESP32-CAM trả số đo khoảng cách trong phản hồi.
+
+Edge AI gửi kết quả giám sát dưới dạng JSON qua \texttt{POST /api/v1/edge/state} và nhận lại cấu hình của tài khoản sở hữu thiết bị. Website định kỳ gọi \texttt{GET /api/v1/live/state} để cập nhật số liệu. Video đến trình duyệt qua relay MJPEG của Edge AI. Khi người dùng chỉnh servo hoặc đổi Wi-Fi, backend gọi API HTTP tương ứng trên ESP32-CAM.
+
+Khi thiết bị đã gắn với tài khoản, backend lưu số đo tư thế khoảng 5 giây một bản ghi. Mỗi cảnh báo được tạo một bản ghi khi bắt đầu và cập nhật thời điểm kết thúc cùng thời lượng khi điều kiện cảnh báo hết.
 
 \subsection{Suy luận tư thế}
 
 Máy chủ chạy MediaPipe Pose Landmarker bản \emph{lite} ở chế độ video (dùng kết quả của khung trước để theo dõi khung sau, nhanh và ổn định hơn xử lý từng ảnh rời). Từ 33 điểm khớp, hệ thống chỉ dùng mũi, hai tai và hai vai:
 \begin{itemize}
-    \item \textbf{Góc nghiêng cổ} $\theta = \arctan\left(\dfrac{|x_{tai} - x_{vai}|}{y_{vai} - y_{tai}}\right)$, tính bằng tọa độ điểm ảnh, lấy bên tai và vai mà camera nhìn rõ hơn. Do camera đặt chéo, góc này nhỏ hơn góc thật nên hệ thống so sánh $\theta$ với góc chuẩn đã hiệu chỉnh của người dùng thay vì một giá trị cố định.
+    \item \textbf{Góc nghiêng cổ $\theta$}: tính bằng tọa độ điểm ảnh rồi đổi sang độ. Hệ thống chọn bên tai và vai nhìn rõ hơn và chỉ xét ngưỡng góc cổ khi thấy tai. Mốc hiệu chỉnh cho phép so sánh với tư thế thẳng tại góc đặt camera thực tế.
+     \[
+    \theta = \arctan\!\left(\frac{|x_{\text{tai}}-x_{\text{vai}}|}{y_{\text{vai}}-y_{\text{tai}}}\right)
+    \]
     \item \textbf{Độ lệch vai:} góc của đoạn nối hai vai so với phương ngang.
-    \item \textbf{Gục xuống bàn:} mũi thấp hơn trung điểm hai vai (trục $y$ của ảnh hướng xuống).
-    \item \textbf{Độ tin cậy:} trung bình độ hiện rõ của các điểm trên; nếu thấp hơn 0,5 thì không kết luận tư thế.
+    \item \textbf{Vị trí mũi so với vai:} độ lệch theo chiều dọc giữa mũi và trung điểm hai vai, chuẩn hóa theo bề rộng vai với một giới hạn dưới cho hệ số chuẩn hóa. Vị trí mũi được dùng để xét ngồi sai và nghi gục.
+    \item \textbf{Độ tin cậy:} trung bình độ hiện rõ của mũi và hai vai. Kết quả dưới 0,5 được phân loại là chưa xác định khi đã nhận diện được người.
 \end{itemize}
 
 \subsection{Logic cảnh báo}
 
-Với mỗi điều kiện (ngồi sai, ngồi quá gần, môi trường kém, gục xuống bàn), hệ thống ghi lại thời điểm điều kiện bắt đầu đúng liên tục; chỉ khi kéo dài đủ ngưỡng thì mới kết luận. Bảng~\ref{tab:nguong} là các ngưỡng mặc định; người dùng chỉnh được trong trang Cài đặt.
+Với các điều kiện ngồi sai, ngồi quá gần, môi trường kém và nghi gục, Edge AI theo dõi thời gian duy trì điều kiện và phát cảnh báo khi đủ ngưỡng. Hệ thống cũng phát hiện dấu hiệu buồn ngủ khi người dùng gật gù nhiều lần trong một phút. Bảng~\ref{tab:nguong} nêu các giá trị mặc định. Người dùng chỉnh các ngưỡng có nhãn \emph{Chỉnh được} trong \textbf{Cài đặt $\rightarrow$ Cảnh báo}.
 
 \begin{table}[H]
 \centering
-\caption{Ngưỡng cảnh báo mặc định (ước lượng ban đầu, sẽ hiệu chỉnh khi thử nghiệm)}
+\caption{Ngưỡng cảnh báo mặc định và phạm vi tùy chỉnh trên web}
 \label{tab:nguong}
 \renewcommand{\arraystretch}{1.25}
-\begin{tabular}{|p{8.5cm}|c|p{4.5cm}|}
+\begin{tabular}{|p{7.2cm}|c|p{3.3cm}|c|}
 \hline
-\textbf{Ngưỡng} & \textbf{Giá trị} & \textbf{Ảnh hưởng} \\
+\textbf{Ngưỡng} & \textbf{Giá trị} & \textbf{Ảnh hưởng} & \textbf{Cài đặt} \\
 \hline
-Góc cổ vượt góc chuẩn (chưa hiệu chỉnh: góc cổ tối đa) & 15$^\circ$ (30$^\circ$) & Ngồi sai (LED đỏ) \\
+Góc cổ vượt góc chuẩn (chưa hiệu chỉnh: góc cổ tối đa) & 15$^\circ$ (30$^\circ$) & Ngồi sai (LED đỏ) & Chỉnh được \\
 \hline
-Thời gian tư thế sai/ngồi quá gần liên tục trước khi cảnh báo & 10 giây & Chống báo động giả \\
+Mũi tụt so với mốc hoặc ngưỡng mũi so với vai khi chưa hiệu chỉnh & 0,175 / $-0{,}18$ & Ngồi sai (LED đỏ) & Chỉnh được \\
 \hline
-Khoảng cách tối thiểu tới thiết bị & 50\,cm & Ngồi quá gần (LED đỏ) \\
+Thời gian chờ cảnh báo ngồi sai, ngồi quá gần hoặc nghi gục & 10 giây & Chống báo động giả & Chỉnh được \\
 \hline
-Thời gian ngồi liên tục tối đa & 45 phút & Ngồi quá lâu (LED đỏ) \\
+Khoảng cách tối thiểu tới thiết bị & 50\,cm & Ngồi quá gần (LED đỏ) & Chỉnh được \\
 \hline
-Rời ghế bao lâu thì tính lại thời gian ngồi & 2 phút & Đếm thời gian ngồi \\
+Thời gian ngồi liên tục tối đa & 45 phút & Ngồi quá lâu (LED đỏ) & Chỉnh được \\
 \hline
-LED đỏ sáng bao lâu thì bật còi bíp & 15 giây & Còi ngắt quãng \\
+Thời gian rời ghế để tính phiên ngồi mới & 2 phút & Đếm thời gian ngồi & Cố định \\
 \hline
-Gục xuống bàn bao lâu thì gửi thông báo khẩn cấp & 30 giây & Còi liên tục + SOS \\
+Thời gian chờ của còi khi có cảnh báo đỏ & 15 giây & Còi ngắt quãng & Chỉnh được \\
 \hline
-Độ sáng trung bình tối thiểu của ảnh (thang 0--255) & 40 & Môi trường kém (LED vàng) \\
+Thời gian nghi gục trước khi gửi SOS & 30 giây & SOS, còi nếu đang bật & Chỉnh được \\
 \hline
-Độ tin cậy tối thiểu của mô hình & 0,5 & Môi trường kém (LED vàng) \\
+Độ sáng trung bình tối thiểu của ảnh (thang 0--255) & 40 & Môi trường kém & Chỉnh được \\
 \hline
-Môi trường kém kéo dài trước khi bật LED vàng & 10 giây & Chống báo động giả \\
+Độ tin cậy tối thiểu của mô hình & 0,5 & Xác định tư thế & Cố định \\
+\hline
+Thời gian chờ cảnh báo môi trường kém & 10 giây & Môi trường kém & Cố định \\
 \hline
 \end{tabular}
 \end{table}
 
-Thứ tự ưu tiên của đèn: không có người $\Rightarrow$ tắt; có điều kiện đỏ $\Rightarrow$ đỏ; môi trường kém $\Rightarrow$ vàng; còn lại $\Rightarrow$ xanh. Ở chế độ demo, chỉ thời gian ngồi được tua nhanh (45 phút thành 30 giây), các ngưỡng chống báo động giả giữ nguyên.
+Khi vắng người, LED tắt. Khi có người, LED đỏ được ưu tiên hơn LED vàng. LED vàng báo môi trường kém hoặc dấu hiệu buồn ngủ, còn LED xanh hiển thị khi chưa có cảnh báo bằng đèn.
 
 \subsection{Độ trễ dự kiến}
 
 \begin{table}[H]
 \centering
-\caption{Ước tính độ trễ cho một khung hình ở chế độ LAN (sẽ đo lại khi chạy thực tế)}
+\caption{Ước tính độ trễ từ khung hình đến lệnh cảnh báo trong mạng LAN}
 \label{tab:dotre}
 \renewcommand{\arraystretch}{1.25}
 \begin{tabular}{|p{9.5cm}|c|}
 \hline
 \textbf{Bước} & \textbf{Thời gian ước tính} \\
-\hline
-Đo khoảng cách (5 lần) trên ESP32-CAM & 50 -- 150\,ms \\
 \hline
 Chụp và nén JPEG trên ESP32-CAM & 40 -- 80\,ms \\
 \hline
@@ -393,9 +613,9 @@ Chạy MediaPipe Pose lite trên CPU laptop & 20 -- 50\,ms \\
 \hline
 Quyết định cảnh báo và gửi lệnh xuống thiết bị & dưới 30\,ms \\
 \hline
-\textbf{Tổng} & \textbf{khoảng 0,15 -- 0,4\,s} \\
+\textbf{Tổng} & \textbf{khoảng 0,09 -- 0,26\,s} \\
 \hline
 \end{tabular}
 \end{table}
 
-Tổng độ trễ nhỏ hơn chu kỳ 0,5\,s giữa hai khung hình và nhỏ hơn nhiều so với ngưỡng 10 giây trước khi cảnh báo, nên người dùng cảm nhận cảnh báo gần như tức thời. Nếu laptop xử lý không kịp, có thể giảm độ phân giải xuống 320$\times$240 hoặc giảm còn 1 khung hình/giây.
+Ước tính này tính từ lúc chụp khung hình đến lúc gửi lệnh khi điều kiện cảnh báo đã đủ thời gian. Việc lấy số đo khoảng cách diễn ra ở luồng riêng, còn độ trễ hiển thị trên web phụ thuộc thêm vào nhịp gửi trạng thái của Edge AI và nhịp truy vấn của trình duyệt. Các giá trị cần được đo lại trong buổi kiểm thử với thiết bị thật.

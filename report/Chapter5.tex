@@ -23,7 +23,7 @@ Kế hoạch bám theo lịch học kỳ I năm học 2026--2027 (28/09/2026 -- 
 \hline
 1 & Chuẩn bị phần cứng & 7 & 09/11 -- 15/11 & Đủ linh kiện; từng linh kiện chạy thử độc lập; ESP32-CAM gửi được ảnh lên laptop \\
 \hline
-2 & Hoàn thành yêu cầu căn bản & 8 & 16/11 -- 22/11 & Các luồng căn bản giữa thiết bị và web (gửi ảnh, khoảng cách; điều khiển LED, còi, Pan-Tilt) chạy được qua mạng LAN \\
+2 & Hoàn thành yêu cầu căn bản & 8 & 16/11 -- 22/11 & Luồng video và khoảng cách, điều khiển LED/còi từ Edge AI và xoay Pan-Tilt từ web chạy qua mạng LAN \\
 \hline
 3 & Phát triển nâng cao & 9 -- 10 & 23/11 -- 06/12 & AI nhận diện tư thế chạy thời gian thực; logic cảnh báo, lưu trữ, biểu đồ, thông báo khẩn cấp hoạt động \\
 \hline
@@ -61,25 +61,25 @@ Số thứ tự đầu mục ứng với Bảng \ref{tab:phancong}.
 (1) Cài môi trường lập trình, nạp thử ESP32-CAM qua Arduino UNO; (2) kết nối Wi-Fi; (3) chụp ảnh, chỉnh độ phân giải; (4) gửi ảnh lên máy chủ & 7 -- 8 & SV1 \\
 \hline
 2 & Thiết bị $\rightarrow$ Web: khoảng cách &
-(1) Đọc HC-SR04 qua cầu phân áp; (2) hiệu chỉnh bằng thước đo thực tế; (3) lọc nhiễu bằng trung bình nhiều lần đo; (4) gửi kèm dữ liệu ảnh & 8 & SV1 \\
+(1) Đọc HC-SR04 qua cầu phân áp; (2) hiệu chỉnh bằng thước đo thực tế; (3) lọc nhiễu bằng trung bình nhiều lần đo; (4) trả số đo cho Edge AI qua phản hồi API điều khiển & 8 & SV1 \\
 \hline
-3 & Web $\rightarrow$ Thiết bị: LED &
-(1) Định nghĩa định dạng lệnh; (2) API gửi lệnh; (3) firmware nhận lệnh và đổi màu; (4) nút điều khiển trên web & 8 & SV2 \\
+3 & Edge AI $\rightarrow$ Thiết bị: LED &
+(1) Định nghĩa định dạng lệnh; (2) Edge AI gọi API điều khiển; (3) firmware nhận lệnh và đổi màu; (4) hiển thị trạng thái LED trên web & 8 & SV2 \\
 \hline
 4 & Web $\rightarrow$ Thiết bị: Pan-Tilt &
-(1) Điều khiển servo bằng PWM, đo góc giới hạn; (2) lệnh xoay từ web; (3) lưu góc mặc định & 8 & SV2 \\
+(1) Điều khiển servo bằng PWM, đo góc giới hạn; (2) lệnh xoay từ web; (3) đặt góc mặc định trong firmware & 8 & SV2 \\
 \hline
-5 & Web $\rightarrow$ Thiết bị: còi &
-(1) Các kiểu âm báo (bíp ngắt quãng, liên tục); (2) lệnh bật/tắt từ web; (3) tự tắt khi hết cảnh báo & 8 & SV3 \\
+5 & Edge AI $\rightarrow$ Thiết bị: còi &
+(1) Các kiểu âm báo (bíp ngắt quãng, liên tục); (2) luồng điều khiển từ Edge AI; (3) tùy chọn bật/tắt còi nhắc nhở trên web & 8 & SV3 \\
 \hline
 7 & Backend máy chủ &
-(1) Khung FastAPI + PostgreSQL; (2) API nhận dữ liệu thiết bị; (3) WebSocket đẩy dữ liệu thời gian thực lên web; (4) API gửi lệnh xuống thiết bị & 7 -- 9 & SV1 \\
+(1) Khung FastAPI + PostgreSQL; (2) API nhận trạng thái từ Edge AI; (3) API HTTP cho web truy vấn trạng thái định kỳ; (4) API chuyển lệnh servo và Wi-Fi xuống thiết bị & 7 -- 9 & SV1 \\
 \hline
 8 & Frontend website &
-(1) Bố cục và giao diện chung; (2) trang giám sát trực tiếp, điều khiển; (3) trang lịch sử, cảnh báo; (4) trang cài đặt và tùy chỉnh ngưỡng & 8 -- 10 & SV1 \\
+(1) Bố cục và giao diện chung; (2) trang Giám sát với camera, servo và Pomodoro; (3) trang Lịch sử với thống kê và cảnh báo; (4) trang Cài đặt với ba tab Thiết bị, Cảnh báo, Tài khoản & 8 -- 10 & SV1 \\
 \hline
 9 & Bảo mật hệ thống &
-(1) Đăng ký/đăng nhập, mã hóa mật khẩu; (2) giữ phiên đăng nhập an toàn; (3) mỗi người chỉ truy cập dữ liệu, thiết bị của mình; (4) quên/đổi mật khẩu qua email; (5) ghép nối và xác thực thiết bị (mục~\ref{sec:xacthucthietbi}) & 7 -- 9 & SV1 \\
+(1) Đăng ký, đăng nhập và băm mật khẩu bằng bcrypt; (2) quản lý phiên đăng nhập; (3) giới hạn quyền truy cập lịch sử và điều khiển servo theo tài khoản; (4) đặt lại mật khẩu qua email và đổi mật khẩu trong cài đặt; (5) gắn thiết bị vào tài khoản (mục~\ref{sec:xacthucthietbi}) & 7 -- 9 & SV1 \\
 \hline
 10 & Lưu trữ dữ liệu &
 (1) Thiết kế bảng thiết bị, dữ liệu tư thế, cảnh báo, ngưỡng; (2) viết migration; (3) lưu dữ liệu từ máy chủ; (4) dọn dữ liệu cũ & 9 & SV2 \\
@@ -94,7 +94,7 @@ Số thứ tự đầu mục ứng với Bảng \ref{tab:phancong}.
 (1) Đếm thời gian ngồi; (2) quy tắc kết hợp AI + khoảng cách; (3) đọc ngưỡng từ cơ sở dữ liệu; (4) chế độ demo tua nhanh & 9 -- 10 & SV3 \\
 \hline
 14 & Thông báo khẩn cấp &
-(1) Tạo Telegram Bot / cấu hình email; (2) gửi tin khi phát hiện gục; (3) chống gửi lặp & 10 & SV3 \\
+(1) Tích hợp email qua SMTP và thông báo đẩy qua ntfy; (2) cấu hình người nhận và gửi thử trên web; (3) phát SOS khi nghi gục đủ ngưỡng và chống gửi lặp & 10 & SV3 \\
 \hline
 15 & Triển khai hệ thống &
 (1) Viết Docker Compose; (2) thuê/cấu hình VPS; (3) tên miền và HTTPS; (4) kiểm tra thiết bị kết nối được từ mạng ngoài; (5) chạy thử chế độ LAN (laptop + điểm phát Wi-Fi của nhóm) cho buổi demo & 10 -- 11 & SV3 \\
@@ -121,7 +121,7 @@ Số thứ tự đầu mục ứng với Bảng \ref{tab:phancong}.
 \hline
 ESP32-CAM thiếu chân GPIO & Đã xử lý trong thiết kế: IC 74HC595 mở rộng ngõ ra (3 GPIO điều khiển 3 LED và còi); HC-SR04 dùng chân UART0 (GPIO 1, 3), tháo dây khi nạp chương trình \\
 \hline
-ESP32-CAM khởi động lại do sụt áp khi servo quay & Dùng adapter 5V -- 2A (trường hợp xấu nhất khoảng 1,7\,A khi 2 servo kẹt), thêm tụ lọc nguồn, không cấp nguồn servo từ chân 3,3V; nguồn servo đi dây ngắn trực tiếp từ adapter; giới hạn góc bằng phần mềm để không kẹt cơ khí và không cho 2 servo quay cùng lúc \\
+ESP32-CAM khởi động lại do sụt áp khi servo quay & Đã xử lý: Đổi từ adapter 5V -- 2A sang adpater 5V -- 5A để đảm bảo lúc khởi động hoặc lúc hoạt động, dòng điện có thể tải đủ cho toàn bộ linh kiện cùng lúc. \\
 \hline
 Ảnh truyền chậm, AI xử lý trễ & Giảm độ phân giải và tốc độ khung hình, chỉ gửi ảnh JPEG nén \\
 \hline
