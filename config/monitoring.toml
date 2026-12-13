@@ -12,7 +12,7 @@ neck_delta_deg  = { default = 15,    min = 5,    max = 40,  step = 0.5 }    # g�
 nose_rel_max    = { default = -0.18, min = -0.6, max = 0,   step = 0.01 }   # mũi so với vai khi chưa hiệu chỉnh, vai
 nose_delta      = { default = 0.175, min = 0.05, max = 0.5, step = 0.005 }  # mũi được tụt so với mốc hiệu chỉnh, vai
 bad_hold_s      = { default = 3,     min = 1,    max = 60,  step = 1 }      # ngồi sai hoặc quá gần bao lâu thì LED đỏ, giây
-too_close_cm    = { default = 50,    min = 20,   max = 150, step = 1 }      # khoảng cách tối thiểu tới thiết bị, cm
+too_close_cm    = { default = 35,    min = 20,   max = 150, step = 1 }      # khoảng cách tối thiểu tới thiết bị, cm
 buzzer_after_s  = { default = 15,    min = 3,    max = 120, step = 1 }      # LED đỏ bao lâu thì còi kêu, giây
 slump_sos_s     = { default = 30,    min = 10,   max = 300, step = 5 }      # gục bao lâu thì báo khẩn cấp, giây
 dark_brightness = { default = 40,    min = 0,    max = 255, step = 1 }      # độ sáng tối thiểu, thang 0 đến 255
