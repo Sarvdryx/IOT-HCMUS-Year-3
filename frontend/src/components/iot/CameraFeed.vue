@@ -118,13 +118,13 @@ const timeNow = () => new Date().toLocaleTimeString('vi-VN')
         <span class="size-2 rounded-md" :class="paused || streamFailed ? 'bg-white/50' : 'animate-pulse-dot bg-alert'" />
         {{ streamLabel }}
       </span>
-      <span v-if="!streamUrl" class="num">{{ resolution }} · {{ fps }} fps</span>
+      <span v-if="!streamUrl && !paused" class="num">{{ resolution }} · {{ fps }} fps</span>
     </div>
     <div class="absolute inset-x-0 bottom-0 flex items-center justify-between px-4 py-3 text-[11px] text-white/80">
       <span class="num">{{ timeNow() }}</span>
       <span v-if="neckAngle !== null" class="num font-semibold text-white">Góc cổ {{ neckAngle }}°</span>
     </div>
-    <div v-if="streamUrl && (paused || streamFailed)" class="absolute inset-0 grid place-items-center px-8 text-center text-sm text-white/80" role="status">
+    <div v-if="paused || (streamUrl && streamFailed)" class="absolute inset-0 grid place-items-center px-8 text-center text-sm text-white/80" role="status">
       {{ paused ? 'Camera đã tạm dừng. Bấm Tiếp tục để mở lại luồng' : 'Mất luồng camera, đang tự kết nối lại. Nếu kéo dài, kiểm tra edge worker, Wi-Fi và cổng 81' }}
     </div>
     <div v-else-if="!streamUrl && !k" class="absolute inset-0 grid place-items-center text-sm text-white/70">Không phát hiện người trong khung hình</div>

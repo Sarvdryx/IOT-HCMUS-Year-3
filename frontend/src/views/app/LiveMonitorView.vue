@@ -50,15 +50,16 @@ onMounted(async () => {
 // Kết luận hiện tại, kèm tone màu: safe, alert hoặc neutral. Chỉ báo đỏ khi edge đã bật cảnh báo, giống LED trên thiết bị.
 const verdict = computed<{ title: string; text: string; tone: 'safe' | 'alert' | 'neutral' }>(() => {
   const v = r.value
+  if (paused.value && !v) return { title: 'Đang tạm dừng', text: 'Bấm Tiếp tục để xem dữ liệu trực tiếp', tone: 'neutral' }
   if (!connected.value) return { title: 'Đang kết nối máy chủ', text: '', tone: 'neutral' }
   if (!v) return { title: 'Chưa có thiết bị trực tuyến', text: 'Bật thiết bị và edge worker, kết quả sẽ tự hiện khi có dữ liệu', tone: 'neutral' }
   const s = v.ai.status
   const on = (a: string) => v.ai.active_alerts.includes(a)
   const hold = settings.value ? `${settings.value.bad_hold_s} giây` : 'vài giây'
+  if (on('slumped')) return { title: 'Nghi gục xuống bàn', text: settings.value ? `Nếu kéo dài ${settings.value.slump_sos_s} giây, hệ thống báo khẩn cấp` : 'Nếu kéo dài, hệ thống báo khẩn cấp', tone: 'alert' }
   if (v.ai.close_up || on('too_close')) return { title: 'Bạn đang ở quá gần camera', text: T.value ? `Ngồi lùi ra, cách thiết bị ít nhất ${T.value.distance_min_cm} cm` : 'Ngồi lùi ra xa thiết bị hơn', tone: 'alert' }
   if (s === 'no_person') return { title: 'Không thấy bạn', text: 'Hãy ngồi vào giữa khung hình camera', tone: 'neutral' }
   if (s === 'unknown') return { title: 'Chưa nhìn rõ', text: 'Chỉnh lại góc camera hoặc ánh sáng để thấy rõ mũi và hai vai', tone: 'neutral' }
-  if (on('slumped')) return { title: 'Nghi gục xuống bàn', text: settings.value ? `Nếu kéo dài ${settings.value.slump_sos_s} giây, hệ thống báo khẩn cấp` : 'Nếu kéo dài, hệ thống báo khẩn cấp', tone: 'alert' }
   if (s === 'slumped') return { title: 'Đầu đang cúi rất thấp', text: 'Nếu giữ nguyên, hệ thống sẽ coi là gục xuống bàn', tone: 'neutral' }
   if (on('bad_posture')) return { title: 'Bạn đang cúi đầu hoặc gù lưng', text: 'Ngồi thẳng lưng, đưa đầu về sau, nâng màn hình ngang tầm mắt', tone: 'alert' }
   if (s === 'bad') return { title: 'Bạn đang hơi cúi đầu', text: `Ngồi thẳng lại, giữ quá ${hold} đèn sẽ chuyển đỏ`, tone: 'neutral' }
@@ -82,7 +83,7 @@ async function claimLive(): Promise<void> {
 
 <template>
   <div class="space-y-10">
-    <PageHeader :eyebrow="today" title="Giám sát trực tiếp" :description="liveDevice ? liveDevice.name : 'Chưa có thiết bị trực tuyến'">
+    <PageHeader :eyebrow="today" title="Giám sát trực tiếp" :description="liveDevice?.name ?? (paused ? 'Đang tạm dừng' : 'Chưa có thiết bị trực tuyến')">
       <template #actions>
         <button class="btn-secondary" @click="paused = !paused">
           <AppIcon :name="paused ? 'play' : 'pause'" :size="16" /> {{ paused ? 'Tiếp tục' : 'Tạm dừng' }}
@@ -101,7 +102,7 @@ async function claimLive(): Promise<void> {
       <div class="grid content-start gap-px bg-line">
         <div class="bg-surface p-4">
           <div class="mb-3 flex items-center justify-between gap-4 px-1">
-            <p class="eyebrow">{{ streamUrl ? 'Camera · Trực tiếp' : 'Camera · Khung xương AI' }}</p>
+            <p class="eyebrow">{{ paused ? 'Camera' : streamUrl ? 'Camera · Trực tiếp' : 'Camera · Khung xương AI' }}</p>
             <span v-if="r" class="num text-xs text-muted">{{ Math.round(r.ai.fps) }} fps · tin cậy {{ Math.round(r.confidence * 100) }}%</span>
           </div>
           <FormAlert v-if="relayPort && isHttps" class="mb-3">Trang HTTPS không nhúng được luồng camera HTTP. Hãy mở giao diện bằng HTTP trong mạng nội bộ</FormAlert>
@@ -113,7 +114,7 @@ async function claimLive(): Promise<void> {
             :paused="paused"
             :fps="r ? Math.round(r.ai.fps) : undefined"
           />
-          <p v-if="!live" class="mt-3 px-1 text-xs text-muted">Chưa nhận được dữ liệu từ thiết bị. Kết quả AI tự hiện khi edge worker gửi dữ liệu</p>
+          <p v-if="!live && !paused" class="mt-3 px-1 text-xs text-muted">Chưa nhận được dữ liệu từ thiết bị. Kết quả AI tự hiện khi edge worker gửi dữ liệu</p>
         </div>
         <div v-if="T" class="grid grid-cols-1 gap-px bg-line sm:grid-cols-2" aria-label="Số đo hiện tại">
           <div class="bg-surface px-8 py-5">
@@ -152,6 +153,7 @@ async function claimLive(): Promise<void> {
 
         <BentoCell title="Điều khiển servo chỉnh góc camera" class="bg-surface">
           <DeviceServoControl v-if="liveDevice?.owned" :key="liveDevice.id" :device-id="liveDevice.id" large />
+          <p v-else-if="paused && !liveDevice" class="text-sm text-muted">Bấm Tiếp tục để kết nối và điều khiển servo</p>
           <p v-else class="text-sm text-muted">{{ liveDevice ? 'Gắn thiết bị vào tài khoản để xoay camera' : 'Chưa có thiết bị trực tuyến' }}</p>
         </BentoCell>
       </div>

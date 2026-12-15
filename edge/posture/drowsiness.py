@@ -50,6 +50,14 @@ class HiddenSlump:
     def seated_level(self) -> float | None:
         return median(d for _, d in self.seated) if self.seated else None
 
+    # Thiết bị có thể đặt gần ngay cả khi người dùng đang ngồi bình thường.
+    def _at_close_seated_distance(self, distance_cm: float | None) -> bool:
+        th = self.th
+        if distance_cm is None or distance_cm >= th.close_lost_cm:
+            return False
+        seated = self.seated_level()
+        return seated is not None and seated < th.close_lost_cm and seated - distance_cm < th.approach_cm
+
     # Người dùng có đang chồm sát camera không.
     def _leaning_in(self, now: float, distance_cm: float | None) -> bool:
         th = self.th
@@ -66,14 +74,15 @@ class HiddenSlump:
     # Cập nhật theo khung hình mới, trả về có đang gục mặt hoặc chồm sát không.
     def update(self, now: float, frame: FrameResult, distance_cm: float | None) -> bool:
         th = self.th
-        has_dist = distance_cm is not None and distance_cm > 0
+        if distance_cm is not None and distance_cm <= 0:
+            distance_cm = None
 
         if frame.status in TRACKED and frame.nose_rel is not None:
             self.last_tracked = now
             if frame.status in UPRIGHT:
                 if self.active:
                     self._cancel()
-                if has_dist:
+                if distance_cm is not None:
                     self.seated.append((now, distance_cm))
             while self.seated and now - self.seated[0][0] > th.seated_window_s:
                 self.seated.popleft()
@@ -81,12 +90,19 @@ class HiddenSlump:
             while self.track and now - self.track[0][0] > th.head_down_lookback_s:
                 self.track.popleft()
             self.close_up = (frame.status == PostureStatus.SLUMPED
-                             and self._leaning_in(now, distance_cm if has_dist else None))
+                             and not self._at_close_seated_distance(distance_cm)
+                             and self._leaning_in(now, distance_cm))
             return False
         if frame.status not in LOST:
             return self.active
 
-        if self._leaning_in(now, distance_cm if has_dist else None):
+        # Tiếng vọng vốn đã gần khi còn thấy người không chứng minh người vẫn ở đó.
+        if self._at_close_seated_distance(distance_cm):
+            self._cancel()
+            self.close_up = False
+            return False
+
+        if self._leaning_in(now, distance_cm):
             if self.active:
                 self._cancel()
             self.track.clear()
@@ -97,13 +113,13 @@ class HiddenSlump:
         if not self.active:
             if not self.head_went_down(now):
                 return False
-            if has_dist and distance_cm >= th.no_person_cm:
+            if distance_cm is not None and distance_cm >= th.no_person_cm:
                 return False
-            self.since, self.ref_dist, self.moving_since = now, distance_cm if has_dist else None, None
+            self.since, self.ref_dist, self.moving_since = now, distance_cm, None
             return True
 
-        if has_dist and (distance_cm >= th.no_person_cm
-                         or (self.ref_dist is not None and distance_cm - self.ref_dist > th.leave_cm)):
+        if distance_cm is not None and (distance_cm >= th.no_person_cm
+                                        or (self.ref_dist is not None and distance_cm - self.ref_dist > th.leave_cm)):
             self._cancel()
             return False
         if frame.motion is not None and frame.motion > th.still_motion:

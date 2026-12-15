@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from posture.alert_engine import AlertEngine  # noqa: E402
+from posture.alert_engine import AlertEngine, Thresholds  # noqa: E402
 from posture.features import FrameResult, PoseEstimator, PostureStatus  # noqa: E402
 
 FPS = 2.0
@@ -172,6 +172,17 @@ def test_low_nose_close_to_the_lens_is_not_slumped():
     assert d.close_up and "slumped" not in s.alerts and "too_close" in s.alerts
 
 
+# Khoảng cách gần quen thuộc vẫn cho phép nhận diện gục khi thấy rõ người.
+def test_visible_slump_at_normal_close_seated_distance():
+    s = Sim(AlertEngine(Thresholds(too_close_cm=20, slump_hold_s=5, slump_sos_s=10)))
+    s.feed(5, "good", distance=25)
+
+    d = s.feed(6, "slumped", 0.17, distance=24)
+    assert not d.close_up and d.active == ["slumped"] and s.sos == 0
+    d = s.feed(5, "slumped", 0.17, distance=24)
+    assert d.buzzer == "continuous" and s.sos == 1
+
+
 # Cảm biến thấy lưng vẫn phát hiện gục.
 def test_slump_still_detected_when_the_sensor_sees_the_back():
     s = Sim()
@@ -196,6 +207,21 @@ def test_close_echo_without_a_tracked_user_is_nothing():
     s = Sim()
     d = s.feed(20, "no_person", distance=20)
     assert not d.close_up and d.led == "off" and s.alerts == []
+
+
+# Tiếng vọng gần như lúc ngồi không giữ cảnh báo khi người rời khung hình.
+def test_leaving_with_a_persistent_close_echo_turns_led_off():
+    s = Sim()
+    d = s.feed(5, "good", distance=25)
+    assert d.led == "red" and "too_close" in d.active
+    s.head_goes_down(distance=25)
+
+    d = s.feed(0.5, "no_person", distance=26)
+    assert d.led == "off" and not d.close_up and not d.hidden_slump
+    assert "too_close" not in d.active
+    d = s.feed(35, "no_person", distance=26)
+    assert d.led == "off" and not d.close_up and not d.hidden_slump
+    assert s.alerts.count("too_close") == 1 and "slumped" not in s.alerts and s.sos == 0
 
 
 # Mô phỏng một lần gật đầu.

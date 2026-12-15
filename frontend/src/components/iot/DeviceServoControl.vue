@@ -5,7 +5,9 @@ import { isAxiosError } from 'axios'
 import { getErrorMessage } from '@/api/http'
 import { iotApi, type ServoDirection } from '@/api/iot'
 import AppIcon from '@/components/ui/AppIcon.vue'
+import { useAuthStore } from '@/stores/auth'
 import type { Device } from '@/types/iot'
+import { readLocalPreference, writeLocalPreference } from '@/utils/localPreference'
 
 // large: bố cục to, thanh trượt dày và nút bấm lớn cho trang Giám sát trực tiếp.
 const props = withDefaults(defineProps<{ deviceId: string; large?: boolean }>(), { large: false })
@@ -13,10 +15,12 @@ const props = withDefaults(defineProps<{ deviceId: string; large?: boolean }>(),
 const PAN = { min: 30, max: 150, center: 90 }
 const TILT = { min: 0, max: 50, center: 10 }
 const SEND_EVERY_MS = 300
+const storageKey = `aiot:servo:${useAuthStore().user?.uuid ?? 'guest'}:${props.deviceId}`
 
+const savedAngles = ref(readSavedAngles())
 const angles = ref<Device['servo'] | null>(null)
-const pan = ref(PAN.center)
-const tilt = ref(TILT.center)
+const pan = ref(savedAngles.value?.pan_deg ?? PAN.center)
+const tilt = ref(savedAngles.value?.tilt_deg ?? TILT.center)
 const dragging = ref(false)
 const busy = ref(false)
 const error = ref('')
@@ -27,11 +31,32 @@ let lastSent = 0
 let flushTimer: ReturnType<typeof setTimeout> | undefined
 
 const ready = computed(() => angles.value !== null)
+const canRestore = computed(() => savedAngles.value !== null && angles.value !== null
+  && (savedAngles.value.pan_deg !== angles.value.pan_deg || savedAngles.value.tilt_deg !== angles.value.tilt_deg))
+
+function readSavedAngles(): Device['servo'] | null {
+  const value = readLocalPreference(storageKey)
+  if (typeof value !== 'object' || value === null) return null
+  const { pan_deg, tilt_deg } = value as Partial<Device['servo']>
+  if (typeof pan_deg !== 'number' || !Number.isInteger(pan_deg) || pan_deg < PAN.min || pan_deg > PAN.max) return null
+  if (typeof tilt_deg !== 'number' || !Number.isInteger(tilt_deg) || tilt_deg < TILT.min || tilt_deg > TILT.max) return null
+  return { pan_deg, tilt_deg }
+}
+
+function saveAngles(next: Device['servo']): void {
+  if (savedAngles.value?.pan_deg === next.pan_deg && savedAngles.value.tilt_deg === next.tilt_deg) return
+  savedAngles.value = next
+  writeLocalPreference(storageKey, next)
+}
+
+function syncSavedAngles(event: StorageEvent): void {
+  if (event.key === storageKey || event.key === null) savedAngles.value = readSavedAngles()
+}
 
 // Hiển thị góc mới nhận về.
 function show(next: Device['servo']): void {
   angles.value = next
-  if (!dragging.value) {
+  if (!dragging.value && !pending) {
     pan.value = next.pan_deg
     tilt.value = next.tilt_deg
   }
@@ -50,7 +75,9 @@ async function read(): Promise<void> {
   if (busy.value || dragging.value) return
   busy.value = true
   try {
-    show(await iotApi.servoAngles(props.deviceId, controller.signal))
+    const next = await iotApi.servoAngles(props.deviceId, controller.signal)
+    show(next)
+    if (!savedAngles.value) saveAngles(next)
   } catch (err) {
     angles.value = null
     fail(err)
@@ -64,7 +91,9 @@ async function nudge(direction: ServoDirection): Promise<void> {
   if (busy.value) return
   busy.value = true
   try {
-    show(await iotApi.moveServo(props.deviceId, direction, controller.signal))
+    const next = await iotApi.moveServo(props.deviceId, direction, controller.signal)
+    show(next)
+    saveAngles(next)
   } catch (err) {
     fail(err)
   } finally {
@@ -90,7 +119,9 @@ async function flush(): Promise<void> {
   lastSent = Date.now()
   busy.value = true
   try {
-    show(await iotApi.setServo(props.deviceId, target, controller.signal))
+    const next = await iotApi.setServo(props.deviceId, target, controller.signal)
+    show(next)
+    saveAngles(next)
   } catch (err) {
     fail(err)
   } finally {
@@ -111,11 +142,11 @@ function release(): void {
   void flush()
 }
 
-// Đưa camera về giữa.
-function center(): void {
-  pan.value = PAN.center
-  tilt.value = TILT.center
-  pending = { pan_deg: PAN.center, tilt_deg: TILT.center }
+// Đặt cùng lúc hai góc, sau đó lưu giá trị do thiết bị xác nhận.
+function setAngles(target: Device['servo']): void {
+  pan.value = target.pan_deg
+  tilt.value = target.tilt_deg
+  pending = target
   void flush()
 }
 
@@ -127,10 +158,12 @@ const pads = [
 ] as const
 
 onMounted(() => {
+  window.addEventListener('storage', syncSavedAngles)
   void read()
   timer = setInterval(() => void read(), 5000)
 })
 onUnmounted(() => {
+  window.removeEventListener('storage', syncSavedAngles)
   clearInterval(timer)
   clearTimeout(flushTimer)
   controller.abort()
@@ -200,7 +233,14 @@ onUnmounted(() => {
           <AppIcon :name="p.icon" :size="large ? 22 : 16" />
         </button>
       </div>
-      <button type="button" class="btn-secondary" :disabled="!ready" @click="center">Về giữa</button>
+      <button type="button" class="btn-secondary" :disabled="!ready" @click="setAngles({ pan_deg: PAN.center, tilt_deg: TILT.center })">Về giữa</button>
+    </div>
+
+    <div v-if="savedAngles && (canRestore || !ready)" class="flex flex-wrap items-center justify-between gap-3 text-sm">
+      <p class="text-muted">Góc đã lưu <span class="num">Pan {{ savedAngles.pan_deg }}° · Tilt {{ savedAngles.tilt_deg }}°</span></p>
+      <button v-if="canRestore" type="button" class="btn-secondary" :disabled="busy || dragging" @click="setAngles(savedAngles)">
+        Khôi phục góc đã lưu
+      </button>
     </div>
 
     <p v-if="error" class="text-sm text-alert" role="status">{{ error }}</p>

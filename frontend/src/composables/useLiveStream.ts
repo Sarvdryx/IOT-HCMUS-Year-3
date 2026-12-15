@@ -1,7 +1,9 @@
 // Dữ liệu trang Live: đọc trạng thái AI mới nhất của thiết bị từ backend.
-import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { liveApi, type EdgePoint, type EdgeState } from '@/api/live'
+import { useAuthStore } from '@/stores/auth'
 import type { Keypoints, PostureReading, PostureStatus } from '@/types/iot'
+import { readLocalPreference, writeLocalPreference } from '@/utils/localPreference'
 
 const POLL_MS = 250
 const STALE_S = 3
@@ -10,9 +12,10 @@ const RELAY_HOLD_MS = 15_000
 // Cung cấp số liệu trực tiếp, lịch sử ngắn và cổng relay video.
 export function useLiveStream(opts: { historySize?: number } = {}) {
   const size = opts.historySize ?? 60
+  const pauseKey = `aiot:live:paused:${useAuthStore().user?.uuid ?? 'guest'}`
   const reading = shallowRef<PostureReading | null>(null)
   const history = shallowRef<PostureReading[]>([])
-  const paused = ref(false)
+  const paused = ref(readLocalPreference(pauseKey) === true)
   const connected = ref(false)
   const live = ref(false)
   const device = ref<{ id: string; name: string; owned: boolean } | null>(null)
@@ -23,6 +26,11 @@ export function useLiveStream(opts: { historySize?: number } = {}) {
   let relaySeenAt = 0
   let lastOkAt = 0
   let disposed = false
+
+  watch(paused, (value) => {
+    writeLocalPreference(pauseKey, value)
+    if (value) controller?.abort()
+  }, { flush: 'sync' })
 
   // Thêm số liệu mới vào lịch sử.
   function push(next: PostureReading): void {
@@ -41,36 +49,41 @@ export function useLiveStream(opts: { historySize?: number } = {}) {
   }
 
   // Đọc trạng thái AI mới nhất từ backend.
+  async function readLatest(): Promise<void> {
+    const request = new AbortController()
+    controller = request
+    try {
+      const res = await liveApi.state(request.signal)
+      if (request.signal.aborted) return
+      const fresh = res.state && res.age_s !== null && res.age_s < STALE_S
+      device.value = fresh && res.device_id ? { id: res.device_id, name: res.device_name ?? '', owned: res.owned_by_me } : null
+      const port = fresh ? res.state?.relay_port ?? null : null
+      if (port) {
+        relayPort.value = port
+        relaySeenAt = Date.now()
+      } else if (fresh || Date.now() - relaySeenAt > RELAY_HOLD_MS) {
+        relayPort.value = null
+      }
+      if (fresh && res.state) {
+        if (!live.value) history.value = []
+        live.value = true
+        lastOkAt = Date.now()
+        push(fromEdge(res.state, res.age_s ?? 0))
+      } else {
+        goOffline()
+      }
+    } catch {
+      if (request.signal.aborted) return
+      // Lỗi mạng thoáng qua thì giữ số liệu cũ, chỉ coi là mất kết nối khi quá STALE_S giây không đọc được.
+      if (Date.now() - lastOkAt > STALE_S * 1000) goOffline()
+      if (Date.now() - relaySeenAt > RELAY_HOLD_MS) relayPort.value = null
+    }
+    connected.value = true
+  }
+
   async function poll(): Promise<void> {
     if (disposed) return
-    if (!paused.value) {
-      controller = new AbortController()
-      try {
-        const res = await liveApi.state(controller.signal)
-        const fresh = res.state && res.age_s !== null && res.age_s < STALE_S
-        device.value = fresh && res.device_id ? { id: res.device_id, name: res.device_name ?? '', owned: res.owned_by_me } : null
-        const port = fresh ? res.state?.relay_port ?? null : null
-        if (port) {
-          relayPort.value = port
-          relaySeenAt = Date.now()
-        } else if (fresh || Date.now() - relaySeenAt > RELAY_HOLD_MS) {
-          relayPort.value = null
-        }
-        if (fresh && res.state) {
-          if (!live.value) history.value = []
-          live.value = true
-          lastOkAt = Date.now()
-          push(fromEdge(res.state, res.age_s ?? 0))
-        } else {
-          goOffline()
-        }
-      } catch {
-        // Lỗi mạng thoáng qua thì giữ số liệu cũ, chỉ coi là mất kết nối khi quá STALE_S giây không đọc được.
-        if (Date.now() - lastOkAt > STALE_S * 1000) goOffline()
-        if (Date.now() - relaySeenAt > RELAY_HOLD_MS) relayPort.value = null
-      }
-      connected.value = true
-    }
+    if (!paused.value) await readLatest()
     if (!disposed) pollTimer = window.setTimeout(poll, POLL_MS)
   }
 

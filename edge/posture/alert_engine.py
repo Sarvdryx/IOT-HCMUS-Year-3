@@ -112,7 +112,7 @@ class AlertEngine:
 
         conditions = {
             "bad_posture": bad_for >= th.bad_hold_s,
-            "too_close": close_for >= th.bad_hold_s,
+            "too_close": (camera_sees or close_up) and close_for >= th.bad_hold_s,
             "poor_environment": poor_for >= th.poor_env_hold_s,
             "slumped": slump_for >= th.slump_hold_s,
             "drowsy": present and nods >= th.nod_count,

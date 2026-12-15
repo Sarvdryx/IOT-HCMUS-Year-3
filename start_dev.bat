@@ -76,6 +76,9 @@ start "AIOT-frontend" /min cmd /c "cd /d "%ROOT%frontend" && npm run dev -- --ho
 start "AIOT-typecheck" /min cmd /c "cd /d "%ROOT%frontend" && npx vue-tsc -b > "%ROOT%.devlogs\typecheck.log" 2>&1 && echo TYPECHECK OK>> "%ROOT%.devlogs\typecheck.log" || echo TYPECHECK FAILED>> "%ROOT%.devlogs\typecheck.log""
 
 echo [4/4] Edge AI worker (tu tim ESP32-CAM) ...
+rem Cau hinh thu tren may nay duoc edge worker nap lai moi lan chay.
+if not defined MONITORING_CONFIG if exist "%ROOT%config\monitoring.local.toml" set "MONITORING_CONFIG=%ROOT%config\monitoring.local.toml"
+if defined MONITORING_CONFIG echo Edge monitoring config: "%MONITORING_CONFIG%" >> "%LOG%"
 start "AIOT-edge-worker" /min cmd /c "cd /d "%ROOT%edge" && .venv\Scripts\python scripts\live_posture.py --headless > "%ROOT%.devlogs\edge_worker.log" 2>&1"
 
 echo === STARTED %date% %time% >> "%LOG%"
